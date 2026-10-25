@@ -1,0 +1,240 @@
+<title>AOIブラインド判定</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* 1画面1問のチャート判定台。上に進捗、中央にチャート、下に判定ボタン。 */
+:root {
+  --bg: #f3f1ec;
+  --panel: #fbfaf7;
+  --ink: #1e2124;
+  --muted: #6b6f73;
+  --line: #dcd8cf;
+  --aoi: #e0762b;
+  --brk: #4a7bd0;
+  --good: #2f8f6f;
+  --warn: #b7791f;
+  --bad: #b5473a;
+  --sans: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17191b; --panel: #22252a; --ink: #ecebe7; --muted: #9da1a6; --line: #34383d;
+    --aoi: #f08a42; --brk: #7aa2e6; --good: #4fb894; --warn: #d9a441; --bad: #e07466; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #17191b; --panel: #22252a; --ink: #ecebe7; --muted: #9da1a6; --line: #34383d;
+  --aoi: #f08a42; --brk: #7aa2e6; --good: #4fb894; --warn: #d9a441; --bad: #e07466; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+main { max-width: 880px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: grid; gap: 10px; }
+h1 { font-size: 1.35rem; margin: 0; text-wrap: balance; letter-spacing: 0.02em; }
+.lead { margin: 0; color: var(--muted); font-size: 0.9rem; max-width: 62ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.82rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 18px; height: 3px; border-radius: 2px; background: var(--aoi); }
+.sw.brk { height: 12px; width: 8px; background: var(--brk); opacity: 0.35; }
+.progress { display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.bar { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .25s; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 12px; }
+.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.qid { font-family: var(--mono); color: var(--muted); font-size: 0.85rem; }
+.sym { font-weight: 700; font-size: 1.15rem; letter-spacing: 0.03em; }
+.chip { font-size: 0.78rem; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); }
+.chip.L { color: var(--good); border-color: var(--good); }
+.chip.S { color: var(--bad); border-color: var(--bad); }
+.lvl { font-family: var(--mono); color: var(--aoi); font-size: 0.9rem; }
+.chart { width: 100%; aspect-ratio: 2 / 1; max-width: 100%; border-radius: 6px; background: #fbfaf7; display: block; object-fit: contain; }
+
+.q { font-weight: 500; margin: 0; }
+.verdicts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.verdicts button {
+  font: inherit; font-weight: 700; padding: 12px 4px; border-radius: 8px; cursor: pointer;
+  border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); display: grid; gap: 2px; justify-items: center;
+}
+.verdicts button small { font-weight: 400; font-size: 0.72rem; color: var(--muted); }
+.verdicts button kbd { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); }
+.verdicts button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+.verdicts button[aria-pressed="true"] small, .verdicts button[aria-pressed="true"] kbd { color: var(--panel); }
+.verdicts button:focus-visible, .nav button:focus-visible, .grid button:focus-visible, .extra input:focus-visible { outline: 2px solid var(--brk); outline-offset: 2px; }
+.extra { display: grid; gap: 10px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--aoi); }
+.extra input[type="text"] { width: 100%; font: inherit; font-size: 0.9rem; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.nav button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.status { font-size: 0.82rem; color: var(--muted); text-align: center; flex: 1; }
+.status.err { color: var(--bad); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.grid button {
+  font-family: var(--mono); font-size: 0.75rem; padding: 6px 0; border-radius: 5px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+}
+.grid button.done { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.grid button.cur { outline: 2px solid var(--aoi); outline-offset: 1px; }
+h2 { font-size: 0.95rem; margin: 0; letter-spacing: 0.04em; }
+.notice { font-size: 0.85rem; color: var(--warn); margin: 0; }
+@media (max-width: 520px) {
+  .verdicts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .verdicts kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+
+<main>
+  <header>
+    <h1>AOIブラインド判定</h1>
+    <p class="lead">橙の線が、機械が「AOIを実体でブレイクした」と判定した線です。青い帯がブレイク足で、それより先の値動きは表示していません。点数は隠してあり、あなたの実トレードも数件まざっています。直感で、この線をAOIと呼べるかを選んでください。</p>
+    <div class="legend"><span><i class="sw"></i>機械の線</span><span><i class="sw brk"></i>ブレイク足</span><span>キー: 1–5で判定 / ←→で移動</span></div>
+    <div class="progress"><span id="count">0 / 60</span><div class="bar"><i id="fill"></i></div></div>
+    <p class="notice" id="offline" hidden>回答を保存できない表示モードです。Claudeのアプリかブラウザでサインインして開いてください。</p>
+  </header>
+
+  <section class="card" aria-live="polite">
+    <div class="meta">
+      <span class="qid" id="qid">q01</span>
+      <span class="sym" id="sym">—</span>
+      <span class="chip" id="dir">—</span>
+      <span class="lvl" id="lvl">—</span>
+    </div>
+    <img class="chart" id="chart" alt="1時間足チャートと機械が検出した線" src="">
+    <p class="q">この線はAOIですか？</p>
+    <div class="verdicts" role="group" aria-label="判定">
+      <button type="button" data-v="S"><span>S</span><small>理想的</small><kbd>1</kbd></button>
+      <button type="button" data-v="A"><span>A</span><small>十分</small><kbd>2</kbd></button>
+      <button type="button" data-v="B"><span>B</span><small>弱い</small><kbd>3</kbd></button>
+      <button type="button" data-v="no"><span>違う</span><small>AOIではない</small><kbd>4</kbd></button>
+      <button type="button" data-v="unsure"><span>迷う</span><small>判断できない</small><kbd>5</kbd></button>
+    </div>
+    <div class="extra">
+      <label class="check"><input type="checkbox" id="nearby"> 近くに別の線があり、そちらならAOI</label>
+      <input type="text" id="note" placeholder="メモ（任意）例: 1つ上の高値のほうが本命" autocomplete="off">
+    </div>
+    <div class="nav">
+      <button type="button" id="prev">← 前へ</button>
+      <span class="status" id="status">判定を選ぶと自動で保存し、次へ進みます</span>
+      <button type="button" id="next">次へ →</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>一覧</h2>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+
+<script>
+const ITEMS = [{"id": "q01", "symbol": "USDJPY", "dir": "S", "level": 153.305}, {"id": "q02", "symbol": "EURAUD", "dir": "L", "level": 1.60979}, {"id": "q03", "symbol": "GBPAUD", "dir": "L", "level": 1.89843}, {"id": "q04", "symbol": "US500", "dir": "L", "level": 7718.2}, {"id": "q05", "symbol": "AUDJPY", "dir": "L", "level": 111.436}, {"id": "q06", "symbol": "JP225USD", "dir": "S", "level": 65537.5}, {"id": "q07", "symbol": "NASDAQ", "dir": "S", "level": 30697.4}, {"id": "q08", "symbol": "AUDUSD", "dir": "L", "level": 0.69534}, {"id": "q09", "symbol": "JP225USD", "dir": "L", "level": 64236.2}, {"id": "q10", "symbol": "USDCHF", "dir": "S", "level": 0.80974}, {"id": "q11", "symbol": "US500", "dir": "L", "level": 7617.2}, {"id": "q12", "symbol": "XAUUSD", "dir": "S", "level": 4341.255}, {"id": "q13", "symbol": "US30", "dir": "L", "level": 53057.99}, {"id": "q14", "symbol": "GBPJPY", "dir": "L", "level": 216.596}, {"id": "q15", "symbol": "AUDUSD", "dir": "S", "level": 0.6982}, {"id": "q16", "symbol": "US500", "dir": "S", "level": 7689.4}, {"id": "q17", "symbol": "AUDJPY", "dir": "S", "level": 110.67}, {"id": "q18", "symbol": "NASDAQ", "dir": "L", "level": 29171.8}, {"id": "q19", "symbol": "EURAUD", "dir": "S", "level": 1.60296}, {"id": "q20", "symbol": "NZDUSD", "dir": "S", "level": 0.5804}, {"id": "q21", "symbol": "AUDJPY", "dir": "L", "level": 109.814}, {"id": "q22", "symbol": "XAUUSD", "dir": "L", "level": 4142.335}, {"id": "q23", "symbol": "USDJPY", "dir": "L", "level": 158.3}, {"id": "q24", "symbol": "GBPJPY", "dir": "L", "level": 209.864}, {"id": "q25", "symbol": "GBPJPY", "dir": "L", "level": 208.322}, {"id": "q26", "symbol": "USDCHF", "dir": "L", "level": 0.83032}, {"id": "q27", "symbol": "AUDUSD", "dir": "L", "level": 0.71646}, {"id": "q28", "symbol": "GBPAUD", "dir": "L", "level": 1.87674}, {"id": "q29", "symbol": "AUDJPY", "dir": "L", "level": 110.182}, {"id": "q30", "symbol": "XAUUSD", "dir": "L", "level": 4149.175}, {"id": "q31", "symbol": "BTCUSD", "dir": "S", "level": 84607.5}, {"id": "q32", "symbol": "US500", "dir": "S", "level": 7772.0}, {"id": "q33", "symbol": "GBPJPY", "dir": "S", "level": 209.688}, {"id": "q34", "symbol": "USDJPY", "dir": "S", "level": 160.204}, {"id": "q35", "symbol": "US30", "dir": "L", "level": 51550.8}, {"id": "q36", "symbol": "JP225USD", "dir": "L", "level": 64392.1}, {"id": "q37", "symbol": "AUDJPY", "dir": "L", "level": 109.834}, {"id": "q38", "symbol": "USDCHF", "dir": "L", "level": 0.80986}, {"id": "q39", "symbol": "US500", "dir": "S", "level": 7643.7}, {"id": "q40", "symbol": "GBPAUD", "dir": "S", "level": 1.8859}, {"id": "q41", "symbol": "AUDUSD", "dir": "S", "level": 0.71206}, {"id": "q42", "symbol": "AUDJPY", "dir": "S", "level": 110.03}, {"id": "q43", "symbol": "US500", "dir": "L", "level": 7659.8}, {"id": "q44", "symbol": "USDCHF", "dir": "S", "level": 0.81901}, {"id": "q45", "symbol": "EURAUD", "dir": "S", "level": 1.62159}, {"id": "q46", "symbol": "AUDUSD", "dir": "S", "level": 0.71548}, {"id": "q47", "symbol": "US30", "dir": "L", "level": 52052.3}, {"id": "q48", "symbol": "NZDUSD", "dir": "L", "level": 0.56686}, {"id": "q49", "symbol": "NZDUSD", "dir": "L", "level": 0.58536}, {"id": "q50", "symbol": "GBPAUD", "dir": "S", "level": 1.89018}, {"id": "q51", "symbol": "NZDUSD", "dir": "L", "level": 0.56299}, {"id": "q52", "symbol": "BTCUSD", "dir": "L", "level": 77559.5}, {"id": "q53", "symbol": "US500", "dir": "S", "level": 7738.4}, {"id": "q54", "symbol": "BTCUSD", "dir": "S", "level": 83157.0}, {"id": "q55", "symbol": "NASDAQ", "dir": "L", "level": 30897.6}, {"id": "q56", "symbol": "GBPAUD", "dir": "L", "level": 1.89944}, {"id": "q57", "symbol": "AUDUSD", "dir": "L", "level": 0.70153}, {"id": "q58", "symbol": "XAUUSD", "dir": "S", "level": 4182.71}, {"id": "q59", "symbol": "GBPAUD", "dir": "S", "level": 1.8777}, {"id": "q60", "symbol": "GBPJPY", "dir": "L", "level": 208.058}];
+const fmt = v => (v >= 1000 ? v.toLocaleString('en-US', {maximumFractionDigits: 1}) : String(v));
+const $ = id => document.getElementById(id);
+const labels = {};
+let idx = 0, db = null, me = null, noteTimer = null;
+
+function firstOpen() {
+  const i = ITEMS.findIndex(it => !labels[it.id]);
+  return i < 0 ? 0 : i;
+}
+
+function render() {
+  const it = ITEMS[idx], lab = labels[it.id] || {};
+  $('qid').textContent = it.id;
+  $('sym').textContent = it.symbol;
+  $('dir').textContent = it.dir === 'L' ? '上抜け' : '下抜け';
+  $('dir').className = 'chip ' + it.dir;
+  $('lvl').textContent = '線 ' + fmt(it.level);
+  $('chart').src = 'img/' + it.id + '.png';
+  document.querySelectorAll('.verdicts button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === lab.verdict)));
+  $('nearby').checked = !!lab.nearby;
+  if (document.activeElement !== $('note')) $('note').value = lab.note || '';
+  const n = ITEMS.filter(x => labels[x.id]?.verdict).length;
+  $('count').textContent = n + ' / ' + ITEMS.length;
+  $('fill').style.width = (n / ITEMS.length * 100) + '%';
+  $('grid').querySelectorAll('button').forEach((b, i) => {
+    b.classList.toggle('done', !!labels[ITEMS[i].id]?.verdict);
+    b.classList.toggle('cur', i === idx);
+  });
+}
+
+function setStatus(msg, err) {
+  $('status').textContent = msg;
+  $('status').classList.toggle('err', !!err);
+}
+
+async function save(id, patch) {
+  labels[id] = Object.assign({}, labels[id], patch);
+  render();
+  if (!db) { setStatus('保存できません（サインインが必要です）', true); return false; }
+  try {
+    await db.collection('labels').doc(id).set(Object.assign({}, labels[id], {by: me, at: new Date().toISOString()}));
+    setStatus(id + ' を保存しました');
+    return true;
+  } catch (e) {
+    setStatus('保存に失敗しました。通信を確認してもう一度選んでください', true);
+    return false;
+  }
+}
+
+function go(d) {
+  idx = Math.min(ITEMS.length - 1, Math.max(0, idx + d));
+  render();
+}
+
+async function choose(v) {
+  const it = ITEMS[idx];
+  const ok = await save(it.id, {verdict: v, nearby: $('nearby').checked, note: $('note').value.trim()});
+  if (ok && idx < ITEMS.length - 1) setTimeout(() => go(1), 180);
+}
+
+ITEMS.forEach((it, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = it.id.slice(1);
+  b.setAttribute('aria-label', it.id);
+  b.addEventListener('click', () => { idx = i; render(); });
+  $('grid').appendChild(b);
+});
+document.querySelectorAll('.verdicts button').forEach(b => b.addEventListener('click', () => choose(b.dataset.v)));
+$('prev').addEventListener('click', () => go(-1));
+$('next').addEventListener('click', () => go(1));
+$('nearby').addEventListener('change', () => { const id = ITEMS[idx].id; if (labels[id]?.verdict) save(id, {nearby: $('nearby').checked}); });
+$('note').addEventListener('input', () => {
+  clearTimeout(noteTimer);
+  const id = ITEMS[idx].id, v = $('note').value.trim();
+  noteTimer = setTimeout(() => { if (labels[id]?.verdict) save(id, {note: v}); else labels[id] = Object.assign({}, labels[id], {note: v}); }, 700);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  const map = {'1': 'S', '2': 'A', '3': 'B', '4': 'no', '5': 'unsure'};
+  if (map[e.key]) { e.preventDefault(); choose(map[e.key]); }
+  else if (e.key === 'ArrowRight') go(1);
+  else if (e.key === 'ArrowLeft') go(-1);
+});
+render();
+
+(async () => {
+  try {
+    const [d, u] = await Promise.all([window.claude?.use('db'), window.claude?.use('user')]);
+    db = d || null;
+    if (u) { try { me = await u.id(); } catch (_) { me = null; } }
+    if (!db) { $('offline').hidden = false; return; }
+    let first = true;
+    db.collection('labels').onSnapshot(snap => {
+      snap.docs.forEach(doc => { labels[doc.id] = Object.assign({}, labels[doc.id], doc.data()); });
+      if (first) { first = false; idx = firstOpen(); }
+      render();
+    }, () => setStatus('保存済みの回答を読み込めませんでした', true));
+  } catch (_) {
+    $('offline').hidden = false;
+  }
+})();
+</script>
