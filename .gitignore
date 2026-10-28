@@ -1,3 +1,5 @@
 stats/events.csv
 stats/explore_oof_predictions.csv
 __pycache__/
+stats/box_events.csv
+stats/box_baseline.csv
