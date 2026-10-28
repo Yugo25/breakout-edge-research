@@ -1,0 +1,203 @@
+探索期間の事象数: 4871 
+
+==== 1. 反映型の要素は1つにまとまるか（CFA）====
+Warning message:
+In lav_object_post_check(object) :
+  lavaan WARNING: some estimated lv variances are negative
+  cfi.robust rmsea.robust         srmr 
+       0.998        0.003        0.006 
+              rhs est.std pvalue
+1      a1_n_react      NA     NA
+2    a2_react_mag      NA     NA
+3 a3_respect_rate      NA     NA
+4    a4_react_vol      NA     NA
+Warning message:
+In lav_object_post_check(object) :
+  lavaan WARNING: some estimated ov variances are negative
+  cfi.robust rmsea.robust         srmr 
+          NA            0            0 
+                  rhs est.std pvalue
+1    a11_react_shrink   0.429      0
+2  a12_approach_slope  -1.082      0
+3 a13_interval_shrink   0.237      0
+相関（線の材料）:
+                    a1_n_react a2_react_mag a3_respect_rate a4_react_vol
+a1_n_react                1.00         0.05           -0.02         0.00
+a2_react_mag              0.05         1.00            0.05         0.08
+a3_respect_rate          -0.02         0.05            1.00        -0.02
+a4_react_vol              0.00         0.08           -0.02         1.00
+a5_edge_dist             -0.10        -0.34           -0.02        -0.05
+a6_establish              0.42         0.38           -0.08         0.12
+a7_recency               -0.06         0.43            0.09         0.02
+a8_equality               0.43         0.06           -0.14         0.10
+a9_dwell                  0.15        -0.32            0.02        -0.13
+a10_htf                   0.10         0.19           -0.01         0.03
+a11_react_shrink          0.05         0.03            0.04        -0.05
+a12_approach_slope       -0.05        -0.25           -0.05         0.03
+a13_interval_shrink       0.03         0.25            0.04        -0.01
+                    a5_edge_dist a6_establish a7_recency a8_equality a9_dwell
+a1_n_react                 -0.10         0.42      -0.06        0.43     0.15
+a2_react_mag               -0.34         0.38       0.43        0.06    -0.32
+a3_respect_rate            -0.02        -0.08       0.09       -0.14     0.02
+a4_react_vol               -0.05         0.12       0.02        0.10    -0.13
+a5_edge_dist                1.00        -0.38      -0.14        0.06     0.36
+a6_establish               -0.38         1.00      -0.14        0.32    -0.28
+a7_recency                 -0.14        -0.14       1.00       -0.04    -0.20
+a8_equality                 0.06         0.32      -0.04        1.00     0.03
+a9_dwell                    0.36        -0.28      -0.20        0.03     1.00
+a10_htf                    -0.26         0.20       0.08        0.04    -0.09
+a11_react_shrink            0.13        -0.23       0.25       -0.01     0.05
+a12_approach_slope          0.02         0.06      -0.25        0.01     0.01
+a13_interval_shrink        -0.04         0.03      -0.06       -0.05    -0.04
+                    a10_htf a11_react_shrink a12_approach_slope
+a1_n_react             0.10             0.05              -0.05
+a2_react_mag           0.19             0.03              -0.25
+a3_respect_rate       -0.01             0.04              -0.05
+a4_react_vol           0.03            -0.05               0.03
+a5_edge_dist          -0.26             0.13               0.02
+a6_establish           0.20            -0.23               0.06
+a7_recency             0.08             0.25              -0.25
+a8_equality            0.04            -0.01               0.01
+a9_dwell              -0.09             0.05               0.01
+a10_htf                1.00            -0.03              -0.03
+a11_react_shrink      -0.03             1.00              -0.46
+a12_approach_slope    -0.03            -0.46               1.00
+a13_interval_shrink    0.01             0.10              -0.26
+                    a13_interval_shrink
+a1_n_react                         0.03
+a2_react_mag                       0.25
+a3_respect_rate                    0.04
+a4_react_vol                      -0.01
+a5_edge_dist                      -0.04
+a6_establish                       0.03
+a7_recency                        -0.06
+a8_equality                       -0.05
+a9_dwell                          -0.04
+a10_htf                            0.01
+a11_react_shrink                   0.10
+a12_approach_slope                -0.26
+a13_interval_shrink                1.00
+
+==== 2. 混合効果ロジスティック回帰 ====
+boundary (singular) fit: see help('isSingular')
+boundary (singular) fit: see help('isSingular')
+boundary (singular) fit: see help('isSingular')
+
+-- モデルA（線の材料のみ）--
+                    Estimate Std. Error z value Pr(>|z|)
+(Intercept)           -0.042      0.079  -0.537    0.591
+a1_n_react             0.072      0.056   1.287    0.198
+a2_react_mag           0.023      0.043   0.537    0.591
+a3_respect_rate       -0.004      0.031  -0.122    0.903
+a4_react_vol           0.044      0.034   1.293    0.196
+a5_edge_dist          -0.058      0.037  -1.596    0.111
+a6_establish          -0.022      0.045  -0.486    0.627
+a7_recency            -0.015      0.039  -0.384    0.701
+a8_equality           -0.034      0.036  -0.959    0.337
+a9_dwell               0.088      0.036   2.432    0.015
+a10_htf                0.020      0.064   0.316    0.752
+a11_react_shrink      -0.024      0.049  -0.481    0.631
+a12_approach_slope    -0.052      0.049  -1.063    0.288
+a13_interval_shrink   -0.024      0.045  -0.531    0.595
+has3                  -0.063      0.103  -0.605    0.545
+
+-- モデルB（すべて）--
+                    Estimate Std. Error z value Pr(>|z|)
+(Intercept)           -0.090      0.166  -0.545    0.586
+a1_n_react             0.063      0.056   1.118    0.263
+a2_react_mag           0.058      0.045   1.293    0.196
+a3_respect_rate       -0.009      0.032  -0.290    0.772
+a4_react_vol           0.060      0.042   1.417    0.156
+a5_edge_dist          -0.044      0.040  -1.100    0.271
+a6_establish          -0.041      0.046  -0.891    0.373
+a7_recency            -0.059      0.042  -1.410    0.158
+a8_equality           -0.038      0.036  -1.039    0.299
+a9_dwell               0.062      0.038   1.613    0.107
+a10_htf                0.011      0.065   0.176    0.860
+a11_react_shrink      -0.015      0.049  -0.304    0.761
+a12_approach_slope    -0.050      0.049  -1.015    0.310
+a13_interval_shrink   -0.043      0.046  -0.934    0.350
+has3                  -0.037      0.104  -0.353    0.724
+b1_risk_atr            0.041      0.052   0.790    0.430
+b2_body_ratio          0.008      0.037   0.228    0.819
+b3_close_ext          -0.034      0.043  -0.796    0.426
+b4_brk_vol            -0.043      0.043  -0.992    0.321
+b5_gap                 0.186      0.207   0.900    0.368
+x1_trend_align         0.020      0.069   0.294    0.769
+x2_room_R             -0.080      0.033  -2.453    0.014
+x4_atr_pct             0.009      0.044   0.212    0.832
+x3_sessionlondon       0.133      0.156   0.854    0.393
+x3_sessionny          -0.112      0.151  -0.740    0.459
+x3_sessiontokyo        0.191      0.151   1.269    0.204
+
+-- 尤度比検定 --
+Data: d
+Models:
+m0: Y1_hit1R ~ 1 + (1 | symbol) + (1 | date)
+mA: Y1_hit1R ~ a1_n_react + a2_react_mag + a3_respect_rate + a4_react_vol + a5_edge_dist + a6_establish + a7_recency + a8_equality + a9_dwell + a10_htf + a11_react_shrink + a12_approach_slope + a13_interval_shrink + has3 + (1 | symbol) + (1 | date)
+   npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)
+m0    3 6669.6 6689.1 -3331.8   6663.6                     
+mA   17 6682.7 6793.0 -3324.3   6648.7 14.928 14     0.3831
+
+ブレイク足・文脈に、線の材料を加えたときの改善（V5の予行）:
+Data: d
+Models:
+mBn: Y1_hit1R ~ b1_risk_atr + b2_body_ratio + b3_close_ext + b4_brk_vol + b5_gap + x1_trend_align + x2_room_R + x4_atr_pct + x3_session + (1 | symbol) + (1 | date)
+mB: Y1_hit1R ~ a1_n_react + a2_react_mag + a3_respect_rate + a4_react_vol + a5_edge_dist + a6_establish + a7_recency + a8_equality + a9_dwell + a10_htf + a11_react_shrink + a12_approach_slope + a13_interval_shrink + has3 + b1_risk_atr + b2_body_ratio + b3_close_ext + b4_brk_vol + b5_gap + x1_trend_align + x2_room_R + x4_atr_pct + x3_session + (1 | symbol) + (1 | date)
+    npar    AIC    BIC  logLik deviance Chisq Df Pr(>Chisq)
+mBn   14 6664.3 6755.2 -3318.2   6636.3                    
+mB    28 6680.6 6862.4 -3312.3   6624.6 11.72 14     0.6288
+
+==== 3. 要素ごとの寄与（モデルBから1要素ずつ外す）====
+boundary (singular) fit: see help('isSingular')
+SAL: Δdeviance=2.90  df=3  p=0.4067
+DEF: Δdeviance=4.50  df=4  p=0.3426
+boundary (singular) fit: see help('isSingular')
+FRE: Δdeviance=1.99  df=1  p=0.1585
+boundary (singular) fit: see help('isSingular')
+FUE: Δdeviance=4.41  df=2  p=0.1102
+boundary (singular) fit: see help('isSingular')
+EXH: Δdeviance=1.74  df=4  p=0.7841
+boundary (singular) fit: see help('isSingular')
+ブレイク足: Δdeviance=2.37  df=5  p=0.7957
+boundary (singular) fit: see help('isSingular')
+文脈: Δdeviance=22.04  df=6  p=0.0012
+
+==== 4. 防衛の実績 × 防衛の消耗（交互作用）====
+boundary (singular) fit: see help('isSingular')
+  Estimate Std. Error    z value   Pr(>|z|) 
+   -0.0129     0.0338    -0.3807     0.7034 
+
+==== 5. 分散分解 ====
+ICC 日付=0.086  銘柄=0.000  （残差 π²/3 を含む潜在尺度）
+McFadden擬似R²（固定効果分, 帰無=ランダム効果のみ）: A=0.0022  B=0.0059
+
+==== 6. 月ごとのブロック交差検証（予測は学習に使っていない月）====
+pN  AUC=0.492 [0.476, 0.508]
+pA  AUC=0.495 [0.479, 0.511]
+pB  AUC=0.502 [0.486, 0.518]
+（pN=反発回数だけ, pA=線の材料, pB=すべて）
+
+5分位ごとの成績（交差検証の予測で分けたもの）:
+-- モデルA（AOIの質の得点）--
+    n    Y1    Y2 R_open R_limit  fill
+1 975 0.491 0.304 -0.059  -0.118 0.633
+2 974 0.472 0.303 -0.094  -0.289 0.613
+3 974 0.503 0.341  0.000  -0.161 0.604
+4 974 0.500 0.339 -0.029  -0.203 0.580
+5 974 0.463 0.285 -0.137  -0.331 0.590
+-- モデルB（すべて）--
+    n    Y1    Y2 R_open R_limit  fill
+1 975 0.486 0.305 -0.036  -0.119 0.597
+2 974 0.474 0.284 -0.124  -0.214 0.632
+3 974 0.486 0.319 -0.026  -0.178 0.611
+4 974 0.500 0.345 -0.019  -0.253 0.586
+5 974 0.484 0.318 -0.115  -0.336 0.593
+
+傾向検定（モデルAの5分位とY1）: 
+	Chi-squared Test for Trend in Proportions
+
+data:  tb[, "1"] out of rowSums(tb) ,
+ using scores: 1 2 3 4 5
+X-squared = 0.32274, df = 1, p-value = 0.57
+
