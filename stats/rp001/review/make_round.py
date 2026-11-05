@@ -22,8 +22,8 @@ sys.path.insert(0, str(ROOT / "stats"))
 from build_events import load  # noqa: E402
 
 SEEN_FROM = "2026-09-01"
-PAD_BEFORE = 15     # 最初の反応より前に見せる本数
-MIN_BARS = 70       # チャートに見せる最少の本数
+PAD_BEFORE = 20     # 最初の反応より前に見せる本数（AOIができる前の値動きも見せる）
+MIN_BARS = 80       # チャートに見せる最少の本数
 
 
 def main():
@@ -61,7 +61,8 @@ def main():
         ))
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], n_react=e["n_react"],
                          density_atr=round(e["density_atr"], 4), formation=e["formation"],
-                         zone_price=e["zone_price"], zone_top=e["zone_top"], zone_bot=e["zone_bot"]))
+                         zone_price=e["zone_price"], zone_top=e["zone_top"], zone_bot=e["zone_bot"],
+                         chain=e.get("chain", False)))
 
     (HERE / f"round{a.round}_items.json").write_text(json.dumps(items, separators=(",", ":")))
     with open(HERE / f"round{a.round}_key.csv", "w", newline="") as f:

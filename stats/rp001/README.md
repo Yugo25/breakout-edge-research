@@ -10,6 +10,8 @@
 | `review/round<N>_items.json` | 第N回の出題（チャートのデータのみ） |
 | `review/round<N>_key.csv` | 第N回の出題と事象の対応・特徴量。判定が終わるまで見ない |
 | `review/round<N>.html` | 第N回の判定ページ |
+| `review/round<N>_answers.csv` | 第N回の回答（判定・理由・メモ） |
+| `aoi_review_log.csv` | AOI判定の各回のまとめ（検出の版・結果・変更点） |
 
 ## 再現
 
@@ -23,4 +25,5 @@ python3 stats/rp001/review/build_page.py --round 1
 
 | 回 | 日付 | 件数 | 判定ページ | 結果 |
 |---|---|---|---|---|
-| 1 | 2026-11-05 | 30 | (private page) （非公開） | 判定中 |
+| 1 | 2026-11-05 | 30 | (private page) （非公開） | 呼べる 25件（83%）。反応の見落としを受けて検出を第2版に改訂 |
+| 2 | 2026-11-05 | 30 | (private page) （非公開） | 判定中 |
