@@ -1,0 +1,26 @@
+# RP-001 のコード
+
+研究計画 [RP-001](../../docs/research-plans/001-aoi-breakbar-sem.md)、[検証プロトコル](../../docs/research-plans/001-protocol.md) の実装。
+
+| ファイル | 内容 |
+|---|---|
+| `detect_aoi.py` | AOI（反応が集まっている価格帯）を検出し、そのブレイク事象を作る。`--check 50` で先読みの検査 |
+| `review/make_round.py` | AOI判定（段階0）の出題を作る。探索期間からランダムに選ぶ（乱数シード固定） |
+| `review/template.html` / `review/build_page.py` | 判定ページの雛形と、出題データを埋め込んでページを作るスクリプト |
+| `review/round<N>_items.json` | 第N回の出題（チャートのデータのみ） |
+| `review/round<N>_key.csv` | 第N回の出題と事象の対応・特徴量。判定が終わるまで見ない |
+| `review/round<N>.html` | 第N回の判定ページ |
+
+## 再現
+
+```bash
+python3 stats/rp001/detect_aoi.py --check 50          # → stats/rp001/aoi_events.json（gitの管理外）
+python3 stats/rp001/review/make_round.py --round 1
+python3 stats/rp001/review/build_page.py --round 1
+```
+
+## AOI判定の記録
+
+| 回 | 日付 | 件数 | 判定ページ | 結果 |
+|---|---|---|---|---|
+| 1 | 2026-11-05 | 30 | (private page) （非公開） | 判定中 |
