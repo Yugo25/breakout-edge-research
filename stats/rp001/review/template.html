@@ -90,7 +90,7 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
 <div class="wrap">
   <header>
     <h1>AOI判定 第1回</h1>
-    <p class="sub">機械が検出したAOI（金色の点線と帯）を見て、あなたがAOIと呼べるかを判定してください。ブレイク足（青い背景）より後の値動きは見せていません。XAUUSD 1h足・時刻はUTC。</p>
+    <p class="sub">機械が検出したAOI（金色の帯）を見て、あなたがAOIと呼べるかを判定してください。ブレイク足（青い背景）より後の値動きは見せていません。XAUUSD 1h足・時刻はUTC。</p>
     <div class="dots" id="dots" aria-label="出題の一覧"></div>
     <p class="sub done" id="progress"></p>
   </header>
@@ -101,9 +101,9 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
     <div class="qhead"><span class="qid" id="qid"></span><span class="qtime" id="qtime"></span></div>
     <svg class="chart" id="chart" viewBox="0 0 900 380" role="img" aria-label="ローソク足チャート"></svg>
     <div class="legend">
-      <span class="lg-zone">反応を数える価格帯</span>
-      <span class="lg-price">AOIの価格（終値で越えられていない価格）</span>
-      <span class="lg-react">反応（価格帯に届いて離れた）</span>
+      <span class="lg-zone">AOI（反応の高値・安値の範囲）</span>
+      <span class="lg-price">AOIの価格（中央値）</span>
+      <span class="lg-react">反応（ヒゲがAOIを越えたものを含む）</span>
       <span class="lg-break">ブレイク足</span>
     </div>
   </section>

@@ -1,15 +1,19 @@
 """RP-001：AOI（反応が集まっている価格帯）を検出し、そのブレイク事象を作る。
 
-定義は docs/research-plans/001-protocol.md §1。判定時点 t = ブレイク足 b の1本前までのデータだけを使う。
+定義は docs/research-plans/001-protocol.md §1.2。判定時点 t = ブレイク足 b の1本前までのデータだけを使う。
+上抜けの場合を書く（下抜けは上下を反転）。
 
-第2版（2026-11-05、第1回のAOI判定を受けて改訂）:
-- AOIの価格 P を「終値が越えていない価格（実体の天井・床）」とし、価格帯は P から band×ATR 内側までとした。
-- 反応を「転換点から1ATR離れたもの」から、「価格帯に届き、届いた中での高値（安値）から retreat×ATR 離れたもの」に変えた。
-  ヒゲが P を越えても、終値が越えなければ反応として数える（実体ベースの判断）。
-- AOIの始まり：判定時点までの50本の中で、終値が P を ext×ATR より大きく越えた最後の足の次から数える。
-  それより前の値動き（反対側にいた時期など）は、このAOIの反応には数えない。
-- 同じ向きの事象が観測期間（10本）以内に続いた場合（上昇の途中で次々に古い高値を抜ける連鎖）は、chain=True の印をつける。
-  後の事象を使って前の事象を選ぶと先読みになるので、事象は除かずに残し、統計では日付のクラスタで依存を扱う。
+第3版（2026-11-05）：第1版を土台に、第1回・第2回のAOI判定のフィードバックで3点を直した。
+1. ブレイク直前の反応も数える：転換点の右側 k 本の確定を待たず、「左側 k 本より高い高値から、
+   それを越える前に θ×ATR 下がった」時点で反応とする。
+2. ヒゲがAOIを越えた反応も数える：高値がAOIの上端より上（1ATR以内）でも、実体の上端がAOIの上端を
+   越えていなければ、そのAOIへの反応に数える（実体ベースの判断）。ただしAOIそのものは、上端・下端の
+   内側にある2回以上の反応で成り立つことを条件にする。
+3. すぐ上の高値を記録する：最初の反応の前20本で、AOIの上端より上にある最も高い高値までの距離（ATR単位）と、
+   最も高い終値までの距離を、事象の変数として残す。第1回の判定では、この距離だけでは「呼べる」と「迷う・呼べない」
+   を分けられなかったので、除外の条件にはせず、成否への影響を分析で確かめる。
+第2版（反応を価格帯への接触で数える方法）は、AOIに届いていない足や、実体がAOIの反対側にある足まで
+反応に数えてしまったので採用しない。
 
 使い方:
     python3 stats/rp001/detect_aoi.py                 # → stats/rp001/aoi_events.json
@@ -28,16 +32,19 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stats"))
 from build_events import atr_series, load  # noqa: E402
 
-VERSION = 2
+VERSION = 3
 # ---- パラメータ（段階0で調整し、確定後に固定する）----
 PARAMS = dict(
-    k=3,             # 転換点：前後 k 本の中で最高値（最安値）。AOIの価格の候補を作る
-    band=0.5,        # 価格帯：AOIの価格 P から band×ATR 内側まで
-    retreat=1.5,     # 反応：価格帯に届いたあと、その中での高値（安値）から retreat×ATR 離れたら1回
-    ext=0.1,         # ブレイク：終値が P を ext×ATR 以上越える
+    k=3,             # 反応：左側 k 本より高い高値（低い安値）
+    theta=1.0,       # 反応：その高値を越える前に theta×ATR 下がったら反応
+    react_look=30,   # 反応を探す本数
+    w=0.5,           # AOI：反応の高値が w×ATR 以内に集まっていたら同じAOI
+    overshoot=1.0,   # ヒゲの反応：AOIの上端から overshoot×ATR 以内の高値で、実体の上端がAOIの上端以下
+    near_look=20,    # すぐ上の高値を測る本数（最初の反応の前）
+    ext=0.1,         # ブレイク：終値がAOIの上端を ext×ATR 以上越える
     form_min=10,     # 形成期間（最初の反応からブレイク足までの本数）
     form_max=50,
-    min_react=2,     # 反応回数の下限
+    min_react=2,     # 反応回数の下限（ヒゲの反応を除いて数える）
     horizon=10,      # 成果の観測期間（期間の分割の除外幅に使う）
 )
 
@@ -68,92 +75,113 @@ def split_of(bars, b, horizon):
     return name if last < end else "purged"
 
 
-def find_pivots(bars, k):
-    """転換点の一覧。(確定する足 = i+k, 転換点の足 i, 価格, 'H' or 'L')。"""
-    out = []
-    for i in range(k, len(bars) - k):
-        hs = [bars[j]["h"] for j in range(i - k, i + k + 1)]
-        ls = [bars[j]["l"] for j in range(i - k, i + k + 1)]
-        if bars[i]["h"] == max(hs) and bars[i]["h"] > max(hs[:k]):
-            out.append((i + k, i, bars[i]["h"], "H"))
-        if bars[i]["l"] == min(ls) and bars[i]["l"] < min(ls[:k]):
-            out.append((i + k, i, bars[i]["l"], "L"))
-    return out
+def find_reactions(bars, atr, p):
+    """反応の一覧。各要素: dict(conf=確定する足, bar=高値（安値）の足, price, body=実体の端, kind='H'|'L')。"""
+    k, out, n = p["k"], [], len(bars)
+    for i in range(k, n):
+        A = atr[i]
+        if not A:
+            continue
+        x = bars[i]
+        for kind in ("H", "L"):
+            if kind == "H" and not x["h"] > max(bars[j]["h"] for j in range(i - k, i)):
+                continue
+            if kind == "L" and not x["l"] < min(bars[j]["l"] for j in range(i - k, i)):
+                continue
+            price = x["h"] if kind == "H" else x["l"]
+            body = max(x["o"], x["c"]) if kind == "H" else min(x["o"], x["c"])
+            for j in range(i + 1, min(n, i + 1 + p["react_look"])):
+                y = bars[j]
+                if kind == "H":
+                    if y["h"] > price:
+                        break
+                    if y["l"] <= price - p["theta"] * A:
+                        out.append(dict(conf=j, bar=i, price=price, body=body, kind=kind))
+                        break
+                else:
+                    if y["l"] < price:
+                        break
+                    if y["h"] >= price + p["theta"] * A:
+                        out.append(dict(conf=j, bar=i, price=price, body=body, kind=kind))
+                        break
+    return sorted(out, key=lambda r: r["conf"])
 
 
-def reactions_at(bars, P, d, A, lo, t, p):
-    """AOIの価格 P への反応（lo〜t の足）。d = 1 なら上にある価格帯（抵抗）、-1 なら下（支持）。
-    価格帯に届いてから、届いた中での高値（安値）から retreat×ATR 離れた時点で1回と数える。
-    t までに離れきっていない接触は数えない。"""
-    near = P - d * p["band"] * A         # 価格帯の手前側の端
-    out, start, extreme, ext_bar = [], None, None, None
-    for q in range(lo, t + 1):
-        x = bars[q]
-        reach = x["h"] >= near if d == 1 else x["l"] <= near
-        if start is None and reach:
-            start, extreme, ext_bar = q, (x["h"] if d == 1 else x["l"]), q
-        if start is not None:
-            v = x["h"] if d == 1 else x["l"]
-            if (d == 1 and v > extreme) or (d == -1 and v < extreme):
-                extreme, ext_bar = v, q
-            back = (x["l"] <= extreme - p["retreat"] * A) if d == 1 else (x["h"] >= extreme + p["retreat"] * A)
-            if back:
-                out.append(dict(start=start, bar=ext_bar, price=extreme, confirmed=q))
-                start = None
-    return out
+def zone_candidate(bars, A, grp, others, d, b, p):
+    """反応の高値が集まったグループ grp から、AOIの候補を作る。条件を満たさなければ None。"""
+    if d == 1:
+        top, bot = grp[-1]["price"], grp[0]["price"]
+        edge = top
+        extra = [r for r in others if top < r["price"] <= top + p["overshoot"] * A and r["body"] <= top]
+    else:
+        top, bot = grp[-1]["price"], grp[0]["price"]
+        edge = bot
+        extra = [r for r in others if bot - p["overshoot"] * A <= r["price"] < bot and r["body"] >= bot]
+    if len(grp) < p["min_react"]:              # AOIそのものは、上端・下端の内側の反応だけで成り立つこと
+        return None
+    rs = sorted(grp + extra, key=lambda r: r["bar"])
+    first = rs[0]["bar"]
+    if not (p["form_min"] <= b - first <= p["form_max"]):
+        return None
+    c = bars[b]["c"]
+    lim = edge + d * p["ext"] * A
+    if not (c > lim if d == 1 else c < lim):
+        return None
+    # 有効性：最初の反応からブレイク足の1本前まで、終値でブレイクする側の端を越えていない
+    closes = [bars[q]["c"] for q in range(first, b)]
+    if (d == 1 and max(closes) > lim) or (d == -1 and min(closes) < lim):
+        return None
+    # すぐ上（下）の高値（安値）と終値：最初の反応の前 near_look 本（記録のみ）
+    pre = range(max(0, first - p["near_look"]), first)
+    if d == 1:
+        near_ext = (max(bars[q]["h"] for q in pre) - edge) / A
+        near_close = (max(bars[q]["c"] for q in pre) - edge) / A
+    else:
+        near_ext = (edge - min(bars[q]["l"] for q in pre)) / A
+        near_close = (edge - min(bars[q]["c"] for q in pre)) / A
+    return dict(top=top, bot=bot, rs=rs, first=first, near_ext=near_ext, near_close=near_close)
 
 
-def detect(bars, atr, pivots, p, b_range=None):
+def detect(bars, atr, reactions, p, b_range=None):
     """ブレイク事象の一覧。b_range を渡すと、その足だけを判定する（先読みの検査用）。"""
-    by_conf = {}
-    for pv in pivots:
-        by_conf.setdefault(pv[0], []).append(pv)
     events = []
-    rng = b_range if b_range is not None else range(p["form_max"] + p["k"], len(bars))
+    rng = b_range if b_range is not None else range(p["form_min"] + 1, len(bars))
     for b in rng:
         t = b - 1
         A = atr[t]
         if not A:
             continue
-        lo = b - p["form_max"]
-        c = bars[b]["c"]
         best = None
-        seen = set()
-        for conf in range(lo + p["k"], t + 1):
-            for _, i, P, kind in by_conf.get(conf, []):
-                d = 1 if kind == "H" else -1          # 高値の転換点 → 上抜け、安値 → 下抜け
-                key = (kind, round(P / (0.05 * A)))
-                if key in seen:
+        for d, kind in ((1, "H"), (-1, "L")):
+            cand = [r for r in reactions if r["kind"] == kind and r["conf"] <= t and b - p["form_max"] <= r["bar"]]
+            if not cand:
+                continue
+            cand.sort(key=lambda r: r["price"])
+            for s in range(len(cand)):
+                e = s
+                while e + 1 < len(cand) and cand[e + 1]["price"] - cand[s]["price"] <= p["w"] * A:
+                    e += 1
+                grp = cand[s:e + 1]
+                others = cand[:s] + cand[e + 1:]
+                z = zone_candidate(bars, A, grp, others, d, b, p)
+                if z is None:
                     continue
-                seen.add(key)
-                broke = c > P + p["ext"] * A if d == 1 else c < P - p["ext"] * A
-                if not broke:
-                    continue
-                lim = P + d * p["ext"] * A
-                start = lo                               # AOIの始まり：終値で lim を越えた最後の足の次
-                for q in range(t, lo - 1, -1):
-                    if (d == 1 and bars[q]["c"] > lim) or (d == -1 and bars[q]["c"] < lim):
-                        start = q + 1
-                        break
-                rs = reactions_at(bars, P, d, A, start, t, p)
-                if len(rs) < p["min_react"]:
-                    continue
-                form = b - rs[0]["start"]
-                if not (p["form_min"] <= form <= p["form_max"]):
-                    continue
-                score = (len(rs), -abs(c - P))
-                if best is None or score > best[0]:
-                    best = (score, d, P, rs, form)
+                key = (len(z["rs"]), -(z["top"] - z["bot"]))
+                if best is None or key > best[0]:
+                    best = (key, d, z)
         if best is None:
             continue
-        _, d, P, rs, form = best
-        prices = [r["price"] for r in rs]
+        _, d, z = best
+        prices = [r["price"] for r in z["rs"]]
         events.append(dict(
             b=b, time_utc=dt.datetime.fromtimestamp(bars[b]["t"], dt.timezone.utc).strftime("%Y-%m-%d %H:%M"),
             dir="long" if d == 1 else "short", split=split_of(bars, b, p["horizon"]),
-            zone_price=P, zone_top=max(P, P - d * p["band"] * A), zone_bot=min(P, P - d * p["band"] * A), atr=A,
-            n_react=len(rs), density_atr=st.pstdev(prices) / A,
-            formation=form, first_react=rs[0]["start"], reactions=rs,
+            zone_price=st.median(prices), zone_top=z["top"], zone_bot=z["bot"], atr=A,
+            n_react=len(z["rs"]), n_overshoot=len(z["rs"]) - sum(z["bot"] <= x <= z["top"] for x in prices),
+            density_atr=st.pstdev(prices) / A,
+            formation=b - z["first"], first_react=z["first"],
+            near_extreme_atr=z["near_ext"], near_close_atr=z["near_close"],
+            reactions=[dict(bar=r["bar"], price=r["price"], confirmed=r["conf"]) for r in z["rs"]],
         ))
     return events
 
@@ -169,8 +197,8 @@ def mark_chain(events, horizon):
 
 def build(bars, p=PARAMS):
     atr = atr_series(bars, 14)
-    pivots = find_pivots(bars, p["k"])
-    return mark_chain(detect(bars, atr, pivots, p), p["horizon"]), atr, pivots
+    reactions = find_reactions(bars, atr, p)
+    return mark_chain(detect(bars, atr, reactions, p), p["horizon"]), atr, reactions
 
 
 def check_lookahead(bars, events, n, p=PARAMS):
@@ -181,9 +209,9 @@ def check_lookahead(bars, events, n, p=PARAMS):
         b = ev["b"]
         cut = bars[:b + 1]
         atr = atr_series(cut, 14)
-        re_ev = detect(cut, atr, find_pivots(cut, p["k"]), p, b_range=[b])
+        re_ev = detect(cut, atr, find_reactions(cut, atr, p), p, b_range=[b])
         same = re_ev and all(re_ev[0][key] == ev[key] for key in
-                             ("dir", "zone_price", "n_react", "formation"))
+                             ("dir", "zone_top", "zone_bot", "n_react", "formation"))
         ng += not same
     print(f"先読みの検査: {min(n, len(events))}件中 不一致 {ng}件")
     return ng == 0
@@ -197,11 +225,11 @@ def main():
     a = ap.parse_args()
 
     bars = load(a.data)
-    events, _, pivots = build(bars)
-    print(f"第{VERSION}版 転換点 {len(pivots):,}件 / 事象 {len(events):,}件", dict(Counter(e["split"] for e in events)))
+    events, _, reactions = build(bars)
     ex = [e for e in events if e["split"] == "explore"]
-    print("連鎖の印", sum(e["chain"] for e in ex), "/", len(ex))
-    print("反応回数（探索期間）", dict(sorted(Counter(min(e["n_react"], 6) for e in ex).items())))
+    print(f"第{VERSION}版 反応 {len(reactions):,}件 / 事象 {len(events):,}件", dict(Counter(e["split"] for e in events)))
+    print("反応回数（探索期間）", dict(sorted(Counter(min(e["n_react"], 6) for e in ex).items())),
+          "／ヒゲの反応を含む", sum(e["n_overshoot"] > 0 for e in ex), "／連鎖の印", sum(e["chain"] for e in ex))
     Path(a.out).write_text(json.dumps(dict(version=VERSION, params=PARAMS, events=events), ensure_ascii=False))
     if a.check:
         ok = check_lookahead(bars, events, a.check)
