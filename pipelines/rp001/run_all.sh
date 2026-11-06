@@ -9,4 +9,5 @@ python3 baseline.py                 # 条件をそろえたランダムな足
 python3 stage1_summary.py           # 段階1の集計 → results/rp001/stage1_summary.out
 python3 stage2_measurement.py       # 段階2：AOIの2指標の信頼性 → results/rp001/stage2_reliability.out
 Rscript stage2_cfa.R                # 段階2：確認的因子分析（R・lavaan）→ results/rp001/stage2_cfa.out
+python3 stage4_gate.py             # 段階4a・4b：指標ごとの確認と関門 → results/rp001/stage4_gate.out
 python3 trials.py                   # 試行の記録 → results/rp001/trials.csv

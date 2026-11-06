@@ -22,9 +22,23 @@ for _, r in cfa.iterrows():
         res += f"; CR={r['cr']:.3f}; AVE={r['ave']:.3f}" + ("; heywood" if r["heywood"] == 1 else "")
     rows.append(dict(stage=2, source="stage2_cfa.csv", analysis=r["analysis"], setting=r["indicators"],
                      role=r["role"], n=r["n"], estimator=r["estimator"], result=res, passed=r["passed"]))
+g = pd.read_csv(RESULTS / "stage4_gate.csv")
+for _, r in g.iterrows():
+    if r["analysis"].startswith("4a"):
+        res = (f"OR/SD={r['OR']:.3f} [{r['OR_lo']:.3f},{r['OR_hi']:.3f}]; p={r['p']:.3f}; q={r['q']:.3f}; "
+               f"top-bottom={r['top_bottom'] * 100:+.1f}pt [{r['tb_lo'] * 100:+.1f},{r['tb_hi'] * 100:+.1f}]")
+        role, passed = "記述", None
+    else:
+        res = f"logloss={r['logloss']:.4f}; brier={r['brier']:.4f}; auc={r['auc']:.3f}"
+        if pd.notna(r.get("dlogloss")):
+            res += f"; dLL={r['dlogloss']:+.4f} [{r['dll_lo']:+.4f},{r['dll_hi']:+.4f}]"
+        res += f"; top-bottom={r['top_bottom'] * 100:+.1f}pt [{r['tb_lo'] * 100:+.1f},{r['tb_hi'] * 100:+.1f}]"
+        role = "関門" if r["setting"] == "M1" else ("基準" if r["setting"] == "M0" else "参考")
+        passed = r.get("passed")
+    rows.append(dict(stage=4, source="stage4_gate.csv", analysis=r["analysis"], setting=r["setting"], role=role,
+                     n=r["n"], estimator="logistic", result=res, passed=passed))
 t = pd.DataFrame(rows)
 t.insert(0, "trial", range(1, len(t) + 1))
 t["passed"] = t["passed"].map(lambda v: "" if pd.isna(v) else int(v))
 t.to_csv(RESULTS / "trials.csv", index=False)
-print(f"{RESULTS / 'trials.csv'}: {len(t)}件（主 {sum(t['role'] == '主')}・感度分析 {t['role'].str.startswith('感度').sum()}・"
-      f"探索的 {sum(t['role'] == '探索的')}・その他 {sum(~t['role'].isin(['主', '探索的']) & ~t['role'].str.startswith('感度'))}）")
+print(f"{RESULTS / 'trials.csv'}: {len(t)}件（段階ごと：" + "、".join(f"段階{k} {v}件" for k, v in t['stage'].value_counts().sort_index().items()) + "）")

@@ -34,3 +34,16 @@ trial,stage,source,analysis,setting,role,n,estimator,result,passed
 33,2,stage2_cfa.csv,探索的 AOI 6指標 EFA 1因子,n_react+dens_rev+t_reject_close+t_dwell_rev+t_wick+n_touch,探索的,1735,ML,loadings=0.74;-0.57;-0.50;-0.80;-0.18;1.00,
 34,2,stage2_cfa.csv,探索的 AOI 6指標 EFA 2因子,n_react+dens_rev+t_reject_close+t_dwell_rev+t_wick+n_touch,探索的,1735,ML,loadings=1.00;-0.43;0.03;-0.00;0.05;0.44;0.00;0.32;0.61;0.93;0.28;-0.65,
 35,2,stage2_cfa.csv,探索的 AOI 6指標 EFA 3因子,n_react+dens_rev+t_reject_close+t_dwell_rev+t_wick+n_touch,探索的,1735,ML,loadings=1.06;-0.47;-0.01;0.00;0.03;0.52;0.18;0.11;1.00;-0.01;0.35;-0.00;0.00;0.20;-0.00;1.00;0.06;-0.54,
+36,4,stage4_gate.csv,4a 指標ごと,n_react,記述,1470,logistic,"OR/SD=1.057 [0.950,1.175]; p=0.310; q=0.398; top-bottom=+3.7pt [-3.7,+11.8]",
+37,4,stage4_gate.csv,4a 指標ごと,dens_rev,記述,1470,logistic,"OR/SD=0.916 [0.825,1.017]; p=0.099; q=0.223; top-bottom=-5.1pt [-12.5,+2.6]",
+38,4,stage4_gate.csv,4a 指標ごと,t_reject_close,記述,1470,logistic,"OR/SD=0.863 [0.776,0.959]; p=0.006; q=0.058; top-bottom=-6.8pt [-14.6,+0.8]",
+39,4,stage4_gate.csv,4a 指標ごと,t_dwell_rev,記述,1470,logistic,"OR/SD=0.959 [0.861,1.068]; p=0.444; q=0.499; top-bottom=-3.7pt [-11.6,+4.0]",
+40,4,stage4_gate.csv,4a 指標ごと,t_wick,記述,1470,logistic,"OR/SD=0.990 [0.890,1.101]; p=0.851; q=0.851; top-bottom=+2.0pt [-6.1,+10.0]",
+41,4,stage4_gate.csv,4a 指標ごと,n_touch,記述,1470,logistic,"OR/SD=1.113 [0.999,1.239]; p=0.052; q=0.155; top-bottom=+11.9pt [+4.0,+19.4]",
+42,4,stage4_gate.csv,4a 指標ごと,bb_body,記述,1470,logistic,"OR/SD=0.869 [0.773,0.977]; p=0.018; q=0.083; top-bottom=-11.6pt [-19.3,-3.9]",
+43,4,stage4_gate.csv,4a 指標ごと,bb_wick_rev,記述,1470,logistic,"OR/SD=0.927 [0.834,1.031]; p=0.163; q=0.293; top-bottom=-4.4pt [-12.2,+3.1]",
+44,4,stage4_gate.csv,4a 指標ごと,bb_pen,記述,1470,logistic,"OR/SD=0.935 [0.836,1.046]; p=0.238; q=0.357; top-bottom=-4.4pt [-12.6,+3.8]",
+45,4,stage4_gate.csv,4b 交差検証,M0,基準,1470,logistic,"logloss=0.6734; brier=0.2402; auc=0.528; top-bottom=+1.7pt [-6.4,+10.1]",
+46,4,stage4_gate.csv,4b 交差検証,M1,関門,1470,logistic,"logloss=0.6781; brier=0.2424; auc=0.530; dLL=+0.0047 [-0.0004,+0.0101]; top-bottom=+3.1pt [-4.9,+11.2]",0
+47,4,stage4_gate.csv,4b 交差検証,M_AOI,参考,1470,logistic,"logloss=0.6764; brier=0.2415; auc=0.533; dLL=+0.0030 [-0.0021,+0.0084]; top-bottom=+7.1pt [-0.5,+15.1]",0
+48,4,stage4_gate.csv,4b 交差検証,M_BB,参考,1470,logistic,"logloss=0.6736; brier=0.2404; auc=0.538; dLL=+0.0002 [-0.0031,+0.0036]; top-bottom=+10.5pt [+2.9,+18.3]",0

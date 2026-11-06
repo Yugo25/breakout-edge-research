@@ -18,7 +18,8 @@ python3 -m pytest                 # 検査と、検出結果の回帰テスト
 | 4 | `stage1_summary.py` | 段階1の集計（記述統計とランダムとの比較） | `results/rp001/stage1_summary.out` |
 | 5 | `stage2_measurement.py` | 段階2：指標の分布と相関、AOIの2指標の信頼性、計算上の相関の確認 | `results/rp001/stage2_reliability.out`、`work/rp001/stage2_data.csv` |
 | 6 | `stage2_cfa.R` | 段階2：確認的因子分析（R・lavaan） | `results/rp001/stage2_cfa.out` |
-| 7 | `trials.py` | 探索期間で試した設定の記録 | `results/rp001/trials.csv` |
+| 7 | `stage4_gate.py` | 段階4a・4b：指標ごとの確認と関門（学習用 2015〜2022年のみ） | `results/rp001/stage4_gate.out` |
+| 8 | `trials.py` | 探索期間で試した設定の記録 | `results/rp001/trials.csv` |
 
 設定（パス・スプレッド・観測期間・乱数シード・成果を計算する区分）は `common.py` にまとめている。`work/` は作り直せるので git の管理外。
 
