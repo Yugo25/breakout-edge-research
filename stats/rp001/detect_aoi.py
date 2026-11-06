@@ -68,7 +68,7 @@ PARAMS = dict(
     form_max=50,
     lookback=150,    # 反応を遡って集める本数（最初の反応が form_max より前のAOIを見分けるため）
     min_react=2,     # 反応回数の下限（ヒゲの反応を除いて数える）
-    horizon=10,      # 成果の観測期間（期間の分割の除外幅に使う）
+    horizon=20,      # 成果の観測期間（期間の分割の除外幅と連鎖の印に使う。AOIの定義には関わらない）
 )
 
 D = lambda s: int(dt.datetime.fromisoformat(s).replace(tzinfo=dt.timezone.utc).timestamp())

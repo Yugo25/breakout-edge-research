@@ -27,7 +27,7 @@
 
 | ID | タイトル | 状態 |
 |---|---|---|
-| [RP-001](docs/research-plans/001-aoi-breakbar-sem.md) | AOIの構造的強さとブレイク足の強さによる、価格目標到達の予測（SEM） | 計画 v0.4（[検証プロトコル](docs/research-plans/001-protocol.md)） |
+| [RP-001](docs/research-plans/001-aoi-breakbar-sem.md) | AOIの構造的強さとブレイク足の強さによる、価格目標到達の予測（SEM） | 計画 v0.5（[検証プロトコル](docs/research-plans/001-protocol.md)） |
 
 計画の書き方と運用のルールは [`docs/research-plans/README.md`](docs/research-plans/README.md)。
 
