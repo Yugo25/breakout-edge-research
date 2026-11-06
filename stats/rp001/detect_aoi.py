@@ -31,6 +31,10 @@
 有効な規模のAOIに限るためのもので、形成期間が長すぎるAOIは、もっと長い時間足でのブレイクを待つべきだから。
 （第4版までは直近50本の反応だけを見ていたので、50本より前から続くAOIも、50本以内の部分だけで数えていた。）
 
+第6版（2026-11-05）：実体でのブレイクがあれば、AOIはリセットされる。遡って集めた反応のうち、実体（終値が
+端 + ext×ATR、または始値・終値の高い方が端 + body_tol×ATR）でAOIを越えた最後の足より前のものは、
+すでにブレイクされた別のAOIの反応として数えない。形成期間は、リセット後の最初の反応から測る。
+
 使い方:
     python3 stats/rp001/detect_aoi.py                 # → stats/rp001/aoi_events.json
     python3 stats/rp001/detect_aoi.py --check 50      # 先読みの検査（ランダム50件を、切ったデータで作り直す）
@@ -48,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stats"))
 from build_events import atr_series, load  # noqa: E402
 
-VERSION = 5
+VERSION = 6
 # ---- パラメータ（段階0で調整し、確定後に固定する）----
 PARAMS = dict(
     k=3,             # 反応：左側 k 本より高い高値（低い安値）
@@ -146,11 +150,30 @@ def body_lo(x):
     return min(x["o"], x["c"])
 
 
+def beyond(bars, q, edge, d, A, p):
+    """足 q が、終値または実体で AOI のブレイクする側の端を越えているか（実体でのブレイク）。"""
+    x = bars[q]
+    if d == 1:
+        return x["c"] > edge + p["ext"] * A or body_hi(x) > edge + p["body_tol"] * A
+    return x["c"] < edge - p["ext"] * A or body_lo(x) < edge - p["body_tol"] * A
+
+
 def zone_candidate(bars, A, cand, s_, e, groups, d, b, p):
     """グループ cand[s_:e+1] から、AOIの候補を作る。条件を満たさなければ None。"""
     grp, others = cand[s_:e + 1], cand[:s_] + cand[e + 1:]
-    top, bot = grp[-1]["price"], grp[0]["price"]
     tol = p["ext"] * A
+    # リセット：実体でAOIを越えた最後の足より前の反応は、別の（すでにブレイクされた）AOIのものとして除く
+    edge0 = grp[-1]["price"] if d == 1 else grp[0]["price"]
+    reset = max(0, b - p["lookback"])
+    for q in range(b - 1, reset - 1, -1):
+        if beyond(bars, q, edge0, d, A, p):
+            reset = q + 1
+            break
+    grp = [r for r in grp if r["bar"] >= reset]
+    others = [r for r in others if r["bar"] >= reset]
+    if len(grp) < p["min_react"]:              # AOIそのものは、上端・下端の内側の反応だけで成り立つこと
+        return None
+    top, bot = max(r["price"] for r in grp), min(r["price"] for r in grp)
     if d == 1:
         edge = top
         extra = [r for r in others if top < r["price"] <= top + p["overshoot"] * A and r["body"] <= top + tol]
@@ -161,8 +184,7 @@ def zone_candidate(bars, A, cand, s_, e, groups, d, b, p):
     first = rs[0]["bar"]
     if not (p["form_min"] <= b - first <= p["form_max"]):
         return None
-    # form_max より前にも、このAOIの価格への反応があれば、形成期間が長すぎるので対象外。
-    # 「このAOIの価格への反応」= ブレイクする側の端から w×ATR 内側〜ヒゲの反応の範囲にある反応
+    # リセット以降で form_max より前にも、このAOIの価格への反応があれば、形成期間が長すぎるので対象外
     for r in others:
         if r["bar"] >= b - p["form_max"]:
             continue
@@ -174,13 +196,11 @@ def zone_candidate(bars, A, cand, s_, e, groups, d, b, p):
     lim = edge + d * tol
     if not (c > lim if d == 1 else c < lim):
         return None
-    # 有効性：最初の反応からブレイク足の1本前まで、実体がブレイクする側の端 + body_tol×ATR を越えていない
+    # 有効性：最初の反応からブレイク足の1本前まで、実体でブレイクする側の端を越えていない
+    # （上端・下端がリセット後の反応で決まり直すので、ここで確かめ直す）
     span = range(first, b)
-    blim = edge + d * p["body_tol"] * A
-    if (d == 1 and max(body_hi(bars[q]) for q in span) > blim) or (d == -1 and min(body_lo(bars[q]) for q in span) < blim):
+    if any(beyond(bars, q, edge, d, A, p) for q in span):
         return None
-    if (d == 1 and max(bars[q]["c"] for q in span) > lim) or (d == -1 and min(bars[q]["c"] for q in span) < lim):
-        return None                              # 終値は従来どおり ext×ATR まで
     # すぐ上（下）に、反応回数が同じか多く、まだブレイクされていないAOIがあるか（記録のみ）
     stronger = False
     for s2, e2 in groups:
