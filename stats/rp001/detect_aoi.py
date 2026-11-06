@@ -15,6 +15,17 @@
 第2版（反応を価格帯への接触で数える方法）は、AOIに届いていない足や、実体がAOIの反対側にある足まで
 反応に数えてしまったので採用しない。
 
+第4版（2026-11-05）：第3回の判定を受けて3点を直した。
+4. 有効性を実体で判定する：反応と反応の間に、実体（始値・終値の高い方）が上端 + body_tol×ATR を越えた足が
+   あれば、すでにブレイクされているので事象にしない（窓を開けて上で始まった足も含む）。終値の条件
+   （上端 + ext×ATR 以下）は従来どおり。
+   ヒゲの反応も、実体の上端が上端 + ext×ATR 以内なら数える。
+5. すぐ上の、より強いAOIを記録する：上端から near×ATR 以内の上に、反応回数が同じか多く、まだブレイクされていない
+   AOIがあるかを stronger_above として残す。除外の条件にすると、判定で「呼べる」とした事象も多く外れたので、
+   変数として成否への影響を確かめる。
+6. 接触の本数を記録する：反応（θ×ATR 下がったもの）とは別に、AOIに届いて実体では越えなかった足の本数を
+   n_touch として残す（ブレイク直前のもみ合いを含む）。
+
 使い方:
     python3 stats/rp001/detect_aoi.py                 # → stats/rp001/aoi_events.json
     python3 stats/rp001/detect_aoi.py --check 50      # 先読みの検査（ランダム50件を、切ったデータで作り直す）
@@ -32,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stats"))
 from build_events import atr_series, load  # noqa: E402
 
-VERSION = 3
+VERSION = 4
 # ---- パラメータ（段階0で調整し、確定後に固定する）----
 PARAMS = dict(
     k=3,             # 反応：左側 k 本より高い高値（低い安値）
@@ -41,7 +52,9 @@ PARAMS = dict(
     w=0.5,           # AOI：反応の高値が w×ATR 以内に集まっていたら同じAOI
     overshoot=1.0,   # ヒゲの反応：AOIの上端から overshoot×ATR 以内の高値で、実体の上端がAOIの上端以下
     near_look=20,    # すぐ上の高値を測る本数（最初の反応の前）
+    near=1.0,        # すぐ上の、より強いAOI（記録のみ）：上端から near×ATR 以内
     ext=0.1,         # ブレイク：終値がAOIの上端を ext×ATR 以上越える
+    body_tol=0.3,    # 有効性：実体がAOIの上端を body_tol×ATR 以上越えた足があれば、ブレイク済み
     form_min=10,     # 形成期間（最初の反応からブレイク足までの本数）
     form_max=50,
     min_react=2,     # 反応回数の下限（ヒゲの反応を除いて数える）
@@ -107,30 +120,67 @@ def find_reactions(bars, atr, p):
     return sorted(out, key=lambda r: r["conf"])
 
 
-def zone_candidate(bars, A, grp, others, d, b, p):
-    """反応の高値が集まったグループ grp から、AOIの候補を作る。条件を満たさなければ None。"""
+def groups_of(cand, A, p):
+    """反応の高値（安値）が w×ATR 以内に集まったグループ（内側の反応が min_react 回以上）の一覧。"""
+    out = []
+    for s_ in range(len(cand)):
+        e = s_
+        while e + 1 < len(cand) and cand[e + 1]["price"] - cand[s_]["price"] <= p["w"] * A:
+            e += 1
+        if e - s_ + 1 >= p["min_react"]:
+            out.append((s_, e))
+    return out
+
+
+def body_hi(x):
+    return max(x["o"], x["c"])
+
+
+def body_lo(x):
+    return min(x["o"], x["c"])
+
+
+def zone_candidate(bars, A, cand, s_, e, groups, d, b, p):
+    """グループ cand[s_:e+1] から、AOIの候補を作る。条件を満たさなければ None。"""
+    grp, others = cand[s_:e + 1], cand[:s_] + cand[e + 1:]
+    top, bot = grp[-1]["price"], grp[0]["price"]
+    tol = p["ext"] * A
     if d == 1:
-        top, bot = grp[-1]["price"], grp[0]["price"]
         edge = top
-        extra = [r for r in others if top < r["price"] <= top + p["overshoot"] * A and r["body"] <= top]
+        extra = [r for r in others if top < r["price"] <= top + p["overshoot"] * A and r["body"] <= top + tol]
     else:
-        top, bot = grp[-1]["price"], grp[0]["price"]
         edge = bot
-        extra = [r for r in others if bot - p["overshoot"] * A <= r["price"] < bot and r["body"] >= bot]
-    if len(grp) < p["min_react"]:              # AOIそのものは、上端・下端の内側の反応だけで成り立つこと
-        return None
+        extra = [r for r in others if bot - p["overshoot"] * A <= r["price"] < bot and r["body"] >= bot - tol]
     rs = sorted(grp + extra, key=lambda r: r["bar"])
     first = rs[0]["bar"]
     if not (p["form_min"] <= b - first <= p["form_max"]):
         return None
     c = bars[b]["c"]
-    lim = edge + d * p["ext"] * A
+    lim = edge + d * tol
     if not (c > lim if d == 1 else c < lim):
         return None
-    # 有効性：最初の反応からブレイク足の1本前まで、終値でブレイクする側の端を越えていない
-    closes = [bars[q]["c"] for q in range(first, b)]
-    if (d == 1 and max(closes) > lim) or (d == -1 and min(closes) < lim):
+    # 有効性：最初の反応からブレイク足の1本前まで、実体がブレイクする側の端 + body_tol×ATR を越えていない
+    span = range(first, b)
+    blim = edge + d * p["body_tol"] * A
+    if (d == 1 and max(body_hi(bars[q]) for q in span) > blim) or (d == -1 and min(body_lo(bars[q]) for q in span) < blim):
         return None
+    if (d == 1 and max(bars[q]["c"] for q in span) > lim) or (d == -1 and min(bars[q]["c"] for q in span) < lim):
+        return None                              # 終値は従来どおり ext×ATR まで
+    # すぐ上（下）に、反応回数が同じか多く、まだブレイクされていないAOIがあるか（記録のみ）
+    stronger = False
+    for s2, e2 in groups:
+        if (s2, e2) == (s_, e) or e2 - s2 < e - s_:
+            continue
+        top2, bot2 = cand[e2]["price"], cand[s2]["price"]
+        if d == 1 and top < bot2 <= top + p["near"] * A and c <= top2 + tol:
+            stronger = True
+        if d == -1 and bot - p["near"] * A <= top2 < bot and c >= bot2 - tol:
+            stronger = True
+    # 接触の本数：AOIに届き、実体では越えなかった足（記録のみ）
+    if d == 1:
+        touches = [q for q in span if bars[q]["h"] >= bot and body_hi(bars[q]) <= lim]
+    else:
+        touches = [q for q in span if bars[q]["l"] <= top and body_lo(bars[q]) >= lim]
     # すぐ上（下）の高値（安値）と終値：最初の反応の前 near_look 本（記録のみ）
     pre = range(max(0, first - p["near_look"]), first)
     if d == 1:
@@ -139,7 +189,8 @@ def zone_candidate(bars, A, grp, others, d, b, p):
     else:
         near_ext = (edge - min(bars[q]["l"] for q in pre)) / A
         near_close = (edge - min(bars[q]["c"] for q in pre)) / A
-    return dict(top=top, bot=bot, rs=rs, first=first, near_ext=near_ext, near_close=near_close)
+    return dict(top=top, bot=bot, rs=rs, n_core=len(grp), first=first, touches=touches, stronger=stronger,
+                near_ext=near_ext, near_close=near_close)
 
 
 def detect(bars, atr, reactions, p, b_range=None):
@@ -154,16 +205,12 @@ def detect(bars, atr, reactions, p, b_range=None):
         best = None
         for d, kind in ((1, "H"), (-1, "L")):
             cand = [r for r in reactions if r["kind"] == kind and r["conf"] <= t and b - p["form_max"] <= r["bar"]]
-            if not cand:
+            if len(cand) < p["min_react"]:
                 continue
             cand.sort(key=lambda r: r["price"])
-            for s in range(len(cand)):
-                e = s
-                while e + 1 < len(cand) and cand[e + 1]["price"] - cand[s]["price"] <= p["w"] * A:
-                    e += 1
-                grp = cand[s:e + 1]
-                others = cand[:s] + cand[e + 1:]
-                z = zone_candidate(bars, A, grp, others, d, b, p)
+            groups = groups_of(cand, A, p)
+            for s_, e in groups:
+                z = zone_candidate(bars, A, cand, s_, e, groups, d, b, p)
                 if z is None:
                     continue
                 key = (len(z["rs"]), -(z["top"] - z["bot"]))
@@ -177,10 +224,10 @@ def detect(bars, atr, reactions, p, b_range=None):
             b=b, time_utc=dt.datetime.fromtimestamp(bars[b]["t"], dt.timezone.utc).strftime("%Y-%m-%d %H:%M"),
             dir="long" if d == 1 else "short", split=split_of(bars, b, p["horizon"]),
             zone_price=st.median(prices), zone_top=z["top"], zone_bot=z["bot"], atr=A,
-            n_react=len(z["rs"]), n_overshoot=len(z["rs"]) - sum(z["bot"] <= x <= z["top"] for x in prices),
+            n_react=len(z["rs"]), n_overshoot=len(z["rs"]) - z["n_core"], n_touch=len(z["touches"]), touch_bars=z["touches"],
             density_atr=st.pstdev(prices) / A,
             formation=b - z["first"], first_react=z["first"],
-            near_extreme_atr=z["near_ext"], near_close_atr=z["near_close"],
+            near_extreme_atr=z["near_ext"], near_close_atr=z["near_close"], stronger_above=z["stronger"],
             reactions=[dict(bar=r["bar"], price=r["price"], confirmed=r["conf"]) for r in z["rs"]],
         ))
     return events
@@ -229,7 +276,8 @@ def main():
     ex = [e for e in events if e["split"] == "explore"]
     print(f"第{VERSION}版 反応 {len(reactions):,}件 / 事象 {len(events):,}件", dict(Counter(e["split"] for e in events)))
     print("反応回数（探索期間）", dict(sorted(Counter(min(e["n_react"], 6) for e in ex).items())),
-          "／ヒゲの反応を含む", sum(e["n_overshoot"] > 0 for e in ex), "／連鎖の印", sum(e["chain"] for e in ex))
+          "／ヒゲの反応を含む", sum(e["n_overshoot"] > 0 for e in ex), "／連鎖の印", sum(e["chain"] for e in ex),
+          "／接触の本数の中央値", st.median(e["n_touch"] for e in ex))
     Path(a.out).write_text(json.dumps(dict(version=VERSION, params=PARAMS, events=events), ensure_ascii=False))
     if a.check:
         ok = check_lookahead(bars, events, a.check)

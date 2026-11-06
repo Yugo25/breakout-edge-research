@@ -58,11 +58,13 @@ def main():
             l=[x["l"] for x in win], c=[x["c"] for x in win],
             zone=[e["zone_bot"], e["zone_top"]], price=e["zone_price"],
             reacts=[dict(i=r["bar"] - s, p=r["price"]) for r in e["reactions"]],
+            touches=[q - s for q in e.get("touch_bars", [])], side=1 if e["dir"] == "long" else -1,
         ))
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], n_react=e["n_react"],
                          density_atr=round(e["density_atr"], 4), formation=e["formation"],
                          zone_price=e["zone_price"], zone_top=e["zone_top"], zone_bot=e["zone_bot"],
-                         chain=e.get("chain", False)))
+                         chain=e.get("chain", False), n_touch=e.get("n_touch"),
+                         stronger_above=e.get("stronger_above")))
 
     (HERE / f"round{a.round}_items.json").write_text(json.dumps(items, separators=(",", ":")))
     with open(HERE / f"round{a.round}_key.csv", "w", newline="") as f:
