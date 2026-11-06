@@ -166,3 +166,27 @@ def test_no_lookahead_on_synthetic_chart():
     bars, b, _ = scenario()
     ch_more = bars + [mk(111.0, 115.0), mk(115.0, 104.0)]
     assert events_at(bars, b) == events_at(ch_more, b)
+
+
+
+def test_deeper_break_threshold_waits_for_a_deeper_close():
+    """RP-003：抜け幅の下限 brk を大きくすると、浅い抜けはブレイクにならず、AOIは生きたまま、後の深い抜けがブレイクになる。"""
+    def run(p):
+        ch = base()
+        reaction(ch, AOI)
+        ch.flat(8, 107.5, 107.9)
+        reaction(ch, AOI - 0.2)
+        ch.flat(6, 107.5, 107.9)
+        ch.walk(109.4)
+        shallow = ch.to(AOI + 0.2)            # 上端を 0.2 だけ越えて引ける
+        deep = ch.to(AOI + 1.5)               # 次の足で深く抜ける
+        atr = atr_series(ch.bars, 14)
+        evs = detect(ch.bars, atr, find_reactions(ch.bars, atr), p)
+        return [e["b"] for e in evs if e["dir"] == "long"], shallow, deep, atr
+    b6, shallow, deep, atr = run(PARAMS)
+    assert shallow in b6 and deep not in b6               # 第6版：浅い抜けでブレイクし、AOIはそこで終わる
+    k = 0.85 / atr[shallow - 1]                           # 浅い抜け（0.2）と深い抜け（1.5）の間
+    strict, _, _, _ = run(dict(PARAMS, brk=k))
+    assert shallow not in strict and deep in strict       # 厳しい基準：浅い抜けは見送り、深い抜けでブレイク
+    same, _, _, _ = run(dict(PARAMS, brk=PARAMS["ext"]))
+    assert same == b6                                     # brk = ext なら第6版と同じ

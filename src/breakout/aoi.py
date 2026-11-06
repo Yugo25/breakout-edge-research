@@ -35,7 +35,13 @@ PARAMS = dict(
     lookback=150,    # 反応を遡って集める本数
     min_react=2,     # 反応回数の下限（ヒゲの反応を除いて数える）
     horizon=20,      # 成果の観測期間（期間の分割の除外幅と連鎖の印に使う。AOIの定義には関わらない）
+    brk=None,        # ブレイクの抜け幅の下限（×ATR）。None なら ext（第6版）。RP-003 の変種で使う
 )
+
+
+def brk_of(p):
+    """ブレイク（と実体でのブレイク）とみなす終値の抜け幅の下限（×ATR）。"""
+    return p["ext"] if p.get("brk") is None else p["brk"]
 
 
 def body_hi(x):
@@ -95,11 +101,16 @@ def groups_of(cand, A, p=PARAMS):
 
 
 def beyond(bars, q, edge, d, A, p=PARAMS):
-    """足 q が実体でAOIを越えているか：終値が端 + ext×ATR、または実体が端 + body_tol×ATR を越える。"""
+    """足 q が実体でAOIを越えているか：終値が端 + brk×ATR、または実体が端 + max(body_tol, brk)×ATR を越える。
+
+    brk は既定では ext（第6版）。RP-003 の変種では、抜け幅が brk 未満の足は「まだ抜けていない」とする。
+    """
     x = bars[q]
+    k = brk_of(p)
+    kb = max(p["body_tol"], k)
     if d == 1:
-        return x["c"] > edge + p["ext"] * A or body_hi(x) > edge + p["body_tol"] * A
-    return x["c"] < edge - p["ext"] * A or body_lo(x) < edge - p["body_tol"] * A
+        return x["c"] > edge + k * A or body_hi(x) > edge + kb * A
+    return x["c"] < edge - k * A or body_lo(x) < edge - kb * A
 
 
 def zone_candidate(bars, A, cand, s, e, groups, d, b, p=PARAMS):
@@ -141,10 +152,11 @@ def zone_candidate(bars, A, cand, s, e, groups, d, b, p=PARAMS):
         if d == -1 and bot - p["overshoot"] * A <= r["price"] <= bot + p["w"] * A and r["body"] >= bot - tol:
             return None
 
-    # 4. ブレイク：終値が端 + ext×ATR を越える
+    # 4. ブレイク：終値が端 + brk×ATR を越える（brk は既定では ext）
     c = bars[b]["c"]
     lim = edge + d * tol
-    if not (c > lim if d == 1 else c < lim):
+    brk_line = edge + d * brk_of(p) * A
+    if not (c > brk_line if d == 1 else c < brk_line):
         return None
 
     # 5. 有効性：最初の反応からブレイク足の1本前まで、実体でブレイクする側の端を越えていない

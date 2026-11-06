@@ -44,6 +44,7 @@
 
 | ID | タイトル | 状態 |
 |---|---|---|
+| [RP-003](docs/research-plans/003-break-confirmation.md) | ブレイクの確定基準（抜け幅）を変えると、ブレイク後の値動きは変わるか | 探索中 v0.1 |
 | [RP-002](docs/research-plans/002-breakbar-shape.md) | ブレイク足の形（ヒゲと実体のバランス）は、ブレイク後の値動きを予測するか | 探索の結果あり v0.1（[レポート](reports/2026-11-06-rp002-breakbar-shape.md)） |
 | [RP-001](docs/research-plans/001-aoi-breakbar-sem.md) | AOIとブレイク足の特徴による、価格目標到達の予測 | 完了（結論、2026-11-06）v0.7（[検証プロトコル](docs/research-plans/001-protocol.md)・[論文](paper/rp001/paper.md)） |
 
