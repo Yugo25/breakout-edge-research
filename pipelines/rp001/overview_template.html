@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RP-001 の現在地</title>
+<title>RP-001 のまとめ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -128,9 +128,19 @@ tr.key td { font-weight: 700; }
 <body>
 <main>
   <header style="display:grid;gap:10px">
-    <p class="muted small num">RP-001 ・ XAUUSD 1h（Dukascopy bid）・ 2026-11-06 時点</p>
-    <h1>1hブレイク手法の検証：いま何が起きているか</h1>
-    <p>AOI（反応が集まった価格帯）を1h足の実体でブレイクしたときに、+1R に届くかを、AOIとブレイク足の特徴から予測できるかを調べています。ここでは、実際の事象のチャート、通らなかったモデル、次に考えられるモデルを並べます。数字はすべて探索期間のもので、確認期間（2023〜2024年）の成果にはまだ触れていません。</p>
+    <p class="muted small num">RP-001 ・ XAUUSD 1h（Dukascopy bid）・ 2026-11-06 結論</p>
+    <h1>1hブレイク手法の検証（RP-001）のまとめ</h1>
+    <p>AOI（反応が集まった価格帯）を1h足の実体でブレイクしたとき、AOIとブレイク足の特徴から、その後の値動きを予測できるかを調べました。ここでは、結論、実際の事象のチャート、試したモデルと結果を並べます。数字はすべて探索期間のもので、確認期間（2023〜2024年）と保留期間は使わずに残しています。論文は <a href="https://github.com/Yugo25/1h-break-strategy/blob/docs/research-plan-001/paper/rp001/paper.md">paper/rp001/paper.md</a>。</p>
+    <div class="card" style="border-left:4px solid var(--accent)">
+      <h3>結論</h3>
+      <ul style="margin:0;padding-left:20px;display:grid;gap:4px">
+        <li>AOIの検出は、本人の判定で妥当性を確かめて固定できた（未見の50件すべて「呼べる」）。</li>
+        <li>AOIのブレイクの成績は、条件をそろえたランダムな足と区別できなかった（+1R到達 40.8%、TP 1R の期待値 −0.087R）。</li>
+        <li>AOIの強さもブレイク足の強さも、1つの「強さ」としてはまとまらなかった。</li>
+        <li>9指標を使っても、AOI × ブレイク足 の組み合わせでも、学習に使っていない年の +1R到達・伸びの予測は良くならなかった。</li>
+        <li>ブレイク足の大きさの見かけの効果は、SL の位置による計算上の関係だった（大きいほど +1R に届きにくく、否定されにくい）。</li>
+      </ul>
+    </div>
   </header>
 
   <section aria-labelledby="s1">
@@ -141,7 +151,7 @@ tr.key td { font-weight: 700; }
       <div class="step ng"><span class="pill">不成立</span><span class="name">段階2 測定モデル</span><span class="small">AOI・ブレイク足とも、1つの「強さ」としてまとまらない</span></div>
       <div class="step ng"><span class="pill">通過せず</span><span class="name">段階4 関門（+1R到達）</span><span class="small">9指標を加えても、学習に使っていない年の予測は良くならない</span></div>
       <div class="step ng"><span class="pill">通過せず</span><span class="name">段階4 v0.7（伸び）</span><span class="small">AOI × ブレイク足 でも予測は良くならない。伸びを説明したのは否定までの距離</span></div>
-      <div class="step hold"><span class="pill">未決</span><span class="name">次の方針</span><span class="small">§4 の候補から選ぶ</span></div>
+      <div class="step hold"><span class="pill">結論</span><span class="name">RP-001 を区切る</span><span class="small">確認期間・保留期間は未使用のまま、次の研究に残す</span></div>
     </div>
   </section>
 
@@ -268,45 +278,28 @@ tr.key td { font-weight: 700; }
   </section>
 
   <section aria-labelledby="s4">
-    <h2 id="s4"><span class="no">4</span>次に考えられること</h2>
-    <p>前回の候補のうち、A（ブレイク足の大きさの依存を外す）と C（AOIを2つの軸で測る）は、v0.7 とその感度分析で試しました（§3.4）。どれも結果を見る前に手順を書いてから行います。</p>
+    <h2 id="s4"><span class="no">4</span>次の研究</h2>
     <div class="grid2">
-      <div class="card cand">
-        <h3>1. RP-001 の結論として区切る</h3>
-        <dl>
-          <dt>結論</dt><dd>AOIとブレイク足の価格の痕跡では、ブレイク後の +1R到達も伸びも選び分けられない。ブレイク足の大きさの見かけの効果は、否定の線の位置による</dd>
-          <dt>価値</dt><dd>事前に決めた手順で、否定的な結果まで追えたこと自体が、ポートフォリオとして示せる成果になる</dd>
-        </dl>
-      </div>
       <div class="card cand rec">
-        <span class="badge">おすすめ</span>
-        <h3>2. SL と TP の置き方を、損益で比べる</h3>
+        <h3>SL と TP の置き方を、損益で比べる</h3>
         <dl>
-          <dt>問い</dt><dd>ブレイク足否定の SL と、固定幅の SL のどちらが損益で有利か。TP は R 単位か、ATR(形成時間) 単位か</dd>
-          <dt>根拠</dt><dd>今回、ブレイク足の大きさが「届きやすさ」と「生き残りやすさ」を同時に決めていると分かった。予測ではなく、売買のルールそのものの設計の問題</dd>
-          <dt>注意</dt><dd>段階1でブレイクの事象はランダムな足と差がなかったので、ルールの工夫だけで期待値がプラスになるとは限らない。比べる組み合わせは事前に絞り、ランダムな足とも比べる</dd>
+          <dt>問い</dt><dd>ブレイク足否定の SL と固定幅の SL、R 単位と ATR 単位の TP のどれが損益で有利か</dd>
+          <dt>根拠</dt><dd>ブレイク足の大きさが「届きやすさ」と「生き残りやすさ」を同時に決めていると分かった。予測ではなく、売買ルールの設計の問題</dd>
+          <dt>注意</dt><dd>ブレイク自体がランダムな足と差がなかったので、比べる組み合わせを事前に絞り、ランダムな足とも並べて評価する</dd>
         </dl>
       </div>
       <div class="card cand">
-        <h3>3. 価格の痕跡以外の要素で RP-002 に進む</h3>
+        <h3>価格の痕跡以外の要素を加える（RP-002）</h3>
         <dl>
-          <dt>問い</dt><dd>上位足（4h・日足）のトレンドの向きや、AOIが上位足の高値・安値とどう重なるかで、ブレイクの成否は変わるか</dd>
-          <dt>根拠</dt><dd>AOI判定で「上位足の文脈が足りない」というタグを用意していたように、裁量では価格の痕跡以外も見ている</dd>
-          <dt>注意</dt><dd>新しい研究計画として、段階0から同じ手順で進める必要がある</dd>
-        </dl>
-      </div>
-      <div class="card cand">
-        <h3>4. 「接触が少ないAOI」を外す仮説を確認期間で確かめる</h3>
-        <dl>
-          <dt>問い</dt><dd>v0.6 で、接触が少ないAOI（下位20%）だけ +1R到達率が低かった（28%）。確認期間で再現するか</dd>
-          <dt>注意</dt><dd>v0.7（伸び）では同じ傾向が見えなかった（5分位の差 −1.7ポイント）。偶然の可能性が高く、確認期間を使うだけの根拠は弱い</dd>
+          <dt>問い</dt><dd>上位足（4h・日足）のトレンドの向きや、AOIと上位足の高値・安値の重なりで、ブレイクの成否は変わるか</dd>
+          <dt>根拠</dt><dd>裁量では四本値の痕跡以外も見ている。RP-001 で使わなかった確認期間・保留期間を、その仮説の検定に使える</dd>
         </dl>
       </div>
     </div>
   </section>
 
   <footer class="small muted">
-    <p>作り方：<span class="num">pipelines/rp001/build_overview.py</span>（Yugo25/1h-break-strategy）。詳細は reports/2026-11-06-rp001-stage2.md、reports/2026-11-06-rp001-stage4-gate.md、reports/2026-11-06-rp001-stage4-v07-extension.md。</p>
+    <p>作り方：<span class="num">pipelines/rp001/build_overview.py</span>（Yugo25/1h-break-strategy）。論文 paper/rp001/paper.md（PDF：paper/rp001/paper.pdf）。各段階の詳細は reports/2026-11-06-rp001-stage2.md、reports/2026-11-06-rp001-stage4-gate.md、reports/2026-11-06-rp001-stage4-v07-extension.md。</p>
   </footer>
 </main>
 

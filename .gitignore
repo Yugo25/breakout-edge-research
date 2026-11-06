@@ -9,3 +9,4 @@ stats/rp001/baseline_table.csv
 work/
 __pycache__/
 .pytest_cache/
+paper/rp001/.paper_print.html

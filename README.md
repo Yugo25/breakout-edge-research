@@ -1,9 +1,21 @@
 # 1h-break-strategy
 
-1h足のブレイクアウト手法に統計的な優位性があるかを、機械的なデータ収集と事前登録にもとづく検定で検証するリポジトリ。
+1h足のブレイクアウト手法に統計的な優位性があるかを、機械的なデータ収集と、結果を見る前に手順を固定した検定で検証するリポジトリ。
 
 > **Overview (English)**
-> A research repository that tests whether a discretionary 1-hour breakout strategy has a statistically verifiable edge. Instead of relying on hand-picked trades, it detects every candidate breakout mechanically from OANDA price data, defines hypotheses before looking at confirmation data (pre-registration), and evaluates them with mixed-effects models, structural equation modeling (lavaan), and out-of-sample validation.
+> A research repository that tests whether a discretionary 1-hour breakout strategy has a statistically verifiable edge. Every candidate breakout is detected mechanically (the detector was validated against the trader's own judgments), procedures and decision rules are committed before each analysis, and models are evaluated on held-out years. The first study, RP-001, is concluded: price traces of the AOI and the breakout candle carried little information about post-breakout moves. See the paper below.
+
+## 第一段階の成果：RP-001 の論文
+
+**[AOIとブレイク足の価格の痕跡は、ブレイク後の値動きを予測するか：XAUUSD 1時間足における、事前に手順を定めた検証](paper/rp001/paper.md)**（[PDF](paper/rp001/paper.pdf)）
+
+- AOIの検出アルゴリズムを、本人の判定で妥当性を確かめて固定した（未見の50件すべて「AOIと呼べる」）。
+- AOIのブレイク1,735件の成績は、条件をそろえたランダムな足と区別できなかった（TP 1R の期待値 −0.087R）。
+- AOIとブレイク足の9指標、AOI × ブレイク足 の交互作用を使っても、学習に使っていない年の +1R到達・伸びの予測は改善しなかった。
+- ブレイク足の大きさの見かけの効果は、SL の位置による計算上の関係だった。
+- 確認期間（2023〜2024年）と保留期間は、次の研究のために未使用のまま残している。
+
+図と事象のチャートでたどるまとめ：[`results/rp001/overview.html`](results/rp001/overview.html)（ダウンロードしてブラウザで開く）
 
 ## 手法
 
@@ -21,24 +33,24 @@
 | 2026-10-28 | 水平線として定義したAOIの質（5要素）は、ブレイクの成否を予測しなかった（交差検証AUC 0.495）。フィルタなしの期待値はマイナス | [第1回探索分析](reports/2026-10-28-explore-run1.md) |
 | 2026-10-28 | 箱として定義し直すと、反応回数に仮説どおりの小さな効果が出た（片側 p = .033）。形成時間は有意でなく、箱のブレイク全体はランダムな足と同等 | [箱の2要素モデル](reports/2026-10-28-box-two-factor.md) |
 | 2026-11-05 | RP-001：ゴールドのAOI（反応が集まっている価格帯）のブレイク1,735件。全体の期待値はマイナス（TP 1Rで −0.087R）で、条件をそろえたランダムな足との差は統計的に区別できない（+1R到達率 +2.1ポイント、95%信頼区間 −0.8〜+4.8） | [RP-001 段階1](reports/2026-11-05-rp001-stage1.md) |
-
 | 2026-11-06 | RP-001 段階2：AOIの2指標（反応回数・密集度）は負の相関（r = −0.578）で、同じ「強さ」を測っていない。第3指標の候補4つも、ブレイク足の3指標も、1つの因子にまとまらない。AOIもブレイク足も潜在変数にせず、研究計画を改訂する | [RP-001 段階2](reports/2026-11-06-rp001-stage2.md) |
 | 2026-11-06 | RP-001 段階4：AOIの6指標とブレイク足の3指標を加えても、学習に使っていない年の +1R到達の予測は良くならなかった（関門を通過せず）。ブレイク足の実体が大きいほど到達率は低く、SLの位置による計算上の依存と合う | [RP-001 段階4の関門](reports/2026-11-06-rp001-stage4-gate.md) |
 | 2026-11-06 | RP-001 段階4（v0.7）：成果を「伸び」（ブレイク足否定まで最大24本、ATR(形成時間)単位）に変えても、AOI × ブレイク足 のモデルは予測を改善しなかった（関門を通過せず）。伸びを説明したのは否定までの距離（＝ブレイク足の大きさ）で、否定の線を固定すると何も予測できない | [RP-001 段階4（v0.7）](reports/2026-11-06-rp001-stage4-v07-extension.md) |
 
-いずれも探索期間での結果。確認期間のデータは、まだ使っていない。
+いずれも探索期間での結果。確認期間・保留期間のデータは、まだ使っていない。
 
 ## 研究計画
 
 | ID | タイトル | 状態 |
 |---|---|---|
-| [RP-001](docs/research-plans/001-aoi-breakbar-sem.md) | AOIとブレイク足の特徴による、価格目標到達の予測 | 実行中 v0.7（[検証プロトコル](docs/research-plans/001-protocol.md)） |
+| [RP-001](docs/research-plans/001-aoi-breakbar-sem.md) | AOIとブレイク足の特徴による、価格目標到達の予測 | 完了（結論、2026-11-06）v0.7（[検証プロトコル](docs/research-plans/001-protocol.md)・[論文](paper/rp001/paper.md)） |
 
 計画の書き方と運用のルールは [`docs/research-plans/README.md`](docs/research-plans/README.md)。
 
 ## リポジトリの構成
 
 ```
+paper/rp001/        RP-001 の論文（Markdown・PDF・図とその作成スクリプト）
 docs/
   research-plans/   研究計画と検証プロトコル
   algorithms/       アルゴリズムと検証方法の仕様書
@@ -137,14 +149,15 @@ python3 stats/build_box_events.py --baseline && python3 stats/check_box_lookahea
 - [x] 研究計画 RP-001 を作成
 - [x] RP-001：ゴールドの長期データ（Dukascopy 2015〜）を取得・照合
 - [x] RP-001：検証プロトコル（基準・方法・手順）を確定
-- [x] RP-001 段階0：AOIの検出と、判定・フィードバックによる妥当性の確認（5回・計163件の判定。最終確認50件で100%）
+- [x] RP-001 段階0：AOIの検出と、判定・フィードバックによる妥当性の確認（5回・計117件の判定。最終確認50件で100%）
 - [x] RP-001 段階1：記述統計とランダムとの比較 → `reports/2026-11-05-rp001-stage1.md`
 - [x] RP-001：アルゴリズムと検証方法を仕様書・ライブラリ・検査に整理 → `docs/algorithms/`、`src/breakout/`、`tests/`
 - [x] RP-001 段階2：測定モデル → `reports/2026-11-06-rp001-stage2.md`（AOI・ブレイク足とも潜在変数にならない）
 - [x] RP-001：段階2の結果を受けて研究計画を v0.6 に改訂（観測変数のモデル）
 - [x] RP-001 段階4a・4b：指標ごとの確認と関門 → `reports/2026-11-06-rp001-stage4-gate.md`（関門を通過せず）
 - [x] RP-001 v0.7：成果を「伸び」に変えて関門を当て直す → `reports/2026-11-06-rp001-stage4-v07-extension.md`（関門を通過せず）
-- [ ] RP-001：結論として区切るか、売買の実務（SL・TPの置き方）を損益で比べるか、新しい要素で RP-002 に進むか
+- [x] RP-001：結論として区切り、論文にまとめる → `paper/rp001/paper.md`
+- [ ] 次の研究：SL・TP の置き方を損益で比べる／価格の痕跡以外の要素で RP-002
 - [ ] 判定ページ第2版の回答と、リアルタイム記録
 - [ ] 5m足で実際のエントリー（ヒゲができ終わった時点）を再現する
 - [ ] 確認期間・銘柄の外での確認（箱の2要素モデルは、確認期間での検出力が約30%）
