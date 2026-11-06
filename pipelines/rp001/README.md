@@ -6,7 +6,7 @@
 
 ```bash
 pip install -r requirements.txt
-bash pipelines/rp001/run_all.sh   # 約3分
+bash pipelines/rp001/run_all.sh   # 約3分（段階2には R 4.3 と lavaan 0.6-17 が必要）
 python3 -m pytest                 # 検査と、検出結果の回帰テスト
 ```
 
@@ -16,6 +16,9 @@ python3 -m pytest                 # 検査と、検出結果の回帰テスト
 | 2 | `build_table.py` | 事象ごとの変数と成果（3つのスプレッド）。成果は探索期間だけ計算する | `work/rp001/events_table.csv` |
 | 3 | `baseline.py` | 条件をそろえたランダムな足（1事象あたり5本）の成果 | `work/rp001/baseline_table.csv` |
 | 4 | `stage1_summary.py` | 段階1の集計（記述統計とランダムとの比較） | `results/rp001/stage1_summary.out` |
+| 5 | `stage2_measurement.py` | 段階2：指標の分布と相関、AOIの2指標の信頼性、計算上の相関の確認 | `results/rp001/stage2_reliability.out`、`work/rp001/stage2_data.csv` |
+| 6 | `stage2_cfa.R` | 段階2：確認的因子分析（R・lavaan） | `results/rp001/stage2_cfa.out` |
+| 7 | `trials.py` | 探索期間で試した設定の記録 | `results/rp001/trials.csv` |
 
 設定（パス・スプレッド・観測期間・乱数シード・成果を計算する区分）は `common.py` にまとめている。`work/` は作り直せるので git の管理外。
 

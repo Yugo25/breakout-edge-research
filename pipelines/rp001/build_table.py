@@ -12,7 +12,7 @@ import json
 from common import EVENTS, HORIZON, MAIN_SPREAD, OUTCOME_SPLITS, SL_EXTRA_ATR, SPREADS, TABLE
 
 from breakout.data import atr_series, load_bars
-from breakout.features import atr_level, breakbar, session_of, weekday_ny
+from breakout.features import atr_level, breakbar, session_of, touch_features, weekday_ny
 from breakout.outcomes import trade_for
 
 
@@ -34,6 +34,7 @@ def main():
             formation=e["formation"], stronger_above=int(e["stronger_above"]),
             near_extreme_atr=e["near_extreme_atr"], near_close_atr=e["near_close_atr"],
         )
+        row.update(touch_features(bars, e["touch_bars"], d, e["zone_top"], e["zone_bot"]))
         row.update(breakbar(bars[b], d, edge, A))
         if e["split"] in OUTCOME_SPLITS:
             for sp in SPREADS:

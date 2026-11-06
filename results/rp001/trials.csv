@@ -1,0 +1,36 @@
+trial,stage,source,analysis,setting,role,n,estimator,result,passed
+1,2,stage2_reliability.csv,aoi_2ind_spearman_brown,pearson_r,主,1735,,"r=-0.578 [-0.607,-0.550]",0
+2,2,stage2_reliability.csv,aoi_2ind_spearman_brown,spearman_r,感度分析(a),1735,,"r=-0.634 [-0.660,-0.608]",0
+3,2,stage2_reliability.csv,aoi_2ind_spearman_brown,pearson_r_long,感度分析(d),841,,r=-0.578,0
+4,2,stage2_reliability.csv,aoi_2ind_spearman_brown,pearson_r_short,感度分析(d),894,,r=-0.579,0
+5,2,stage2_reliability.csv,aoi_2ind_mechanical_corr,permute_reaction_offsets,確認,1735,,"r=-0.233 [-0.277,-0.192]",
+6,2,stage2_reliability.csv,aoi_2ind_diagnostic,no_overshoot_events,探索的,932,,r=-0.178,
+7,2,stage2_reliability.csv,aoi_2ind_diagnostic,core_only_density,探索的,1735,,r=-0.133,
+8,2,stage2_cfa.csv,AOI 2指標（等値制約）,n_react+dens_rev,参考,1735,MLR,loadings=0.000;0.000; CR=0.000; AVE=0.000,0
+9,2,stage2_cfa.csv,AOI 3指標 + t_reject_close,n_react+dens_rev+t_reject_close,主,1735,MLR,loadings=-0.594;0.973;0.421; CR=0.297; AVE=0.492,0
+10,2,stage2_cfa.csv,AOI 3指標 + t_dwell_rev,n_react+dens_rev+t_dwell_rev,主,1735,MLR,loadings=-0.710;0.814;0.605; CR=0.255; AVE=0.511,0
+11,2,stage2_cfa.csv,AOI 3指標 + t_wick,n_react+dens_rev+t_wick,主,1735,MLR,loadings=-0.718;0.805;0.107; CR=0.020; AVE=0.392,0
+12,2,stage2_cfa.csv,AOI 3指標 + n_touch,n_react+dens_rev+n_touch,主,1735,MLR,loadings=0.868;-0.666;0.856; CR=0.511; AVE=0.643,0
+13,2,stage2_cfa.csv,BreakBar 3指標,bb_body+bb_wick_rev+bb_pen,主,1735,MLR,loadings=1.031;0.277;0.782; CR=0.778; AVE=0.584; heywood,0
+14,2,stage2_cfa.csv,(b) AOI 3指標 + t_reject_close,n_react+dens_rev+t_reject_close,感度分析(b),1735,MLR,loadings=-0.599;0.989;0.427; CR=0.311; AVE=0.507,0
+15,2,stage2_cfa.csv,(b) AOI 3指標 + t_dwell_rev,n_react+dens_rev+t_dwell_rev,感度分析(b),1735,MLR,loadings=-0.709;0.836;0.669; CR=0.319; AVE=0.550,0
+16,2,stage2_cfa.csv,(b) AOI 3指標 + t_wick,n_react+dens_rev+t_wick,感度分析(b),1735,MLR,loadings=-0.648;0.915;0.091; CR=0.069; AVE=0.422,0
+17,2,stage2_cfa.csv,(b) AOI 3指標 + n_touch,n_react+dens_rev+n_touch,感度分析(b),1735,MLR,loadings=0.835;-0.710;0.885; CR=0.501; AVE=0.661,0
+18,2,stage2_cfa.csv,(b) BreakBar 3指標,bb_body+bb_wick_rev+bb_pen,感度分析(b),1735,MLR,loadings=1.011;0.326;0.703; CR=0.751; AVE=0.541; heywood,0
+19,2,stage2_cfa.csv,(c) AOI 3指標 + t_reject_close,n_react+dens_rev+t_reject_close,感度分析(c),1735,WLSMV,loadings=-0.663;0.948;0.433; CR=0.259; AVE=0.509,0
+20,2,stage2_cfa.csv,(c) AOI 3指標 + t_dwell_rev,n_react+dens_rev+t_dwell_rev,感度分析(c),1735,WLSMV,loadings=-0.776;0.810;0.607; CR=0.231; AVE=0.543,0
+21,2,stage2_cfa.csv,(c) AOI 3指標 + t_wick,n_react+dens_rev+t_wick,感度分析(c),1735,WLSMV,loadings=-0.837;0.751;0.115; CR=0.001; AVE=0.426,0
+22,2,stage2_cfa.csv,(c) AOI 3指標 + n_touch,n_react+dens_rev+n_touch,感度分析(c),1735,WLSMV,loadings=0.916;-0.687;0.829; CR=0.527; AVE=0.666,0
+23,2,stage2_cfa.csv,(d) long AOI 3指標 + t_reject_close,n_react+dens_rev+t_reject_close,感度分析(d),841,MLR,loadings=-0.602;0.960;0.446; CR=0.299; AVE=0.494,0
+24,2,stage2_cfa.csv,(d) long AOI 3指標 + t_dwell_rev,n_react+dens_rev+t_dwell_rev,感度分析(d),841,MLR,loadings=-0.693;0.834;0.623; CR=0.289; AVE=0.522,0
+25,2,stage2_cfa.csv,(d) long AOI 3指標 + t_wick,n_react+dens_rev+t_wick,感度分析(d),841,MLR,loadings=0.892;-0.648;-0.092; CR=0.013; AVE=0.408,0
+26,2,stage2_cfa.csv,(d) long AOI 3指標 + n_touch,n_react+dens_rev+n_touch,感度分析(d),841,MLR,loadings=0.868;-0.666;0.858; CR=0.513; AVE=0.644,0
+27,2,stage2_cfa.csv,(d) long BreakBar 3指標,bb_body+bb_wick_rev+bb_pen,感度分析(d),841,MLR,loadings=1.075;0.272;0.745; CR=0.783; AVE=0.595; heywood,0
+28,2,stage2_cfa.csv,(d) short AOI 3指標 + t_reject_close,n_react+dens_rev+t_reject_close,感度分析(d),894,MLR,loadings=-0.582;0.995;0.397; CR=0.303; AVE=0.496,0
+29,2,stage2_cfa.csv,(d) short AOI 3指標 + t_dwell_rev,n_react+dens_rev+t_dwell_rev,感度分析(d),894,MLR,loadings=-0.725;0.799;0.588; CR=0.227; AVE=0.503,0
+30,2,stage2_cfa.csv,(d) short AOI 3指標 + t_wick,n_react+dens_rev+t_wick,感度分析(d),894,MLR,loadings=-0.608;0.952;0.119; CR=0.111; AVE=0.430,0
+31,2,stage2_cfa.csv,(d) short AOI 3指標 + n_touch,n_react+dens_rev+n_touch,感度分析(d),894,MLR,loadings=0.867;-0.668;0.855; CR=0.509; AVE=0.643,0
+32,2,stage2_cfa.csv,(d) short BreakBar 3指標,bb_body+bb_wick_rev+bb_pen,感度分析(d),894,MLR,loadings=0.995;0.286;0.816; CR=0.777; AVE=0.579,0
+33,2,stage2_cfa.csv,探索的 AOI 6指標 EFA 1因子,n_react+dens_rev+t_reject_close+t_dwell_rev+t_wick+n_touch,探索的,1735,ML,loadings=0.74;-0.57;-0.50;-0.80;-0.18;1.00,
+34,2,stage2_cfa.csv,探索的 AOI 6指標 EFA 2因子,n_react+dens_rev+t_reject_close+t_dwell_rev+t_wick+n_touch,探索的,1735,ML,loadings=1.00;-0.43;0.03;-0.00;0.05;0.44;0.00;0.32;0.61;0.93;0.28;-0.65,
+35,2,stage2_cfa.csv,探索的 AOI 6指標 EFA 3因子,n_react+dens_rev+t_reject_close+t_dwell_rev+t_wick+n_touch,探索的,1735,ML,loadings=1.06;-0.47;-0.01;0.00;0.03;0.52;0.18;0.11;1.00;-0.01;0.35;-0.00;0.00;0.20;-0.00;1.00;0.06;-0.54,

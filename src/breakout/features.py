@@ -30,6 +30,36 @@ def atr_level(atr, b):
     return atr[b - 1] / (sum(prev) / len(prev)) if prev else None
 
 
+def touch_features(bars, touch_bars, d, zone_top, zone_bot):
+    """AOIの第3指標の候補（docs/algorithms/features.md §3.1）。買いの向きで書き、売りは上下を反転する。
+
+    t_reject_close 接触した足のうち、終値が価格帯の手前（買いなら下端より下）で確定した割合
+    t_dwell        接触した足が連続する区間の平均の長さ（本）
+    t_wick         接触した足の、価格帯側のヒゲ ÷ 足全体の値幅 の平均（値幅0の足は除く）
+    """
+    if not touch_bars:
+        return dict(t_reject_close=None, t_dwell=None, t_wick=None)
+    near = zone_bot if d == 1 else zone_top
+    reject = [bars[q]["c"] < near if d == 1 else bars[q]["c"] > near for q in touch_bars]
+    runs, run = [], 1
+    for prev, q in zip(touch_bars, touch_bars[1:]):
+        if q == prev + 1:
+            run += 1
+        else:
+            runs.append(run)
+            run = 1
+    runs.append(run)
+    wicks = []
+    for q in touch_bars:
+        x = bars[q]
+        rng = x["h"] - x["l"]
+        if rng > 0:
+            w = (x["h"] - max(x["o"], x["c"])) if d == 1 else (min(x["o"], x["c"]) - x["l"])
+            wicks.append(w / rng)
+    return dict(t_reject_close=sum(reject) / len(reject), t_dwell=sum(runs) / len(runs),
+                t_wick=(sum(wicks) / len(wicks)) if wicks else None)
+
+
 def breakbar(x, d, edge, A):
     """ブレイク足の3指標（買いの向きにそろえる）。edge はブレイクしたAOIの端。
 

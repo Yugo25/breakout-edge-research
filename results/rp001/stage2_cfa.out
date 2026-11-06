@@ -1,0 +1,175 @@
+RP-001 段階2：測定モデル（後半）— 確認的因子分析
+lavaan 0.6.17、R version 4.3.3 (2024-02-29)
+探索期間の事象 1735件。指標は向きをそろえて標準化した
+因子の基準：標準化因子負荷がすべて .50 以上、CR ≥ .70、AVE ≥ .50（Hair et al., 2019; Fornell & Larcker, 1981）
+3指標の1因子モデルは自由度0のため、適合度指標は評価しない（Brown, 2015）
+因子の符号は任意なので、負荷の合計が正になる向きで示す。CR は負荷が同じ向きであることを前提にした量で、
+向きが混ざる場合は参考値にとどまる
+
+## 1. AOI：2指標（負荷の等値制約）
+AOI 2指標（等値制約）      n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ =  0.000（95%CI  0.000〜 0.000）
+    dens_rev         λ =  0.000（95%CI  0.000〜 0.000）
+    lavaan の警告：The variance-covariance matrix of the estimated parameters (vcov) does not appear to be positive definite! The smallest eigenvalue (= 2.377788e-21) is close to zero. This may be a symptom that the model is not identified.
+    CR = 0.000、AVE = 0.000 → 因子の基準に届かない
+    → 2指標の相関が負（r = -0.578）のため、等しい負荷の1因子では相関を再現できず、負荷はほぼ0になる。
+      この因子は成り立たない（段階2の前半 stage2_reliability.out も参照）
+
+## 2. AOI：第3指標の候補（主な分析）
+AOI 3指標 + t_reject_close       n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.594（95%CI -0.642〜-0.545）
+    dens_rev         λ =  0.973（95%CI  0.906〜 1.041）
+    t_reject_close   λ =  0.421（95%CI  0.373〜 0.469）
+    CR = 0.297、AVE = 0.492 → 因子の基準に届かない
+AOI 3指標 + t_dwell_rev          n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.710（95%CI -0.752〜-0.667）
+    dens_rev         λ =  0.814（95%CI  0.771〜 0.858）
+    t_dwell_rev      λ =  0.605（95%CI  0.565〜 0.644）
+    CR = 0.255、AVE = 0.511 → 因子の基準に届かない
+AOI 3指標 + t_wick               n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.718（95%CI -0.885〜-0.551）
+    dens_rev         λ =  0.805（95%CI  0.616〜 0.993）
+    t_wick           λ =  0.107（95%CI  0.057〜 0.158）
+    CR = 0.020、AVE = 0.392 → 因子の基準に届かない
+AOI 3指標 + n_touch              n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ =  0.868（95%CI  0.844〜 0.893）
+    dens_rev         λ = -0.666（95%CI -0.696〜-0.635）
+    n_touch          λ =  0.856（95%CI  0.831〜 0.880）
+    CR = 0.511、AVE = 0.643 → 因子の基準に届かない
+→ 因子の基準を満たす候補はない（第3指標として加えられるものはない）
+
+## 3. ブレイク足：3指標（主な分析）
+BreakBar 3指標                   n = 1735、推定 MLR（日付クラスター頑健SE）
+    bb_body          λ =  1.031（95%CI  0.969〜 1.094）
+    bb_wick_rev      λ =  0.277（95%CI  0.241〜 0.313）
+    bb_pen           λ =  0.782（95%CI  0.733〜 0.831）
+    lavaan の警告：some estimated ov variances are negative
+    CR = 0.778、AVE = 0.584、不適解（|λ| ≥ 1） → 因子の基準に届かない
+
+## 4. 感度分析（判定には使わない）
+(b) 正規得点
+(b) AOI 3指標 + t_reject_close   n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.599（95%CI -0.648〜-0.551）
+    dens_rev         λ =  0.989（95%CI  0.922〜 1.056）
+    t_reject_close   λ =  0.427（95%CI  0.380〜 0.474）
+    CR = 0.311、AVE = 0.507 → 因子の基準に届かない
+(b) AOI 3指標 + t_dwell_rev      n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.709（95%CI -0.742〜-0.676）
+    dens_rev         λ =  0.836（95%CI  0.804〜 0.868）
+    t_dwell_rev      λ =  0.669（95%CI  0.633〜 0.704）
+    CR = 0.319、AVE = 0.550 → 因子の基準に届かない
+(b) AOI 3指標 + t_wick           n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.648（95%CI -0.848〜-0.448）
+    dens_rev         λ =  0.915（95%CI  0.633〜 1.196）
+    t_wick           λ =  0.091（95%CI  0.038〜 0.144）
+    CR = 0.069、AVE = 0.422 → 因子の基準に届かない
+(b) AOI 3指標 + n_touch          n = 1735、推定 MLR（日付クラスター頑健SE）
+    n_react          λ =  0.835（95%CI  0.814〜 0.855）
+    dens_rev         λ = -0.710（95%CI -0.735〜-0.686）
+    n_touch          λ =  0.885（95%CI  0.864〜 0.906）
+    CR = 0.501、AVE = 0.661 → 因子の基準に届かない
+(b) BreakBar 3指標               n = 1735、推定 MLR（日付クラスター頑健SE）
+    bb_body          λ =  1.011（95%CI  0.941〜 1.081）
+    bb_wick_rev      λ =  0.326（95%CI  0.275〜 0.377）
+    bb_pen           λ =  0.703（95%CI  0.650〜 0.756）
+    lavaan の警告：some estimated ov variances are negative
+    CR = 0.751、AVE = 0.541、不適解（|λ| ≥ 1） → 因子の基準に届かない
+(c) 反応回数を順序変数（2・3・4・5・6回以上）とした WLSMV
+(c) AOI 3指標 + t_reject_close   n = 1735、推定 WLSMV
+    n_react          λ = -0.663（95%CI -0.713〜-0.613）
+    dens_rev         λ =  0.948（95%CI  0.890〜 1.006）
+    t_reject_close   λ =  0.433（95%CI  0.384〜 0.481）
+    CR = 0.259、AVE = 0.509 → 因子の基準に届かない
+(c) AOI 3指標 + t_dwell_rev      n = 1735、推定 WLSMV
+    n_react          λ = -0.776（95%CI -0.809〜-0.743）
+    dens_rev         λ =  0.810（95%CI  0.780〜 0.840）
+    t_dwell_rev      λ =  0.607（95%CI  0.583〜 0.632）
+    CR = 0.231、AVE = 0.543 → 因子の基準に届かない
+(c) AOI 3指標 + t_wick           n = 1735、推定 WLSMV
+    n_react          λ = -0.837（95%CI -1.042〜-0.632）
+    dens_rev         λ =  0.751（95%CI  0.567〜 0.936）
+    t_wick           λ =  0.115（95%CI  0.059〜 0.171）
+    CR = 0.001、AVE = 0.426 → 因子の基準に届かない
+(c) AOI 3指標 + n_touch          n = 1735、推定 WLSMV
+    n_react          λ =  0.916（95%CI  0.893〜 0.938）
+    dens_rev         λ = -0.687（95%CI -0.713〜-0.661）
+    n_touch          λ =  0.829（95%CI  0.809〜 0.848）
+    CR = 0.527、AVE = 0.666 → 因子の基準に届かない
+(d) 買いと売りに分けた推定
+(d) long AOI 3指標 + t_reject_close n = 841、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.602（95%CI -0.670〜-0.534）
+    dens_rev         λ =  0.960（95%CI  0.874〜 1.046）
+    t_reject_close   λ =  0.446（95%CI  0.380〜 0.512）
+    CR = 0.299、AVE = 0.494 → 因子の基準に届かない
+(d) long AOI 3指標 + t_dwell_rev n = 841、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.693（95%CI -0.751〜-0.636）
+    dens_rev         λ =  0.834（95%CI  0.775〜 0.893）
+    t_dwell_rev      λ =  0.623（95%CI  0.566〜 0.681）
+    CR = 0.289、AVE = 0.522 → 因子の基準に届かない
+(d) long AOI 3指標 + t_wick      n = 841、推定 MLR（日付クラスター頑健SE）
+    n_react          λ =  0.892（95%CI  0.532〜 1.253）
+    dens_rev         λ = -0.648（95%CI -0.915〜-0.381）
+    t_wick           λ = -0.092（95%CI -0.164〜-0.021）
+    CR = 0.013、AVE = 0.408 → 因子の基準に届かない
+(d) long AOI 3指標 + n_touch     n = 841、推定 MLR（日付クラスター頑健SE）
+    n_react          λ =  0.868（95%CI  0.832〜 0.903）
+    dens_rev         λ = -0.666（95%CI -0.708〜-0.625）
+    n_touch          λ =  0.858（95%CI  0.823〜 0.893）
+    CR = 0.513、AVE = 0.644 → 因子の基準に届かない
+(d) long BreakBar 3指標          n = 841、推定 MLR（日付クラスター頑健SE）
+    bb_body          λ =  1.075（95%CI  0.969〜 1.181）
+    bb_wick_rev      λ =  0.272（95%CI  0.216〜 0.327）
+    bb_pen           λ =  0.745（95%CI  0.657〜 0.832）
+    lavaan の警告：some estimated ov variances are negative
+    CR = 0.783、AVE = 0.595、不適解（|λ| ≥ 1） → 因子の基準に届かない
+(d) short AOI 3指標 + t_reject_close n = 894、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.582（95%CI -0.653〜-0.511）
+    dens_rev         λ =  0.995（95%CI  0.889〜 1.102）
+    t_reject_close   λ =  0.397（95%CI  0.327〜 0.467）
+    CR = 0.303、AVE = 0.496 → 因子の基準に届かない
+(d) short AOI 3指標 + t_dwell_rev n = 894、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.725（95%CI -0.788〜-0.661）
+    dens_rev         λ =  0.799（95%CI  0.736〜 0.863）
+    t_dwell_rev      λ =  0.588（95%CI  0.534〜 0.642）
+    CR = 0.227、AVE = 0.503 → 因子の基準に届かない
+(d) short AOI 3指標 + t_wick     n = 894、推定 MLR（日付クラスター頑健SE）
+    n_react          λ = -0.608（95%CI -0.810〜-0.406）
+    dens_rev         λ =  0.952（95%CI  0.637〜 1.268）
+    t_wick           λ =  0.119（95%CI  0.044〜 0.193）
+    CR = 0.111、AVE = 0.430 → 因子の基準に届かない
+(d) short AOI 3指標 + n_touch    n = 894、推定 MLR（日付クラスター頑健SE）
+    n_react          λ =  0.867（95%CI  0.832〜 0.901）
+    dens_rev         λ = -0.668（95%CI -0.711〜-0.626）
+    n_touch          λ =  0.855（95%CI  0.820〜 0.890）
+    CR = 0.509、AVE = 0.643 → 因子の基準に届かない
+(d) short BreakBar 3指標         n = 894、推定 MLR（日付クラスター頑健SE）
+    bb_body          λ =  0.995（95%CI  0.921〜 1.068）
+    bb_wick_rev      λ =  0.286（95%CI  0.238〜 0.334）
+    bb_pen           λ =  0.816（95%CI  0.764〜 0.868）
+    CR = 0.777、AVE = 0.579 → 因子の基準に届かない
+
+## 5. 探索的な確認：AOIの6指標の構造（事前に決めた分析ではない。判定には使わない）
+探索的因子分析（最尤法、geomin 回転）。次の研究計画の改訂を考えるための材料
+1因子：CFI = 0.818、RMSEA = 0.250、SRMR = 0.094
+    n_react            0.74
+    dens_rev          -0.57
+    t_reject_close    -0.50
+    t_dwell_rev       -0.80
+    t_wick            -0.18
+    n_touch            1.00
+2因子：CFI = 0.954、RMSEA = 0.189、SRMR = 0.054
+    n_react            1.00   0.00
+    dens_rev          -0.43   0.32
+    t_reject_close     0.03   0.61
+    t_dwell_rev       -0.00   0.93
+    t_wick             0.05   0.28
+    n_touch            0.44  -0.65
+    因子間相関：-0.47
+3因子：CFI = 0.996、RMSEA = 0.000、SRMR = 0.015
+    n_react            1.06   0.18   0.00
+    dens_rev          -0.47   0.11   0.20
+    t_reject_close    -0.01   1.00  -0.00
+    t_dwell_rev        0.00  -0.01   1.00
+    t_wick             0.03   0.35   0.06
+    n_touch            0.52  -0.00  -0.54
+    因子間相関：-0.40、-0.50、0.54

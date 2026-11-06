@@ -7,3 +7,6 @@ python3 detect_aoi.py --check 50    # AOIのブレイク事象と、先読みの
 python3 build_table.py              # 変数と成果（成果は探索期間だけ）
 python3 baseline.py                 # 条件をそろえたランダムな足
 python3 stage1_summary.py           # 段階1の集計 → results/rp001/stage1_summary.out
+python3 stage2_measurement.py       # 段階2：AOIの2指標の信頼性 → results/rp001/stage2_reliability.out
+Rscript stage2_cfa.R                # 段階2：確認的因子分析（R・lavaan）→ results/rp001/stage2_cfa.out
+python3 trials.py                   # 試行の記録 → results/rp001/trials.csv

@@ -1,0 +1,64 @@
+"""ブレイク足の指標と、AOIの第3指標の候補（src/breakout/features.py）の検査。
+
+仕様：docs/algorithms/features.md。実行: python3 -m pytest tests/
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from breakout.features import breakbar, touch_features  # noqa: E402
+
+
+def bar(o, h, l, c):
+    return dict(t=0, o=o, h=h, l=l, c=c, v=0)
+
+
+# AOIの価格帯 109〜110（上端 110・下端 109）
+TOP, BOT = 110.0, 109.0
+
+
+def test_touch_features_long():
+    bars = {
+        3: bar(108.0, 109.5, 107.8, 108.2),   # 価格帯に届き、手前で確定。上ヒゲ 1.3 / 値幅 1.7
+        4: bar(108.2, 109.8, 108.0, 109.4),   # 価格帯の中で確定。上ヒゲ 0.4 / 1.8
+        8: bar(108.5, 110.0, 108.5, 108.5),   # 手前で確定。上ヒゲ 1.5 / 1.5
+    }
+    f = touch_features(bars, [3, 4, 8], 1, TOP, BOT)
+    assert f["t_reject_close"] == pytest.approx(2 / 3)
+    assert f["t_dwell"] == pytest.approx((2 + 1) / 2)          # 連続区間 [3,4] と [8]
+    assert f["t_wick"] == pytest.approx((1.3 / 1.7 + 0.4 / 1.8 + 1.0) / 3)
+
+
+def test_touch_features_short_is_mirrored():
+    # 売り：価格帯 109〜110 を下に抜ける。手前 = 上端より上、価格帯側のヒゲ = 下ヒゲ
+    bars = {
+        5: bar(111.0, 111.2, 109.5, 110.8),   # 上端より上で確定。下ヒゲ 1.3 / 1.7
+        6: bar(110.8, 111.0, 109.2, 109.6),   # 価格帯の中で確定。下ヒゲ 0.4 / 1.8
+    }
+    f = touch_features(bars, [5, 6], -1, TOP, BOT)
+    assert f["t_reject_close"] == pytest.approx(0.5)
+    assert f["t_dwell"] == pytest.approx(2.0)
+    assert f["t_wick"] == pytest.approx((1.3 / 1.7 + 0.4 / 1.8) / 2)
+
+
+def test_touch_features_zero_range_bar_is_skipped_for_wick():
+    bars = {1: bar(108.0, 109.5, 108.0, 108.5), 2: bar(109.2, 109.2, 109.2, 109.2)}
+    f = touch_features(bars, [1, 2], 1, TOP, BOT)
+    assert f["t_wick"] == pytest.approx(1.0 / 1.5)
+    assert f["t_reject_close"] == pytest.approx(0.5)
+
+
+def test_touch_features_empty():
+    assert touch_features({}, [], 1, TOP, BOT) == dict(t_reject_close=None, t_dwell=None, t_wick=None)
+
+
+def test_breakbar_long_and_short():
+    f = breakbar(bar(109.5, 111.0, 109.0, 110.5), 1, TOP, 2.0)
+    assert f["bb_body_atr"] == pytest.approx(0.5)
+    assert f["bb_wick_ratio"] == pytest.approx(0.5 / 2.0)
+    assert f["bb_penetration_atr"] == pytest.approx(0.25)
+    g = breakbar(bar(109.5, 110.0, 108.0, 108.5), -1, BOT, 2.0)
+    assert g["bb_wick_ratio"] == pytest.approx(0.5 / 2.0)
+    assert g["bb_penetration_atr"] == pytest.approx(0.25)
