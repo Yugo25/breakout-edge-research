@@ -1,0 +1,9 @@
+{
+  "aoi_detection_v6": {
+    "n_events": 2156,
+    "sha256": "87a98f9773d22c41925a6c6b72e285f1f109fe0ab0d1c31c4aad0bf6d6c53a33"
+  },
+  "stage1_summary_out": {
+    "sha256": "413818e3f084d3729166331455c57e74bb6b11c647779e163e8520f356e2ae56"
+  }
+}

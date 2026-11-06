@@ -1,17 +1,15 @@
 """RP-001 段階1：記述統計とランダムとの比較（探索期間のみ）。
 
-使い方: python3 stats/rp001/stage1_summary.py      # → stats/rp001/stage1_summary.out
+使い方: python3 pipelines/rp001/stage1_summary.py
+出力:   results/rp001/stage1_summary.out
 信頼区間は、同じ日の事象をまとめて再抽出する日付ブロック・ブートストラップ（2,000回）で求める。
 """
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
+from common import BASELINE, RESULTS, SEED, TABLE
 
-HERE = Path(__file__).parent
 B = 2000
-rng = np.random.default_rng(20261105)
+rng = np.random.default_rng(SEED)
 lines = []
 
 
@@ -44,9 +42,9 @@ def outcome_rows(df, label, sp="035"):
 
 
 def main():
-    d = pd.read_csv(HERE / "events_table.csv")
+    d = pd.read_csv(TABLE)
     d = d[d.split == "explore"].copy()
-    base = pd.read_csv(HERE / "baseline_table.csv")
+    base = pd.read_csv(BASELINE)
 
     say("# RP-001 段階1 集計（探索期間）")
     say(f"事象 {len(d)}件、ランダムな足 {len(base)}本")
@@ -112,7 +110,7 @@ def main():
         f"{a}〜{b}本 {((t >= a) & (t <= b)).mean() * 100:.0f}%" for a, b in ((1, 2), (3, 6), (7, 20))))
     say(f"逆行幅率が1（SLに到達＝ブレイク足の否定）の割合：{(d.adverse_r >= 1).mean() * 100:.1f}%")
 
-    out = HERE / "stage1_summary.out"
+    out = RESULTS / "stage1_summary.out"
     out.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

@@ -1,0 +1,5 @@
+# Python 3.11 以上
+numpy>=1.26
+pandas>=2.1
+pytest>=8.0
+# 旧い分析（stats/ 直下）と SEM では R も使う：lme4、lavaan
