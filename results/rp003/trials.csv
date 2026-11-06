@@ -1,0 +1,30 @@
+trial,analysis,setting,n,result,passed
+1,手順2 変種の比較,k0.1_inner,1470,fx_win=0.439; net_tp1=-0.092,
+2,手順2 変種の比較,k0.1_outer,1207,"fx_win=0.435; diff=-0.4pt [-1.7,+0.7]; net_tp1=-0.090",0
+3,手順2 変種の比較,k0.3_inner,1437,"fx_win=0.429; diff=-1.0pt [-2.6,+0.5]; net_tp1=-0.127",0
+4,手順2 変種の比較,k0.3_outer,1270,"fx_win=0.428; diff=-1.1pt [-2.9,+0.7]; net_tp1=-0.120",0
+5,手順2 変種の比較,k0.5_inner,1372,"fx_win=0.431; diff=-0.9pt [-3.1,+1.3]; net_tp1=-0.130",0
+6,手順2 変種の比較,k0.5_outer,1304,"fx_win=0.432; diff=-0.8pt [-3.1,+1.5]; net_tp1=-0.118",0
+7,手順2 変種の比較,k1.0_inner,1203,"fx_win=0.426; diff=-1.3pt [-4.4,+1.9]; net_tp1=-0.119",0
+8,手順2 変種の比較,k1.0_outer,1203,"fx_win=0.426; diff=-1.3pt [-4.4,+1.9]; net_tp1=-0.119",0
+9,手順2 行き先,k0.1_outer/same,1470,1207,
+10,手順2 行き先,k0.1_outer/delayed,1470,61,
+11,手順2 行き先,k0.1_outer/dropped,1470,202,
+12,手順2 行き先,k0.3_inner/same,1470,1083,
+13,手順2 行き先,k0.3_inner/delayed,1470,262,
+14,手順2 行き先,k0.3_inner/dropped,1470,125,
+15,手順2 行き先,k0.3_outer/same,1470,970,
+16,手順2 行き先,k0.3_outer/delayed,1470,259,
+17,手順2 行き先,k0.3_outer/dropped,1470,241,
+18,手順2 行き先,k0.5_inner/same,1470,803,
+19,手順2 行き先,k0.5_inner/delayed,1470,441,
+20,手順2 行き先,k0.5_inner/dropped,1470,226,
+21,手順2 行き先,k0.5_outer/same,1470,772,
+22,手順2 行き先,k0.5_outer/delayed,1470,427,
+23,手順2 行き先,k0.5_outer/dropped,1470,271,
+24,手順2 行き先,k1.0_inner/same,1470,365,
+25,手順2 行き先,k1.0_inner/delayed,1470,635,
+26,手順2 行き先,k1.0_inner/dropped,1470,470,
+27,手順2 行き先,k1.0_outer/same,1470,365,
+28,手順2 行き先,k1.0_outer/delayed,1470,635,
+29,手順2 行き先,k1.0_outer/dropped,1470,470,

@@ -1,0 +1,35 @@
+"""RP-003 手順1：ブレイクの抜け幅の下限 k ごとに、全期間の事象を検出し直す。
+
+使い方: python3 pipelines/rp003/detect_variants.py   （4通りを並列に実行。数分かかる）
+出力:   work/rp003/events_k{k}.json
+k = 0.1 は第6版と同じ事象になることを確かめる（RP-001 の work/rp001/aoi_events.json と比べる）。
+"""
+import json
+from concurrent.futures import ProcessPoolExecutor
+
+from common import KS, ROOT, events_path
+
+from breakout.aoi import PARAMS, detect_events
+from breakout.data import load_bars
+
+
+def run(k):
+    bars = load_bars()
+    events, _, _ = detect_events(bars, dict(PARAMS, brk=k))
+    events_path(k).write_text(json.dumps(dict(k=k, events=events), separators=(",", ":")))
+    return k, len(events)
+
+
+def main():
+    with ProcessPoolExecutor(max_workers=len(KS)) as ex:
+        for k, n in ex.map(run, KS):
+            print(f"k = {k}: {n}件")
+    base = json.loads((ROOT / "work/rp001/aoi_events.json").read_text())["events"]
+    mine = json.loads(events_path(0.1).read_text())["events"]
+    key = lambda e: (e["b"], e["dir"], e["zone_top"], e["zone_bot"], e["n_react"], e["formation"])
+    assert [key(e) for e in base] == [key(e) for e in mine], "k = 0.1 が第6版の事象と一致しない"
+    print("k = 0.1 は第6版の事象と一致")
+
+
+if __name__ == "__main__":
+    main()

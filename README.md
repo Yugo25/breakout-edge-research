@@ -37,6 +37,7 @@
 | 2026-11-06 | RP-001 段階4：AOIの6指標とブレイク足の3指標を加えても、学習に使っていない年の +1R到達の予測は良くならなかった（関門を通過せず）。ブレイク足の実体が大きいほど到達率は低く、SLの位置による計算上の依存と合う | [RP-001 段階4の関門](reports/2026-11-06-rp001-stage4-gate.md) |
 | 2026-11-06 | RP-001 段階4（v0.7）：成果を「伸び」（ブレイク足否定まで最大24本、ATR(形成時間)単位）に変えても、AOI × ブレイク足 のモデルは予測を改善しなかった（関門を通過せず）。伸びを説明したのは否定までの距離（＝ブレイク足の大きさ）で、否定の線を固定すると何も予測できない | [RP-001 段階4（v0.7）](reports/2026-11-06-rp001-stage4-v07-extension.md) |
 | 2026-11-06 | RP-002（探索）：ブレイク足の形（ヒゲと実体のバランス）は、固定の ±1×ATR の線で測るとブレイク後の値動きを予測しなかった（学習に使っていない年で差 +2.1ポイント）。コマ足が勝てないように見えるのは、主に SL の近さによる | [RP-002 ブレイク足の形](reports/2026-11-06-rp002-breakbar-shape.md) |
+| 2026-11-06 | RP-003（探索）：ブレイクの確定に深い抜け（0.3〜1.0×ATR、ヒゲの外側）を求めても、成績は変わらなかった。浅い抜けの失敗は避けられるが、うまくいく事象でも入る位置が悪くなり、打ち消し合う | [RP-003 ブレイクの確定基準](reports/2026-11-06-rp003-break-confirmation.md) |
 
 いずれも探索期間での結果。確認期間・保留期間のデータは、まだ使っていない。
 
@@ -44,7 +45,7 @@
 
 | ID | タイトル | 状態 |
 |---|---|---|
-| [RP-003](docs/research-plans/003-break-confirmation.md) | ブレイクの確定基準（抜け幅）を変えると、ブレイク後の値動きは変わるか | 探索中 v0.1 |
+| [RP-003](docs/research-plans/003-break-confirmation.md) | ブレイクの確定基準（抜け幅）を変えると、ブレイク後の値動きは変わるか | 探索の結果あり v0.1（[レポート](reports/2026-11-06-rp003-break-confirmation.md)） |
 | [RP-002](docs/research-plans/002-breakbar-shape.md) | ブレイク足の形（ヒゲと実体のバランス）は、ブレイク後の値動きを予測するか | 探索の結果あり v0.1（[レポート](reports/2026-11-06-rp002-breakbar-shape.md)） |
 | [RP-001](docs/research-plans/001-aoi-breakbar-sem.md) | AOIとブレイク足の特徴による、価格目標到達の予測 | 完了（結論、2026-11-06）v0.7（[検証プロトコル](docs/research-plans/001-protocol.md)・[論文](paper/rp001/paper.md)） |
 
@@ -98,6 +99,7 @@ RP-001 より前の設計（[`box-model.md`](docs/box-model.md)・[`aoi-definiti
 
 | パス | 内容 |
 |---|---|
+| [`reports/2026-11-06-rp003-break-confirmation.md`](reports/2026-11-06-rp003-break-confirmation.md) | RP-003（探索）：ブレイクの確定基準（抜け幅）を変えた比較（チャートは `results/rp003/break_page.html`） |
 | [`reports/2026-11-06-rp002-breakbar-shape.md`](reports/2026-11-06-rp002-breakbar-shape.md) | RP-002（探索）：ブレイク足の形とブレイク後の値動き（チャートは `results/rp002/shape_page.html`） |
 | [`reports/2026-11-06-rp001-stage4-v07-extension.md`](reports/2026-11-06-rp001-stage4-v07-extension.md) | RP-001 段階4（v0.7）：ブレイク後の「伸び」の予測と関門 |
 | [`reports/2026-11-06-rp001-stage4-gate.md`](reports/2026-11-06-rp001-stage4-gate.md) | RP-001 段階4a・4b：指標ごとの確認と、予測の情報があるかの関門 |
@@ -162,7 +164,8 @@ python3 stats/build_box_events.py --baseline && python3 stats/check_box_lookahea
 - [x] RP-001 v0.7：成果を「伸び」に変えて関門を当て直す → `reports/2026-11-06-rp001-stage4-v07-extension.md`（関門を通過せず）
 - [x] RP-001：結論として区切り、論文にまとめる → `paper/rp001/paper.md`
 - [x] RP-002（探索）：ブレイク足の形 → `reports/2026-11-06-rp002-breakbar-shape.md`（形の情報は見つからず）
-- [ ] 次の研究：大きいブレイク足が戻されやすいかの仮説／押し目エントリー／SL の置き方を損益で比べる
+- [x] RP-003（探索）：ブレイクの確定基準 → `reports/2026-11-06-rp003-break-confirmation.md`（どの基準でも成績は変わらず）
+- [ ] 次の研究：浅い抜けの失敗をブレイク時点で見分けられるか／押し目エントリー／ヒゲなしブレイクの仮説／SL の置き方を損益で比べる
 - [ ] 判定ページ第2版の回答と、リアルタイム記録
 - [ ] 5m足で実際のエントリー（ヒゲができ終わった時点）を再現する
 - [ ] 確認期間・銘柄の外での確認（箱の2要素モデルは、確認期間での検出力が約30%）
