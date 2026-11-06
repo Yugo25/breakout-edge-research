@@ -5,6 +5,10 @@
 | ファイル | 内容 |
 |---|---|
 | `detect_aoi.py` | AOI（反応が集まっている価格帯）を検出し、そのブレイク事象を作る。`--check 50` で先読みの検査 |
+| `outcomes.py` / `test_outcomes.py` | 1件の売買の成果（+1R・+2R到達、Net R、到達幅、逆行幅率）の計算と、その検査（13ケース） |
+| `build_table.py` | 事象テーブル（AOI・ブレイク足・共変量・成果）を作る。成果は探索期間だけ計算する → `events_table.csv`（gitの管理外） |
+| `baseline.py` | 条件をそろえたランダムな足（1事象あたり5本）の成果 → `baseline_table.csv`（gitの管理外） |
+| `stage1_summary.py` | 段階1の集計 → `stage1_summary.out` |
 | `review/make_round.py` | AOI判定（段階0）の出題を作る。探索期間からランダムに選ぶ（乱数シード固定） |
 | `review/template.html` / `review/build_page.py` | 判定ページの雛形と、出題データを埋め込んでページを作るスクリプト |
 | `review/round<N>_items.json` | 第N回の出題（チャートのデータのみ） |

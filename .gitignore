@@ -4,3 +4,5 @@ __pycache__/
 stats/box_events.csv
 stats/box_baseline.csv
 stats/rp001/aoi_events.json
+stats/rp001/events_table.csv
+stats/rp001/baseline_table.csv
