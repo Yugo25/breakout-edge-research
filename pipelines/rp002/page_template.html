@@ -134,6 +134,20 @@ td.txt { font-family: var(--font-body); }
     </div>
   </section>
 
+  <section aria-labelledby="s4b">
+    <h2 id="s4b"><span class="no">4b</span>事後の確認：ブレイク方向のヒゲ比率</h2>
+    <div class="card" style="border-left:4px solid var(--blue)">
+      <p>本人の質問「ブレイク方向のヒゲ比率に傾向はないか」を受けて、10分位の図を見たあとで数え直したものです（事前に決めた分析ではないので、判定には使いません）。</p>
+      <ul class="tight">
+        <li><b>ヒゲがとても長い足（≥ 0.55）</b>：売りでは低い（29%、それ以外 44%）。ただし41件しかなく、信頼区間は0をわずかにまたぐ。買いでは逆向き。</li>
+        <li><b>ブレイク方向のヒゲがほとんどない足（下位30%、高値・安値の近くで引けた足）</b>：全体で低く、共変量や実体の比率で調整しても差が残る。売りで目立つ。</li>
+        <li>売りでは、ヒゲが中くらいの足が最もよく、ヒゲがない足もヒゲがとても長い足も低い「山型」に見える（§4 の10分位を「売り」に切り替えると分かる）。</li>
+        <li>境目（下位30%）は図を見て決めたので、差は実際より大きく見えている可能性が高い。確かめるには、確認期間での検定が必要。</li>
+      </ul>
+      <pre class="num small" id="posthoc" style="white-space:pre-wrap;margin:0;background:var(--bg);padding:10px;border-radius:8px;overflow-x:auto"></pre>
+    </div>
+  </section>
+
   <section aria-labelledby="s5">
     <h2 id="s5"><span class="no">5</span>「勝てない形」の定義を探す</h2>
     <div class="card">
@@ -363,7 +377,7 @@ function drawLens() {
   $('lenstext2').innerHTML = `ところが<b>固定の線</b>で見ると、実体が最も小さい5分の1は ${Math.round(g[0].fx * 100)}% で、ほかと変わりません。むしろ実体が最も大きい5分の1が最も低くなっています（${Math.round(g[4].fx * 100)}%）。`;
 }
 
-function drawAll() { drawSummary(); render(); drawMap(); drawDecs(); drawDefs(); drawLens(); }
+function drawAll() { $('posthoc').textContent = DATA.posthoc; drawSummary(); render(); drawMap(); drawDecs(); drawDefs(); drawLens(); }
 drawAll();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', drawAll);
 new MutationObserver(drawAll).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});

@@ -78,7 +78,8 @@ def main():
                  lo=float(d.loc[q == k, "body_r"].min()), hi=float(d.loc[q == k, "body_r"].max())) for k in range(5)]
 
     data = dict(items=items, groups={k: v for k, v, _ in groups}, res=json.loads((RESULTS / "shape.json").read_text()),
-                lens=lens, n=len(d))
+                lens=lens, n=len(d),
+                posthoc=open(RESULTS / "posthoc_wick.out").read())
     html = (HERE / "page_template.html").read_text().replace("/*DATA*/null", json.dumps(data, ensure_ascii=False,
                                                                                          separators=(",", ":")))
     (RESULTS / "shape_page.html").write_text(html)
