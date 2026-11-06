@@ -26,6 +26,11 @@
 6. 接触の本数を記録する：反応（θ×ATR 下がったもの）とは別に、AOIに届いて実体では越えなかった足の本数を
    n_touch として残す（ブレイク直前のもみ合いを含む）。
 
+第5版（2026-11-05）：形成期間を、AOIの本当の最初の反応から測る。反応を直近 lookback 本まで遡って集め、
+最初の反応がブレイク足から form_max 本より前なら対象外にする。10〜50本の条件は、1h足の実体ブレイクが
+有効な規模のAOIに限るためのもので、形成期間が長すぎるAOIは、もっと長い時間足でのブレイクを待つべきだから。
+（第4版までは直近50本の反応だけを見ていたので、50本より前から続くAOIも、50本以内の部分だけで数えていた。）
+
 使い方:
     python3 stats/rp001/detect_aoi.py                 # → stats/rp001/aoi_events.json
     python3 stats/rp001/detect_aoi.py --check 50      # 先読みの検査（ランダム50件を、切ったデータで作り直す）
@@ -43,7 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stats"))
 from build_events import atr_series, load  # noqa: E402
 
-VERSION = 4
+VERSION = 5
 # ---- パラメータ（段階0で調整し、確定後に固定する）----
 PARAMS = dict(
     k=3,             # 反応：左側 k 本より高い高値（低い安値）
@@ -57,6 +62,7 @@ PARAMS = dict(
     body_tol=0.3,    # 有効性：実体がAOIの上端を body_tol×ATR 以上越えた足があれば、ブレイク済み
     form_min=10,     # 形成期間（最初の反応からブレイク足までの本数）
     form_max=50,
+    lookback=150,    # 反応を遡って集める本数（最初の反応が form_max より前のAOIを見分けるため）
     min_react=2,     # 反応回数の下限（ヒゲの反応を除いて数える）
     horizon=10,      # 成果の観測期間（期間の分割の除外幅に使う）
 )
@@ -155,6 +161,15 @@ def zone_candidate(bars, A, cand, s_, e, groups, d, b, p):
     first = rs[0]["bar"]
     if not (p["form_min"] <= b - first <= p["form_max"]):
         return None
+    # form_max より前にも、このAOIの価格への反応があれば、形成期間が長すぎるので対象外。
+    # 「このAOIの価格への反応」= ブレイクする側の端から w×ATR 内側〜ヒゲの反応の範囲にある反応
+    for r in others:
+        if r["bar"] >= b - p["form_max"]:
+            continue
+        if d == 1 and top - p["w"] * A <= r["price"] <= top + p["overshoot"] * A and r["body"] <= top + tol:
+            return None
+        if d == -1 and bot - p["overshoot"] * A <= r["price"] <= bot + p["w"] * A and r["body"] >= bot - tol:
+            return None
     c = bars[b]["c"]
     lim = edge + d * tol
     if not (c > lim if d == 1 else c < lim):
@@ -204,7 +219,7 @@ def detect(bars, atr, reactions, p, b_range=None):
             continue
         best = None
         for d, kind in ((1, "H"), (-1, "L")):
-            cand = [r for r in reactions if r["kind"] == kind and r["conf"] <= t and b - p["form_max"] <= r["bar"]]
+            cand = [r for r in reactions if r["kind"] == kind and r["conf"] <= t and b - p["lookback"] <= r["bar"]]
             if len(cand) < p["min_react"]:
                 continue
             cand.sort(key=lambda r: r["price"])
