@@ -6,3 +6,4 @@ python3 detect_variants.py   # 手順1：k ごとに検出し直す（数分）�
 python3 build_table.py       # 変種ごとの事象と成果（学習用のみ）→ work/rp003/variants.csv
 python3 compare.py           # 手順2：比較と行き先 → results/rp003/compare.out・trials.csv
 python3 build_page.py        # 手順3：報告ページ → results/rp003/break_page.html
+python3 detect_variants.py --k 0.0   # 手順4の出題用：AOIを初めて終値で越えた足 → work/rp003/events_k0.0.json

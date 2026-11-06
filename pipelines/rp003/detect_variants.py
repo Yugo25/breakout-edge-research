@@ -1,6 +1,7 @@
 """RP-003 手順1：ブレイクの抜け幅の下限 k ごとに、全期間の事象を検出し直す。
 
 使い方: python3 pipelines/rp003/detect_variants.py   （4通りを並列に実行。数分かかる）
+        python3 pipelines/rp003/detect_variants.py --k 0.0   （手順4の出題用：AOIを初めて終値で越えた足）
 出力:   work/rp003/events_k{k}.json
 k = 0.1 は第6版と同じ事象になることを確かめる（RP-001 の work/rp001/aoi_events.json と比べる）。
 """
@@ -21,6 +22,14 @@ def run(k):
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--k", type=float, nargs="*")
+    a = ap.parse_args()
+    if a.k:
+        for k in a.k:
+            print(f"k = {k}: {run(k)[1]}件")
+        return
     with ProcessPoolExecutor(max_workers=len(KS)) as ex:
         for k, n in ex.map(run, KS):
             print(f"k = {k}: {n}件")

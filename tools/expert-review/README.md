@@ -6,11 +6,18 @@
 |---|---|
 | `make_round.py` | 事象からランダムに出題する（乱数シード固定）。前の回の事象と、実トレードの分析で見た期間（`--seen-from` 以降）は除く → `round<N>_items.json`（チャートのデータ）、`round<N>_key.csv`（出題と事象の対応。判定が終わるまで見ない） |
 | `template.html` | 判定ページの雛形。ブレイク足までのチャート、AOIの価格帯、「呼べる／呼べない／迷う」・理由のタグ・メモの入力。回答はページの保存先に自動保存される |
-| `build_page.py` | 出題データを雛形に埋め込み、`round<N>.html` を作る |
+| `build_page.py` | 出題データを雛形に埋め込み、`round<N>.html` を作る。`--kind break` でブレイク判定用の問い・選択肢・タグに差し替える |
+| `make_break_round.py` | ブレイク判断のすり合わせ（RP-003 §5b）の出題。AOIを初めて終値で越えた足を、抜け幅の5段階から同じ数ずつ選ぶ |
 
 ```bash
 python3 tools/expert-review/make_round.py --round <N> --n 30 [--events work/rp001/aoi_events.json] [--dir results/rp001/stage0_review]
 python3 tools/expert-review/build_page.py --round <N> [--dir results/rp001/stage0_review]
+```
+
+```bash
+# ブレイク判定（RP-003 §5b）。先に python3 pipelines/rp003/detect_variants.py --k 0.0
+python3 tools/expert-review/make_break_round.py --round <N> --per-bin 6
+python3 tools/expert-review/build_page.py --kind break --round <N>
 ```
 
 回答は保存先から `round<N>_answers.csv` に書き出し、各回のまとめを `review_log.csv` に追記する。
