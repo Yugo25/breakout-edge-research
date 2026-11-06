@@ -2,7 +2,7 @@
 
 使い方: python3 pipelines/rp001/build_overview.py   （先に run_all.sh を実行）
 内容:   1. 事象のチャート（AOI・反応・ブレイク足・エントリー・SL・+1R/+2R・その後20本と結果）
-        2. 段階2の指標の相関、段階4の関門の結果、指標ごとの5分位
+        2. 段階2の指標の相関、段階4（v0.6・v0.7）の関門の結果、指標ごとの5分位
         3. 関門を通らなかったモデルと、次に考えられるモデル（ページの本文）
 チャートの事象は学習用（探索期間の 2015〜2022年）だけから選ぶ。内部確認用・確認期間・保留期間は使わない。
 """
@@ -124,6 +124,24 @@ def parse_gate():
     return dict(years=years, quint=quint, model_q=model_q, ind=ind, models=mods)
 
 
+def parse_ext():
+    """段階4（v0.7）の結果（stage4_ext.out・stage4_ext.csv）。"""
+    out = (RESULTS / "stage4_ext.out").read_text()
+    quint = {}
+    for k in ("c_count", "c_tight", "c_bb", "bb_body"):
+        m = re.search(rf"^{k}\s+.*?((?:[\d.]+% ){{4}}[\d.]+%)", out, re.M)
+        quint[k] = [float(x.rstrip("%")) for x in m[1].split()]
+    base = float(re.search(r"に到達 ([\d.]+)%", out)[1]) / 100
+    e = pd.read_csv(RESULTS / "stage4_ext.csv")
+    coef = {r["setting"]: r["coef"] for r in e[e["analysis"].str.startswith("4a")].to_dict("records")}
+    mods = e[e["analysis"] == "4b 主な分析"][["setting", "loss", "delta", "d_lo", "d_hi", "top_bottom"]]
+    mods = mods.astype(object).where(mods.notna(), None).to_dict("records")
+    names = {"M0": "M0 共変量", "M_AOI": "M_AOI + AOIの2軸", "M_BB": "M_BB + ブレイク足", "M_add": "M_add + 両方",
+             "M_int": "M_int + 両方 + 交互作用"}
+    qnames = {"c_count": "AOIの回数", "c_tight": "AOIの密集・押し返し", "c_bb": "ブレイク足の強さ", "bb_body": "ブレイク足：実体"}
+    return dict(quint=quint, base=base, coef={k: coef[k] for k in quint}, models=mods, names=names, qnames=qnames)
+
+
 def main():
     bars = load_bars()
     t = pd.read_csv(TABLE)
@@ -145,7 +163,7 @@ def main():
                 risk=round(float(train.loc[q == k, "risk_atr_035"].median()), 2)) for k in range(5)]
 
     data = dict(items=items, groups=labels, n_train=n_train, corr=dict(keys=keys, r=corr, n=len(d2)),
-                gate=parse_gate(), scatter=scatter, mix=mix,
+                gate=parse_gate(), ext=parse_ext(), scatter=scatter, mix=mix,
                 q99=[round(float(train["bb_body_atr"].quantile(.99)), 2), round(float(train["risk_atr_035"].quantile(.99)), 2)],
                 r_body_risk=round(float(train[["bb_body_atr", "risk_atr_035"]].corr().iloc[0, 1]), 3))
     html = (HERE / "overview_template.html").read_text()

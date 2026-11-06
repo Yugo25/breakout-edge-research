@@ -116,7 +116,7 @@ tr.key td { font-weight: 700; }
 .dg .tag-ok { fill: var(--ok); font-weight: 700; }
 
 /* 候補 */
-.cand { border-left: 4px solid var(--line); }
+.cand { border-left: 4px solid var(--line); align-content: start; }
 .cand.rec { border-left-color: var(--accent); }
 .cand dl { margin: 0; display: grid; grid-template-columns: 5.5em 1fr; gap: 4px 10px; font-size: 14px; }
 .cand dt { color: var(--muted); }
@@ -139,7 +139,8 @@ tr.key td { font-weight: 700; }
       <div class="step ok"><span class="pill">通過</span><span class="name">段階0 AOIの検出</span><span class="small">機械のAOIを本人が判定。最終確認の50件すべて「呼べる」</span></div>
       <div class="step ok"><span class="pill">完了</span><span class="name">段階1 全体の成績</span><span class="small">1,735件で +1R到達 40.8%、TP 1R の期待値 −0.087R。ランダムな足との差は検出できない</span></div>
       <div class="step ng"><span class="pill">不成立</span><span class="name">段階2 測定モデル</span><span class="small">AOI・ブレイク足とも、1つの「強さ」としてまとまらない</span></div>
-      <div class="step ng"><span class="pill">通過せず</span><span class="name">段階4 関門</span><span class="small">9指標を加えても、学習に使っていない年の予測は良くならない</span></div>
+      <div class="step ng"><span class="pill">通過せず</span><span class="name">段階4 関門（+1R到達）</span><span class="small">9指標を加えても、学習に使っていない年の予測は良くならない</span></div>
+      <div class="step ng"><span class="pill">通過せず</span><span class="name">段階4 v0.7（伸び）</span><span class="small">AOI × ブレイク足 でも予測は良くならない。伸びを説明したのは否定までの距離</span></div>
       <div class="step hold"><span class="pill">未決</span><span class="name">次の方針</span><span class="small">§4 の候補から選ぶ</span></div>
     </div>
   </section>
@@ -240,71 +241,72 @@ tr.key td { font-weight: 700; }
       <p class="small muted">各指標で学習用の事象を5等分し、左が「弱い」、右が「強い」側。点線は全体の到達率 40.1%。オッズ比は1SDあたり（共変量で調整）。多重性は補正していない記述です。</p>
       <div class="grid3" id="smalls"></div>
     </div>
+
+    <div class="card">
+      <h3>3.4 v0.7：成果を「伸び」にし、AOI × ブレイク足 を仮説にしたモデル</h3>
+      <div class="scroll"><svg class="dg" viewBox="0 0 900 250" role="img" aria-label="v0.7 のモデルの図">
+        <rect class="box" x="20" y="16" width="230" height="54" rx="8"/><text x="135" y="39" text-anchor="middle">共変量</text><text x="135" y="58" text-anchor="middle" class="sm">否定までの距離・静かさ・ATR水準ほか</text>
+        <ellipse class="lat" cx="135" cy="112" rx="115" ry="26"/><text x="135" y="117" text-anchor="middle">AOIの回数</text>
+        <ellipse class="lat" cx="135" cy="168" rx="115" ry="26"/><text x="135" y="173" text-anchor="middle">AOIの密集・押し返し</text>
+        <ellipse class="lat" cx="135" cy="224" rx="115" ry="24"/><text x="135" y="229" text-anchor="middle">ブレイク足の強さ</text>
+        <rect class="box" x="330" y="168" width="150" height="40" rx="8"/><text x="405" y="193" text-anchor="middle">AOI × ブレイク足</text>
+        <path class="arr" d="M252,44 L560,118"/><path class="arr" d="M252,112 L560,124"/><path class="arr" d="M252,168 L560,130"/><path class="arr" d="M252,222 L560,136"/>
+        <path class="arr bad" d="M482,186 L560,140"/>
+        <rect class="box" x="564" y="96" width="170" height="60" rx="8"/><text x="649" y="121" text-anchor="middle">伸び（ATR(形成時間)）</text><text x="649" y="141" text-anchor="middle" class="sm">ブレイク足否定まで・最大24本</text>
+        <text x="760" y="80" class="tag-ng">関門を通過せず</text>
+        <text x="760" y="104" class="sm">M_int は M0 より悪い</text>
+        <text x="760" y="124" class="sm">8年中8年で悪化</text>
+        <text x="760" y="160" class="tag-ok">効いたのは</text>
+        <text x="760" y="180" class="sm">否定までの距離</text>
+        <text x="760" y="198" class="sm">（＝ブレイク足の大きさ）</text>
+      </svg></div>
+      <div class="scroll"><table id="extable"></table></div>
+      <div class="grid3" id="extsmalls"></div>
+      <p>ブレイク足が大きいほど +1到達率は高い（42% → 70%）のですが、これは否定の線が遠く、そのぶん長く生き残れるためです。否定までの距離を共変量に入れると、ブレイク足の強さの係数はほぼ0になります。否定の線を固定した感度分析では、共変量だけのモデルの予測力も消えました。v0.6（+1R到達）では逆に「大きいほど届きにくい」でした。どちらも、否定の線の位置で説明できます。</p>
+      <p class="small muted">上の4つの図は、学習用の事象を各指標で5等分した、+1×ATR(形成時間) への到達率（共変量で調整していない）。点線は全体の到達率。</p>
+    </div>
   </section>
 
   <section aria-labelledby="s4">
-    <h2 id="s4"><span class="no">4</span>次に考えられるモデル</h2>
-    <p>どれも、結果を見る前に手順と判定基準を書いてから行います。探索期間の中で見つけた形は、確認期間で再現されるまで「仮説」です。</p>
+    <h2 id="s4"><span class="no">4</span>次に考えられること</h2>
+    <p>前回の候補のうち、A（ブレイク足の大きさの依存を外す）と C（AOIを2つの軸で測る）は、v0.7 とその感度分析で試しました（§3.4）。どれも結果を見る前に手順を書いてから行います。</p>
     <div class="grid2">
+      <div class="card cand">
+        <h3>1. RP-001 の結論として区切る</h3>
+        <dl>
+          <dt>結論</dt><dd>AOIとブレイク足の価格の痕跡では、ブレイク後の +1R到達も伸びも選び分けられない。ブレイク足の大きさの見かけの効果は、否定の線の位置による</dd>
+          <dt>価値</dt><dd>事前に決めた手順で、否定的な結果まで追えたこと自体が、ポートフォリオとして示せる成果になる</dd>
+        </dl>
+      </div>
       <div class="card cand rec">
         <span class="badge">おすすめ</span>
-        <h3>A. SL を固定して、同じ関門を当て直す</h3>
-        <svg class="dg" viewBox="0 0 420 120" role="img" aria-label="SL固定の図">
-          <line x1="20" y1="60" x2="400" y2="60" style="stroke:var(--ink);stroke-width:2"/><text x="24" y="52" class="sm">エントリー</text>
-          <line x1="20" y1="100" x2="400" y2="100" style="stroke:var(--down);stroke-width:2"/><text x="24" y="114" class="sm">SL ＝ エントリー − 1ATR（ブレイク足の大きさによらない）</text>
-          <line x1="20" y1="20" x2="400" y2="20" style="stroke:var(--up);stroke-width:2;stroke-dasharray:6 4"/><text x="24" y="14" class="sm">+1R ＝ エントリー + 1ATR</text>
-        </svg>
+        <h3>2. SL と TP の置き方を、損益で比べる</h3>
         <dl>
-          <dt>問い</dt><dd>ブレイク足の大きさとRの計算上の依存を外しても、指標に予測の情報はないか</dd>
-          <dt>根拠</dt><dd>研究計画 §8 で予定していた感度分析。§2 の散布図のとおり、今の成果はブレイク足の大きさに強く左右される</dd>
-          <dt>分かること</dt><dd>大きいブレイク足が「届きにくい」のは目標が遠いせいか。売買では、大きいブレイク足のときの SL の置き方の判断材料になる</dd>
-          <dt>注意</dt><dd>成果の定義を変えるので、段階1（ランダムとの比較）も同じ定義でやり直す</dd>
+          <dt>問い</dt><dd>ブレイク足否定の SL と、固定幅の SL のどちらが損益で有利か。TP は R 単位か、ATR(形成時間) 単位か</dd>
+          <dt>根拠</dt><dd>今回、ブレイク足の大きさが「届きやすさ」と「生き残りやすさ」を同時に決めていると分かった。予測ではなく、売買のルールそのものの設計の問題</dd>
+          <dt>注意</dt><dd>段階1でブレイクの事象はランダムな足と差がなかったので、ルールの工夫だけで期待値がプラスになるとは限らない。比べる組み合わせは事前に絞り、ランダムな足とも比べる</dd>
         </dl>
       </div>
       <div class="card cand">
-        <h3>B. 別の成果で見る</h3>
+        <h3>3. 価格の痕跡以外の要素で RP-002 に進む</h3>
         <dl>
-          <dt>問い</dt><dd>+1R に届いた後に +2R まで伸びるか（<span class="num">hit2R_given_1R</span>）、または TP を固定したときの損益（Net R）を予測できるか</dd>
-          <dt>根拠</dt><dd>段階1で、+1R に届いた事象の 53.5% が +2R まで伸びた。伸び方は別の要因で決まっている可能性がある</dd>
-          <dt>注意</dt><dd>+1R に届いた事象だけを使うので件数が約4割に減り（学習用で590件）、検出力が下がる</dd>
+          <dt>問い</dt><dd>上位足（4h・日足）のトレンドの向きや、AOIが上位足の高値・安値とどう重なるかで、ブレイクの成否は変わるか</dd>
+          <dt>根拠</dt><dd>AOI判定で「上位足の文脈が足りない」というタグを用意していたように、裁量では価格の痕跡以外も見ている</dd>
+          <dt>注意</dt><dd>新しい研究計画として、段階0から同じ手順で進める必要がある</dd>
         </dl>
       </div>
       <div class="card cand">
-        <h3>C. AOIを2つの側面で測り直す</h3>
-        <svg class="dg" viewBox="0 0 420 120" role="img" aria-label="AOIの2側面の図">
-          <ellipse class="lat" cx="110" cy="44" rx="80" ry="26"/><text x="110" y="49" text-anchor="middle">回数</text>
-          <ellipse class="lat" cx="310" cy="44" rx="90" ry="26"/><text x="310" y="49" text-anchor="middle">押し返しの速さ</text>
-          <text x="210" y="30" text-anchor="middle" class="sm">r ≈ −0.47</text>
-          <text x="110" y="96" text-anchor="middle" class="sm">反応回数・接触の本数</text>
-          <text x="310" y="96" text-anchor="middle" class="sm">滞在の短さ・手前で確定</text>
-        </svg>
+        <h3>4. 「接触が少ないAOI」を外す仮説を確認期間で確かめる</h3>
         <dl>
-          <dt>問い</dt><dd>「何度も反応したAOI」と「すぐ押し返されるAOI」のどちらが、ブレイク後に伸びるか</dd>
-          <dt>根拠</dt><dd>§3.1 の相関で2つのまとまりが見えた。手法の考え方（どんなAOIが強いか）に直接答えられる</dd>
-          <dt>注意</dt><dd>関門の結果から、2つの側面を入れても予測が良くなる見込みは小さい。形の確認は確認期間の指標（成果は使わない）で行う必要がある</dd>
-        </dl>
-      </div>
-      <div class="card cand">
-        <h3>D. 「接触が少ないAOI」を外すフィルター</h3>
-        <dl>
-          <dt>問い</dt><dd>接触の本数が少ないAOI（下位20%）だけ到達率が低い（28.2%、他は約43%）。これを除外の条件にすると成績は良くなるか</dd>
-          <dt>根拠</dt><dd>§3.3 で唯一、5分位の差が信頼区間で0を含まなかった（+11.9ポイント）</dd>
-          <dt>注意</dt><dd>9指標×5分位を見た中の1つで、偶然の可能性が高い。仮説として事前登録し、確認期間で1回だけ確かめる以外の使い方はできない</dd>
-        </dl>
-      </div>
-      <div class="card cand">
-        <h3>E. RP-001 の結論として区切る</h3>
-        <dl>
-          <dt>結論</dt><dd>「AOIとブレイク足の価格の痕跡では、ブレイク後の +1R到達を選び分けられない」と記録する</dd>
-          <dt>次</dt><dd>エントリーの方法（5m足での執行、押し目を待つ Entry B など）の研究に移る</dd>
-          <dt>注意</dt><dd>A を行わずに区切ると、「計算上の依存のせいで見えなかった」可能性が残る</dd>
+          <dt>問い</dt><dd>v0.6 で、接触が少ないAOI（下位20%）だけ +1R到達率が低かった（28%）。確認期間で再現するか</dd>
+          <dt>注意</dt><dd>v0.7（伸び）では同じ傾向が見えなかった（5分位の差 −1.7ポイント）。偶然の可能性が高く、確認期間を使うだけの根拠は弱い</dd>
         </dl>
       </div>
     </div>
   </section>
 
   <footer class="small muted">
-    <p>作り方：<span class="num">pipelines/rp001/build_overview.py</span>（Yugo25/1h-break-strategy）。詳細は reports/2026-11-06-rp001-stage2.md、reports/2026-11-06-rp001-stage4-gate.md。</p>
+    <p>作り方：<span class="num">pipelines/rp001/build_overview.py</span>（Yugo25/1h-break-strategy）。詳細は reports/2026-11-06-rp001-stage2.md、reports/2026-11-06-rp001-stage4-gate.md、reports/2026-11-06-rp001-stage4-v07-extension.md。</p>
   </footer>
 </main>
 
@@ -542,11 +544,38 @@ function drawSmalls() {
   });
 }
 
+function drawExt() {
+  const e = DATA.ext;
+  let h = '<tr><th>モデル</th><th>二乗誤差</th><th>M0 との差（95%CI）</th><th>上位20% − 下位20%（+1到達率）</th><th>判定</th></tr>';
+  e.models.forEach(m => {
+    const d = m.delta === null ? '—' : `${m.delta > 0 ? '+' : ''}${fmt(m.delta, 5)}（${fmt(m.d_lo, 5)}〜${fmt(m.d_hi, 5)}）`;
+    const v = m.setting === 'M0' ? '基準' : m.setting === 'M_int' ? '関門を通過せず' : '参考';
+    h += `<tr class="${m.setting === 'M_int' ? 'key' : ''}"><td class="txt">${e.names[m.setting]}</td><td>${fmt(m.loss, 4)}</td><td>${d}</td><td>${m.top_bottom > 0 ? '+' : ''}${fmt(m.top_bottom * 100, 1)}pt</td><td class="txt">${v}</td></tr>`;
+  });
+  $('extable').innerHTML = h;
+  const box = $('extsmalls'); box.innerHTML = '';
+  const base = e.base * 100;
+  Object.entries(e.quint).forEach(([k, q]) => {
+    const W = 240, H = 150, L = 34, R = 6, T = 8, B = 22, lo = 30, hi = 75;
+    const Y = v => T + (hi - v) / (hi - lo) * (H - T - B), gw = (W - L - R) / 5;
+    let s = '';
+    [40, 50, 60, 70].forEach(v => s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--line')}"/>` + axisText(L - 4, Y(v) + 4, v, 'end', 10));
+    q.forEach((v, j) => s += `<rect x="${L + j * gw + gw * .15}" y="${Y(v)}" width="${gw * .7}" height="${Y(lo) - Y(v)}" fill="${v >= base ? css('--blue') : css('--down')}" opacity=".8"/>`);
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(base)}" y2="${Y(base)}" stroke="${css('--ink')}" stroke-dasharray="3 3"/>`;
+    s += axisText(L + gw / 2, H - 6, '弱', 'middle', 10) + axisText(W - R - gw / 2, H - 6, '強', 'middle', 10);
+    const div = document.createElement('div');
+    div.className = 'card'; div.style.padding = '10px';
+    div.innerHTML = `<div style="font-size:13px"><b>${e.qnames[k]}</b></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${e.qnames[k]}の5分位ごとの到達率">${s}</svg>` +
+      `<div class="small num muted">調整後の係数 ${e.coef[k] > 0 ? '+' : ''}${fmt(e.coef[k], 3)}</div>`;
+    box.appendChild(div);
+  });
+}
+
 function drawAll() {
   $('ntrain').textContent = DATA.n_train.toLocaleString();
   $('ncorr').textContent = DATA.corr.n.toLocaleString();
   $('rbr').textContent = 'r = ' + fmt(DATA.r_body_risk, 3);
-  render(); drawScatter(); drawMix(); drawHeat(); drawModels(); drawSmalls();
+  render(); drawScatter(); drawMix(); drawHeat(); drawModels(); drawSmalls(); drawExt();
 }
 drawAll();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', drawAll);

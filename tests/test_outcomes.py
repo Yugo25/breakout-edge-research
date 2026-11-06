@@ -1,4 +1,4 @@
-"""売買の成果（src/breakout/outcomes.py の trade_for）の検査。値動きを手で作った小さなデータで、各ケースの成果を確かめる。
+"""売買の成果（src/breakout/outcomes.py の trade_for・extension_for）の検査。値動きを手で作った小さなデータで、各ケースの成果を確かめる。
 
 実行: python3 -m pytest tests/
 """
@@ -69,3 +69,55 @@ def test_trade_cases():
     assert o["hit1R"] == 0, o
     o = run([bar(98, 98.2, tp_bid - 0.01, 97)], d=-1, spread=0.35)
     assert o["hit1R"] == 1, o
+
+
+# ---------- 伸び（研究計画 v0.7、outcome-rules.md §3） ----------
+import pytest  # noqa: E402
+from breakout.outcomes import extension_for  # noqa: E402
+
+
+def _bars(rows):
+    return [dict(t=i, o=o, h=h, l=l, c=c) for i, (o, h, l, c) in enumerate(rows)]
+
+
+def test_extension_long_until_denial():
+    # ブレイク足 b=0：安値 99、終値 100。スプレッド 0、余裕 0 → 否定の線 99。A_f = 2
+    bars = _bars([(99.5, 100.2, 99.0, 100.0),
+                  (100.0, 102.5, 99.8, 102.0),     # +2.5 → ext 1.25、+1×A_f(102) に到達
+                  (102.0, 104.4, 101.0, 101.5),    # +4.4 → ext 2.2、+2×A_f(104) に到達
+                  (101.5, 106.0, 98.9, 99.0),      # 否定（安値 98.9 ≤ 99）。この足の高値は数えない
+                  (99.0, 110.0, 98.0, 109.0)])
+    r = extension_for(bars, 0, 1, A=1.0, A_f=2.0, spread=0.0, sl_extra_atr=0.0)
+    assert r["ext"] == pytest.approx(2.2)
+    assert (r["ext_hit1"], r["ext_hit2"], r["denied"]) == (1, 1, 1)
+    assert r["dist"] == pytest.approx(0.5)
+
+
+def test_extension_same_bar_denial_does_not_count():
+    bars = _bars([(99.5, 100.2, 99.0, 100.0), (100.0, 103.0, 98.0, 99.0)])
+    r = extension_for(bars, 0, 1, A=1.0, A_f=2.0, spread=0.0, sl_extra_atr=0.0)
+    assert (r["ext"], r["ext_hit1"], r["denied"]) == (0.0, 0, 1)
+
+
+def test_extension_horizon_limits_observation():
+    rows = [(99.5, 100.2, 99.0, 100.0)] + [(100.0, 100.5, 99.5, 100.0)] * 24 + [(100.0, 120.0, 99.5, 119.0)]
+    r = extension_for(_bars(rows), 0, 1, A=1.0, A_f=2.0, spread=0.0, sl_extra_atr=0.0, horizon=24)
+    assert r["ext"] == pytest.approx(0.25)
+    assert r["denied"] == 0
+
+
+def test_extension_short_uses_ask_and_mirrors():
+    # 売り：ブレイク足の高値 101、終値 100（bid）。スプレッド 0.2 → 否定の線（ask）101.2、エントリー 100
+    bars = _bars([(100.5, 101.0, 99.8, 100.0),
+                  (100.0, 100.1, 97.7, 98.0),      # ask の安値 97.9 → 伸び 2.1
+                  (98.0, 101.1, 97.0, 101.0)])     # ask の高値 101.3 ≥ 101.2 → 否定
+    r = extension_for(bars, 0, -1, A=1.0, A_f=2.0, spread=0.2, sl_extra_atr=0.0)
+    assert r["ext"] == pytest.approx(2.1 / 2.0)
+    assert r["denied"] == 1
+    assert r["dist"] == pytest.approx(1.2 / 2.0)
+
+
+def test_extension_fixed_denial():
+    bars = _bars([(99.5, 100.2, 95.0, 100.0), (100.0, 101.0, 98.5, 99.0)])   # 固定の線 100 − 1×2 = 98
+    r = extension_for(bars, 0, 1, A=1.0, A_f=2.0, spread=0.0, sl_extra_atr=0.0, fixed_denial=1.0)
+    assert r["denied"] == 0 and r["dist"] == pytest.approx(1.0) and r["ext"] == pytest.approx(0.5)

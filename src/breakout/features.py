@@ -60,6 +60,24 @@ def touch_features(bars, touch_bars, d, zone_top, zone_bot):
                 t_wick=(sum(wicks) / len(wicks)) if wicks else None)
 
 
+def atr_window(bars, start, end):
+    """足 start〜end（両端を含む）の真の値幅の平均。ATR(形成時間) に使う（features.md §3.2）。"""
+    trs = []
+    for i in range(max(start, 1), end + 1):
+        p, x = bars[i - 1], bars[i]
+        trs.append(max(x["h"] - x["l"], abs(x["h"] - p["c"]), abs(x["l"] - p["c"])))
+    return sum(trs) / len(trs) if trs else None
+
+
+def core_density(reactions, zone_bot, zone_top, A):
+    """価格帯の内側の反応だけの価格の標準偏差 ÷ ATR(14)（features.md §3.2）。"""
+    p = [r["price"] for r in reactions if zone_bot <= r["price"] <= zone_top]
+    if len(p) < 2:
+        return None
+    m = sum(p) / len(p)
+    return (sum((x - m) ** 2 for x in p) / len(p)) ** 0.5 / A
+
+
 def breakbar(x, d, edge, A):
     """ブレイク足の3指標（買いの向きにそろえる）。edge はブレイクしたAOIの端。
 

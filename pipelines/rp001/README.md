@@ -19,8 +19,10 @@ python3 -m pytest                 # 検査と、検出結果の回帰テスト
 | 5 | `stage2_measurement.py` | 段階2：指標の分布と相関、AOIの2指標の信頼性、計算上の相関の確認 | `results/rp001/stage2_reliability.out`、`work/rp001/stage2_data.csv` |
 | 6 | `stage2_cfa.R` | 段階2：確認的因子分析（R・lavaan） | `results/rp001/stage2_cfa.out` |
 | 7 | `stage4_gate.py` | 段階4a・4b：指標ごとの確認と関門（学習用 2015〜2022年のみ） | `results/rp001/stage4_gate.out` |
-| 8 | `build_overview.py` | 現状の説明ページ（事象のチャート、通らなかったモデル、次の候補）。学習用の事象だけを使う | `results/rp001/overview.html` |
-| 9 | `trials.py` | 探索期間で試した設定の記録 | `results/rp001/trials.csv` |
+| 8 | `build_ext_table.py` | v0.7：伸びの成果と、v0.7 で加える変数（観測24本で区分を判定し直す） | `work/rp001/ext_table.csv` |
+| 9 | `stage4_ext.py` | 段階4（v0.7）：伸びの予測と関門、感度分析 | `results/rp001/stage4_ext.out` |
+| 10 | `build_overview.py` | 現状の説明ページ（事象のチャート、通らなかったモデル、次の候補）。学習用の事象だけを使う | `results/rp001/overview.html` |
+| 11 | `trials.py` | 探索期間で試した設定の記録 | `results/rp001/trials.csv` |
 
 設定（パス・スプレッド・観測期間・乱数シード・成果を計算する区分）は `common.py` にまとめている。`work/` は作り直せるので git の管理外。
 

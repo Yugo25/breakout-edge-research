@@ -74,3 +74,46 @@ def trade_for(bars, b, d, A, spread, sl_extra_atr=0.05, horizon=20):
             break
     out["adverse_r"] = min(1.0, (entry - worst) / R)
     return out
+
+
+def extension_for(bars, b, d, A, A_f, spread, sl_extra_atr=0.05, horizon=24, fixed_denial=None):
+    """伸び（研究計画 v0.7、docs/algorithms/outcome-rules.md §3）。
+
+    A は判定時点の ATR(14)（否定の線の余裕に使う）、A_f は物差しの ATR(形成時間)。
+    fixed_denial=None ならブレイク足否定（§1 の SL）。数値 k を渡すと、否定の線をエントリー − k×A_f に固定する。
+
+    返り値: dict
+      ext      : 否定の前の足までの最高到達点 − エントリー（A_f 単位、負なら0）。否定した足の高値は数えない
+      ext_hit1, ext_hit2 : 否定より先に +1×A_f・+2×A_f に届いたか（同じ足で否定と両方なら0）
+      denied   : horizon 本以内に否定されたか
+      dist     : 否定までの距離（A_f 単位）
+    """
+    end = min(len(bars), b + 1 + horizon)
+    if d == 1:
+        bb = bars[b]
+        fut = bars[b + 1:end]
+        entry = bb["c"] + spread
+        line = bb["l"] - (spread + sl_extra_atr * A)
+    else:
+        ask = lambda x: dict(t=x["t"], o=x["o"] + spread, h=x["h"] + spread, l=x["l"] + spread, c=x["c"] + spread)
+        bb = flip(bars[b])
+        fut = [flip(ask(x)) for x in bars[b + 1:end]]
+        entry = bb["c"]
+        line = bb["l"] - (spread + sl_extra_atr * A)
+    if fixed_denial is not None:
+        line = entry - fixed_denial * A_f
+    if A_f <= 0 or entry - line <= 0 or not fut:
+        return None
+    out = dict(ext=0.0, ext_hit1=0, ext_hit2=0, denied=0, dist=(entry - line) / A_f)
+    best = entry
+    for x in fut:
+        if x["l"] <= line:
+            out["denied"] = 1
+            break
+        best = max(best, x["h"])
+        if x["h"] >= entry + A_f:
+            out["ext_hit1"] = 1
+        if x["h"] >= entry + 2 * A_f:
+            out["ext_hit2"] = 1
+    out["ext"] = max(0.0, (best - entry) / A_f)
+    return out

@@ -10,5 +10,7 @@ python3 stage1_summary.py           # 段階1の集計 → results/rp001/stage1_
 python3 stage2_measurement.py       # 段階2：AOIの2指標の信頼性 → results/rp001/stage2_reliability.out
 Rscript stage2_cfa.R                # 段階2：確認的因子分析（R・lavaan）→ results/rp001/stage2_cfa.out
 python3 stage4_gate.py             # 段階4a・4b：指標ごとの確認と関門 → results/rp001/stage4_gate.out
+python3 build_ext_table.py          # v0.7：伸びの成果のテーブル → work/rp001/ext_table.csv
+python3 stage4_ext.py              # 段階4（v0.7）：伸びの予測と関門 → results/rp001/stage4_ext.out
 python3 build_overview.py          # 現状の説明ページ → results/rp001/overview.html
 python3 trials.py                   # 試行の記録 → results/rp001/trials.csv

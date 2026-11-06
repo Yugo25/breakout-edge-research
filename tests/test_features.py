@@ -62,3 +62,12 @@ def test_breakbar_long_and_short():
     g = breakbar(bar(109.5, 110.0, 108.0, 108.5), -1, BOT, 2.0)
     assert g["bb_wick_ratio"] == pytest.approx(0.5 / 2.0)
     assert g["bb_penetration_atr"] == pytest.approx(0.25)
+
+
+def test_atr_window_and_core_density():
+    from breakout.features import atr_window, core_density
+    bars = [bar(10, 11, 9, 10), bar(10, 12, 10, 11), bar(11, 11.5, 8, 9)]
+    assert atr_window(bars, 1, 2) == pytest.approx((2 + 3.5) / 2)   # 真の値幅：2、max(3.5, 0.5, 3)=3.5
+    reacts = [dict(price=110.0), dict(price=109.5), dict(price=110.8)]   # 110.8 は価格帯の外（ヒゲの反応）
+    assert core_density(reacts, 109.0, 110.0, 0.5) == pytest.approx(0.25 / 0.5)
+    assert core_density([dict(price=110.0)], 109.0, 110.0, 0.5) is None
