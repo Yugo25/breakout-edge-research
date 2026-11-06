@@ -75,7 +75,7 @@ RP-001 より前の設計（[`box-model.md`](docs/box-model.md)・[`aoi-definiti
 | [`src/breakout/`](src/breakout/) | 共通のライブラリ。各モジュールは `docs/algorithms/` の仕様に対応する |
 | [`pipelines/rp001/`](pipelines/rp001/) | RP-001 をデータから順に実行するスクリプトと、AOI判定の各回の記録 |
 | [`tools/expert-review/`](tools/expert-review/) | 機械の検出を本人が判定するページの作成 |
-| [`results/rp001/`](results/rp001/) | AOI判定の出題・回答（`stage0_review/`）、段階1の集計、回帰テストの指紋 |
+| [`results/rp001/`](results/rp001/) | AOI判定の出題・回答（`stage0_review/`）、各段階の集計、試行の記録、回帰テストの指紋、現状の説明ページ（`overview.html`） |
 | [`tests/`](tests/) | 成果の計算（13ケース）、AOI検出の規則（合成チャート8ケース）、検出結果の回帰テスト |
 
 ### 結果（`reports/`）
