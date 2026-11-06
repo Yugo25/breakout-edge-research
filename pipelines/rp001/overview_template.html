@@ -91,6 +91,8 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .lg-entry::before { border-top: 2px solid var(--ink); height: 0 !important; vertical-align: 3px !important; }
 .lg-sl::before { border-top: 2px solid var(--down); height: 0 !important; vertical-align: 3px !important; }
 .lg-tp::before { border-top: 2px dashed var(--up); height: 0 !important; vertical-align: 3px !important; }
+.lg-fx::before { border-top: 2px dotted var(--down); height: 0 !important; vertical-align: 3px !important; }
+.lg-best::before { width: 10px !important; height: 10px !important; background: var(--blue); transform: rotate(45deg); vertical-align: 0 !important; }
 
 /* 表 */
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
@@ -158,6 +160,7 @@ tr.key td { font-weight: 700; }
   <section aria-labelledby="s2">
     <h2 id="s2"><span class="no">2</span>チャートで見る事象</h2>
     <p>学習用（2015〜2022年、<span class="num" id="ntrain"></span>件）から、4つのグループに分けて4件ずつ選びました（乱数シード固定）。ブレイク足の後20本と、エントリー・SL・+1R・+2R の線、結果も表示しています。判定ページと違い、ここではブレイク後も見えます。</p>
+    <h3>2.1 +1R・+2R で見た事象（v0.6）</h3>
     <div class="tabs" id="tabs" role="group" aria-label="グループ"></div>
     <div class="card">
       <div class="nav">
@@ -176,6 +179,28 @@ tr.key td { font-weight: 700; }
       </div>
       <p class="small muted">線は bid のチャート上で判定される位置です。買いは ask（終値 + 0.35ドル）で入り、売りの SL・目標は ask で判定するので、bid では 0.35ドルずれて見えます。▲▼ は目標・SL に届いた足です。</p>
     </div>
+    <h3>2.2 ATR(形成時間) で見た事象（v0.7：伸び）</h3>
+    <p>同じく学習用から、4つのグループで4件ずつ選びました（乱数シード固定）。目標の線はエントリーから ±1・2×ATR(形成時間) で、ブレイク足の大きさに左右されません。失敗の基準はブレイク足否定（赤の実線）で、観測は最大24本（1日）です。比較のため、感度分析で使った「固定の否定線」（エントリー − 1×ATR(形成時間)）も点線で描いています。</p>
+    <div class="tabs" id="xtabs" role="group" aria-label="v0.7 のグループ"></div>
+    <div class="card">
+      <div class="nav">
+        <button type="button" id="xprev">前へ</button>
+        <button type="button" id="xnext">次へ</button>
+        <span class="num small muted" id="xpos"></span>
+        <span class="small" id="xwhen"></span>
+      </div>
+      <div class="chartwrap">
+        <div class="scroll"><svg id="xchart" viewBox="0 0 760 400" role="img" aria-label="v0.7 の事象のローソク足チャート"></svg></div>
+        <div class="facts" id="xfacts"></div>
+      </div>
+      <div class="legend">
+        <span class="lg-zone">AOIの価格帯</span><span class="lg-react">反応</span><span class="lg-brk">ブレイク足</span>
+        <span class="lg-entry">エントリー</span><span class="lg-sl">ブレイク足否定</span><span class="lg-fx">固定の否定線（−1×ATR）</span>
+        <span class="lg-tp">+1・+2×ATR(形成時間)</span><span class="lg-best">最も伸びた点</span>
+      </div>
+      <p class="small muted">伸び ＝（最も伸びた点 − エントリー）÷ ATR(形成時間)。否定された足の値動きは数えません。赤い縦の点線と●は、否定された足と位置です。線は bid のチャート上で判定される位置です。</p>
+    </div>
+
     <div class="card">
       <h3>見てほしい点：ブレイク足が大きいと、+1R も遠くなる</h3>
       <div class="grid2">
@@ -400,6 +425,88 @@ $('prev').onclick = () => { idx = (idx - 1 + list().length) % list().length; ren
 $('next').onclick = () => { idx = (idx + 1) % list().length; render(); };
 document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
 
+/* ---------- 2.2 v0.7 の事象のチャート ---------- */
+let xgroup = Object.keys(DATA.xgroups)[0], xidx = 0;
+const xlist = () => DATA.xitems.filter(x => x.group === xgroup);
+
+function drawExtChart(it) {
+  const W = 760, H = 400, L = 8, R = 120, T = 14, B = 28;
+  const n = it.t.length, cw = (W - L - R) / n;
+  const lvs = Object.values(it.lv);
+  const lo = Math.min(...it.l, it.zone[0], ...lvs), hi = Math.max(...it.h, it.zone[1], ...lvs);
+  const pad = (hi - lo) * 0.05, y0 = lo - pad, y1 = hi + pad;
+  const Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
+  const X = i => L + (i + 0.5) * cw;
+  const muted = css('--muted'), line = css('--line'), acc = css('--accent'), up = css('--up'), dn = css('--down'),
+        ink = css('--ink'), soft = css('--soft'), blue = css('--blue');
+  let s = '';
+  const step = niceStep((y1 - y0) / 6);
+  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step)
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${line}" stroke-width="1" opacity=".6"/>`;
+  [0, it.brk, n - 1].forEach(i => {
+    const d = new Date(it.t[i] * 1000).toISOString();
+    s += `<text x="${Math.min(Math.max(X(i), 40), W - R - 40)}" y="${H - 8}" font-size="11" text-anchor="middle" font-family="IBM Plex Mono, monospace" fill="${muted}">${d.slice(5, 10)} ${d.slice(11, 16)}</text>`;
+  });
+  s += `<rect x="${X(it.brk + 1) - cw / 2}" y="${T}" width="${(n - it.brk - 1) * cw}" height="${H - T - B}" fill="${soft}" opacity=".5"/>`;
+  s += `<rect x="${X(it.brk) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="${soft}" stroke="${line}"/>`;
+  s += `<text x="${X(it.brk + 1)}" y="${T + 12}" font-size="11" fill="${muted}">ブレイク後（最大24本）</text>`;
+  const zt = Y(it.zone[1]), zb = Y(it.zone[0]);
+  s += `<rect x="${L}" y="${zt}" width="${X(it.brk) - L}" height="${Math.max(3, zb - zt)}" fill="${acc}" opacity=".28"/>`;
+  for (let i = 0; i < n; i++) {
+    const o = it.o[i], c = it.c[i], col = c >= o ? up : dn;
+    s += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(it.h[i])}" y2="${Y(it.l[i])}" stroke="${col}" stroke-width="1"/>`;
+    s += `<rect x="${X(i) - cw * .35}" y="${Y(Math.max(o, c))}" width="${cw * .7}" height="${Math.max(1, Math.abs(Y(o) - Y(c)))}" fill="${col}"/>`;
+  }
+  it.reacts.forEach(r => s += `<circle cx="${X(r.i)}" cy="${Y(r.p)}" r="5" fill="none" stroke="${acc}" stroke-width="2"/>`);
+  const x0 = X(it.brk) - cw / 2, x1 = W - R;
+  const hl = (v, col, dash, label) => {
+    s += `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.8" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
+    s += `<text x="${x1 + 4}" y="${Y(v) + 4}" font-size="11" font-family="IBM Plex Mono, monospace" fill="${col}">${label}</text>`;
+  };
+  hl(it.lv.t2, up, '6 4', '+2×ATR'); hl(it.lv.t1, up, '6 4', '+1×ATR'); hl(it.lv.entry, ink, '', 'エントリー');
+  hl(it.lv.deny, dn, '', 'ブレイク足否定'); hl(it.lv.fixed, dn, '2 3', '固定 −1×ATR');
+  if (it.best) {
+    const bx = X(it.best.i), by = Y(it.best.p);
+    s += `<line x1="${X(it.brk)}" x2="${bx}" y1="${by}" y2="${by}" stroke="${blue}" stroke-width="1" stroke-dasharray="2 2"/>`;
+    s += `<path d="M${bx},${by - 6} L${bx + 6},${by} L${bx},${by + 6} L${bx - 6},${by} z" fill="${blue}" stroke="${css('--panel')}" stroke-width="1.5"/>`;
+  }
+  if (it.deny !== null) {
+    const side = it.dir === 'long' ? 1 : -1, dx = X(it.deny), ly = Y(it.lv.deny), dy = ly + side * 16;
+    s += `<line x1="${dx}" x2="${dx}" y1="${T}" y2="${H - B}" stroke="${dn}" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>`;
+    s += `<circle cx="${dx}" cy="${ly}" r="4.5" fill="${dn}" stroke="${css('--panel')}" stroke-width="1.5"/>`;
+    s += `<text x="${dx - 6}" y="${dy + 4}" font-size="11" font-weight="700" text-anchor="end" fill="${dn}">否定</text>`;
+  }
+  $('xchart').innerHTML = s;
+}
+
+function drawExtFacts(it) {
+  const f = it.f, row = (k, v) => `<div class="row"><span>${k}</span><span>${v}</span></div>`;
+  const cls = it.result.startsWith('24本') ? 'flat' : f.hit1 ? 'win' : 'lose';
+  $('xfacts').innerHTML = `<div class="result ${cls}">${it.result}</div>` +
+    row('伸び（ATR(形成時間)）', fmt(f.ext)) + row('+1×ATR に到達', f.hit1 ? 'あり' : 'なし') + row('+2×ATR に到達', f.hit2 ? 'あり' : 'なし') +
+    `<div class="head">物差しと距離</div>` + row('ATR(形成時間)', fmt(f.a_f)) + row('ATR(14)', fmt(f.atr14)) + row('静かさ（比）', fmt(f.quiet)) +
+    row('否定までの距離', fmt(f.dist)) +
+    `<div class="head">固定の否定線では</div>` + row('伸び', fmt(f.ext_fx)) + row('否定', f.denied_fx ? 'された' : 'されず') +
+    `<div class="head">AOI・ブレイク足</div>` + row('反応回数', f.n_react) + row('接触の本数', f.n_touch) + row('形成（本）', f.formation) +
+    row('実体（ATR14）', fmt(f.body)) + row('抜け幅（ATR14）', fmt(f.pen));
+}
+
+function renderExt() {
+  const Lx = xlist(), it = Lx[xidx];
+  drawExtChart(it); drawExtFacts(it);
+  $('xpos').textContent = `${xidx + 1} / ${Lx.length}`;
+  $('xwhen').textContent = `${it.time} UTC ・ ${it.dir === 'long' ? '買い（上抜け）' : '売り（下抜け）'}`;
+  document.querySelectorAll('#xtabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === xgroup)));
+}
+Object.entries(DATA.xgroups).forEach(([k, v]) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.g = k; b.id = 'xtab-' + k; b.textContent = v;
+  b.onclick = () => { xgroup = k; xidx = 0; renderExt(); };
+  $('xtabs').appendChild(b);
+});
+$('xprev').onclick = () => { xidx = (xidx - 1 + xlist().length) % xlist().length; renderExt(); };
+$('xnext').onclick = () => { xidx = (xidx + 1) % xlist().length; renderExt(); };
+
 /* ---------- 共通の図 ---------- */
 function axisText(x, y, t, anchor = 'middle', size = 11) {
   return `<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}" font-family="IBM Plex Mono, monospace" fill="${css('--muted')}">${t}</text>`;
@@ -568,7 +675,7 @@ function drawAll() {
   $('ntrain').textContent = DATA.n_train.toLocaleString();
   $('ncorr').textContent = DATA.corr.n.toLocaleString();
   $('rbr').textContent = 'r = ' + fmt(DATA.r_body_risk, 3);
-  render(); drawScatter(); drawMix(); drawHeat(); drawModels(); drawSmalls(); drawExt();
+  render(); renderExt(); drawScatter(); drawMix(); drawHeat(); drawModels(); drawSmalls(); drawExt();
 }
 drawAll();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', drawAll);

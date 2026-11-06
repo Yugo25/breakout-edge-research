@@ -102,6 +102,81 @@ def pick_examples(bars, t, ev):
     return items, labels, len(train)
 
 
+def ext_item(bars, e, row, group, horizon=24, spread=MAIN_SPREAD):
+    """v0.7 の伸び（outcome-rules.md §3）をチャートに描くための線と点。線は bid の価格に換算する。"""
+    b, d, A, A_f = e["b"], (1 if e["dir"] == "long" else -1), e["atr"], row["a_f"]
+    x = bars[b]
+    if d == 1:
+        entry = x["c"] + spread
+        line = x["l"] - (spread + SL_EXTRA_ATR * A)
+        disp = dict(entry=entry, deny=line, fixed=entry - A_f, t1=entry + A_f, t2=entry + 2 * A_f)
+        lo_hit = lambda y: y["l"] <= line
+        fav = lambda y: y["h"]
+    else:
+        entry = x["c"]
+        line_ask = x["h"] + spread + SL_EXTRA_ATR * A
+        disp = dict(entry=entry, deny=line_ask - spread, fixed=entry + A_f - spread,
+                    t1=entry - A_f - spread, t2=entry - 2 * A_f - spread)
+        lo_hit = lambda y: y["h"] + spread >= line_ask
+        fav = lambda y: y["l"]
+    s = e["first_react"] - PAD
+    end = min(len(bars), b + 1 + horizon)
+    deny_i, best_i, best = None, None, None
+    for i in range(b + 1, end):
+        y = bars[i]
+        if lo_hit(y):
+            deny_i = i
+            break
+        if best is None or (fav(y) - best) * d > 0:
+            best, best_i = fav(y), i
+    if best is None:
+        ext = 0.0
+    elif d == 1:
+        ext = max(0.0, (best - entry) / A_f)                 # bid の高値 − ask のエントリー
+    else:
+        ext = max(0.0, (entry - (best + spread)) / A_f)      # bid のエントリー − ask の安値
+    assert abs(ext - row["ext"]) < 1e-3, f"伸びの再計算がテーブルと一致しない: b={b} {ext} {row['ext']}"
+    win = bars[s:end]
+    if deny_i is not None:
+        result = "否定（" + ("+1×ATR 到達後" if row["ext_hit1"] == 1 else "+1×ATR 未到達") + "）"
+    else:
+        result = "24本以内に否定されず"
+    rel = lambda i: None if i is None else i - s
+    return dict(
+        id=f"x{b}", group=group, time=e["time_utc"][:16].replace("T", " "), dir=e["dir"],
+        t=[y["t"] for y in win], o=[y["o"] for y in win], h=[y["h"] for y in win],
+        l=[y["l"] for y in win], c=[y["c"] for y in win],
+        brk=b - s, first=0 + PAD, zone=[e["zone_bot"], e["zone_top"]],
+        reacts=[dict(i=r["bar"] - s, p=r["price"]) for r in e["reactions"]],
+        lv={k: round(v, 3) for k, v in disp.items()},
+        deny=rel(deny_i), best=None if best is None else dict(i=rel(best_i), p=round(best, 3)),
+        result=result,
+        f=dict(ext=round(row["ext"], 2), hit1=int(row["ext_hit1"]), hit2=int(row["ext_hit2"]), a_f=round(A_f, 2),
+               atr14=round(A, 2), quiet=round(float(np.exp(row["quiet"])), 2), dist=round(row["dist"], 2),
+               body=round(row["bb_body_atr"], 2), pen=round(row["bb_penetration_atr"], 2),
+               n_react=int(row["n_react"]), n_touch=int(row["n_touch"]), formation=int(row["formation"]),
+               ext_fx=round(row["ext_fx"], 2), denied_fx=int(row["denied_fx"])),
+    )
+
+
+def pick_ext_examples(bars, ev):
+    """v0.7 のチャート：学習用の事象から、4つのグループで4件ずつ（乱数シード固定）。"""
+    t = pd.read_csv(WORK / "ext_table.csv")
+    train = t[(t["split24"] == "explore") & t["year"].isin(TRAIN_YEARS)]
+    r2 = np.random.default_rng(SEED + 7)
+    groups = [("small", "ブレイク足が小さい（実体 下位20%）", train[train["bb_body_atr"] <= train["bb_body_atr"].quantile(.2)]),
+              ("large", "ブレイク足が大きい（実体 上位20%）", train[train["bb_body_atr"] >= train["bb_body_atr"].quantile(.8)]),
+              ("bigext", "大きく伸びた（伸び 上位10%）", train[train["ext"] >= train["ext"].quantile(.9)]),
+              ("random", "ランダム", train)]
+    items, used = [], set()
+    for key, _, pool in groups:
+        pool = pool[~pool["b"].isin(used)]
+        for _, row in pool.loc[r2.choice(pool.index, PER_GROUP, replace=False)].sort_values("b").iterrows():
+            used.add(row["b"])
+            items.append(ext_item(bars, ev[row["b"]], row, key))
+    return items, {k: v for k, v, _ in groups}
+
+
 def parse_gate():
     out = (RESULTS / "stage4_gate.out").read_text()
     years = [dict(year=int(m[0]), n=int(m[1]), ll=[float(x) for x in m[3:]])
@@ -147,6 +222,7 @@ def main():
     t = pd.read_csv(TABLE)
     ev = {e["b"]: e for e in json.loads(EVENTS.read_text())["events"]}
     items, labels, n_train = pick_examples(bars, t, ev)
+    xitems, xlabels = pick_ext_examples(bars, ev)
 
     d2 = pd.read_csv(WORK / "stage2_data.csv")
     keys = ["n_react", "dens_rev", "t_reject_close", "t_dwell_rev", "t_wick", "n_touch", "bb_body", "bb_wick_rev", "bb_pen"]
@@ -162,7 +238,7 @@ def main():
                                                     for c in ("tp", "sl", "exp")},
                 risk=round(float(train.loc[q == k, "risk_atr_035"].median()), 2)) for k in range(5)]
 
-    data = dict(items=items, groups=labels, n_train=n_train, corr=dict(keys=keys, r=corr, n=len(d2)),
+    data = dict(items=items, groups=labels, xitems=xitems, xgroups=xlabels, n_train=n_train, corr=dict(keys=keys, r=corr, n=len(d2)),
                 gate=parse_gate(), ext=parse_ext(), scatter=scatter, mix=mix,
                 q99=[round(float(train["bb_body_atr"].quantile(.99)), 2), round(float(train["risk_atr_035"].quantile(.99)), 2)],
                 r_body_risk=round(float(train[["bb_body_atr", "risk_atr_035"]].corr().iloc[0, 1]), 3))
