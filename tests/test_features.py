@@ -71,3 +71,18 @@ def test_atr_window_and_core_density():
     reacts = [dict(price=110.0), dict(price=109.5), dict(price=110.8)]   # 110.8 は価格帯の外（ヒゲの反応）
     assert core_density(reacts, 109.0, 110.0, 0.5) == pytest.approx(0.25 / 0.5)
     assert core_density([dict(price=110.0)], 109.0, 110.0, 0.5) is None
+
+
+def test_bar_shape_long_short_and_spinning_top():
+    from breakout.features import bar_shape
+    # 買い：始値 100、高値 104、安値 99、終値 102 → 上ヒゲ 2、下ヒゲ 1、実体 2、値幅 5
+    f = bar_shape(bar(100, 104, 99, 102), 1, 2.5)
+    assert (f["wick_brk"], f["wick_opp"], f["body_r"]) == pytest.approx((0.4, 0.2, 0.4))
+    assert f["size"] == pytest.approx(2.0) and f["against"] == 0
+    # 売り：同じ足を売りのブレイクとして見ると、ブレイク方向は下ヒゲ。陽線なので向きは逆
+    g = bar_shape(bar(100, 104, 99, 102), -1, 2.5)
+    assert (g["wick_brk"], g["wick_opp"], g["against"]) == pytest.approx((0.2, 0.4, 1))
+    # コマ足：実体がごく小さい
+    k = bar_shape(bar(100, 102, 98, 100.2), 1, 1.0)
+    assert k["body_r"] == pytest.approx(0.05) and k["wick_brk"] + k["wick_opp"] + k["body_r"] == pytest.approx(1.0)
+    assert bar_shape(bar(100, 100, 100, 100), 1, 1.0) is None

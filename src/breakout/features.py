@@ -78,6 +78,26 @@ def core_density(reactions, zone_bot, zone_top, A):
     return (sum((x - m) ** 2 for x in p) / len(p)) ** 0.5 / A
 
 
+def bar_shape(x, d, A):
+    """ブレイク足の形（RP-002 §4）。買いの向きで書き、売りは上下を反転する。
+
+    wick_brk : ブレイク方向のヒゲ ÷ 値幅（買いなら上ヒゲ、売りなら下ヒゲ）
+    wick_opp : 反対側のヒゲ ÷ 値幅
+    body_r   : 実体 ÷ 値幅（wick_brk + wick_opp + body_r = 1）
+    size     : 値幅 ÷ ATR(14)
+    against  : 実体の向きがブレイクと逆（買いのブレイクで陰線）なら1
+    値幅が0の足は None を返す。
+    """
+    rng = x["h"] - x["l"]
+    if rng <= 0:
+        return None
+    top, bot = max(x["o"], x["c"]), min(x["o"], x["c"])
+    up, lo = x["h"] - top, bot - x["l"]
+    wb, wo = (up, lo) if d == 1 else (lo, up)
+    return dict(wick_brk=wb / rng, wick_opp=wo / rng, body_r=(top - bot) / rng, size=rng / A,
+                against=int((x["c"] - x["o"]) * d < 0))
+
+
 def breakbar(x, d, edge, A):
     """ブレイク足の3指標（買いの向きにそろえる）。edge はブレイクしたAOIの端。
 
