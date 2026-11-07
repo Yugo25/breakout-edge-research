@@ -114,7 +114,7 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 - **リセット（R5）**：ヒゲの反応を集める前の段階なので、AOIの価格の代わりに、まとまり（内側の反応）の中央値を使う。
 - 反応・AOIのまとめ方・ヒゲの反応・形成期間は変えない。ヒゲの高値（いちばん外側）を越えることは求めない（本人の回答：「必ずしもそうではない」）。
 
-0.32 は第1・2回の回答（「迷う」を除く52件）で一致率が最も高かった値（96%）で、同じデータで選んだ値である。そのため、まだ見ていない50件で最終確認をしてから固定する（RP-003 §5b.4）。固定するまでは第6版の定義は変えず、変種として扱う。検査：`tests/test_aoi.py::test_close_line_takes_the_farther_of_edge_and_price_lines`、`test_price_referenced_break_waits_until_far_enough_from_the_aoi_price`。
+0.32 は第1・2回の回答（「迷う」を除く52件）で一致率が最も高かった値（96%）で、同じデータで選んだ値である。そのため、まだ見ていない50件で最終確認をした（RP-003 §5b.4）。**最終確認の結果（2026-11-06）**：一致率 89.4%（42/47、95%信頼区間 77.4〜95.4%）で基準（80%）を通過し、RP-003 のブレイクの規則として固定した。第6版の規則は同じ50件で 70.2%。AOI検出の既定（第7版）にするかは本人と決める。それまでは第6版の定義（既定の PARAMS）は変えず、変種として扱う。検査：`tests/test_aoi.py::test_close_line_takes_the_farther_of_edge_and_price_lines`、`test_price_referenced_break_waits_until_far_enough_from_the_aoi_price`。
 
 ## 6. 変えるときの手順
 
