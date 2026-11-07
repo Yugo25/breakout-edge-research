@@ -1,7 +1,8 @@
-# AOI検出アルゴリズム（第6版）
+# AOI検出アルゴリズム（第7版）
 
 > 実装：[`src/breakout/aoi.py`](../../src/breakout/aoi.py) ・ 検査：[`tests/test_aoi.py`](../../tests/test_aoi.py)、[`tests/test_regression.py`](../../tests/test_regression.py)
-> 状態：**固定**（2026-11-05、段階0を通過。コミット `6b9c880`）。変える場合は §6 の手順に従う。
+> 状態：**第7版**（2026-11-06。ブレイクの規則だけを第6版から変えた。§5.3）。段階0のやり直しは [RP-004](../../results/rp004/) で実施中（先読みの点検は通過、AOI判定の最終確認は未実施）。
+> **第6版**（2026-11-05 に段階0を通過して固定、コミット `6b9c880`）は `PARAMS_V6` で再現でき、RP-001〜RP-003 の結果はすべて第6版で作った。変える場合は §6 の手順に従う。
 
 ## 1. 何を検出するか
 
@@ -21,7 +22,7 @@ flowchart TB
   D --> E["④ ヒゲの反応を加える"]
   E --> F{"⑤ 形成期間は<br>10〜50本か"}
   F -- いいえ --> X["対象外"]
-  F -- はい --> G{"⑥ 足 b の終値が<br>上端 + ext×ATR を越えたか"}
+  F -- はい --> G{"⑥ 足 b の終値が上端を越え、かつ<br>AOIの価格 + 0.32×ATR を越えたか"}
   G -- いいえ --> X
   G -- はい --> H{"⑦ 最初の反応から b-1 まで<br>実体でのブレイクがないか"}
   H -- いいえ --> X
@@ -37,10 +38,10 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 | R1 | 反応 | 高値が左側 k 本のどの高値よりも高く、その後 react_look 本以内に、その高値を越える前に θ×ATR 以上下がったもの。下がった足で確定する（右側の確定は待たない） | `find_reactions` | `test_reaction_just_before_break_is_counted` |
 | R2 | AOI | t までに確定し、直近 lookback 本以内にある反応を価格順に並べ、w×ATR 以内に集まったものを1つのAOIとする。上端・下端は反応の高値の最高・最安、AOIの価格は中央値 | `groups_of`、`zone_candidate` | `test_basic_break_is_detected` |
 | R3 | ヒゲの反応 | 上端より上（overshoot×ATR 以内）の高値でも、その足の実体の上端が上端 + ext×ATR 以下なら、反応に数える。ただしAOIそのものは、上端・下端の内側にある min_react 回以上の反応で成り立つこと | `zone_candidate` | `test_wick_overshoot_counts_as_reaction`、`test_overshoot_alone_does_not_make_an_aoi` |
-| R4 | 実体でのブレイク | 終値が上端 + ext×ATR を越える、または実体（始値・終値の高い方）が上端 + body_tol×ATR を越える足。窓を開けて上で始まった足も含む | `beyond` | `test_body_break_resets_the_aoi` |
+| R4 | 実体でのブレイク | 終値がブレイクの線（R7）を越える、または実体（始値・終値の高い方）が上端 + body_tol×ATR を越える足。窓を開けて上で始まった足も含む | `beyond` | `test_body_break_resets_the_aoi` |
 | R5 | リセット | t から lookback 本前までで、R4 に当たる最後の足より前の反応は、すでにブレイクされた別のAOIのものとして数えない | `zone_candidate` | `test_body_break_resets_the_aoi` |
 | R6 | 形成期間 | リセット後の最初の反応からブレイク足までが form_min〜form_max 本。form_max 本より前にも、このAOIの価格への反応があれば対象外 | `zone_candidate` | `test_formation_longer_than_50_bars_is_out_of_scope` |
-| R7 | ブレイク | 足 b の終値が上端 + ext×ATR を越える | `zone_candidate` | `test_no_event_without_break` |
+| R7 | ブレイク | 足 b の終値が、上端を越え、かつ AOIの価格 + brk_price×ATR（0.32）を越える。線は `max(上端 + brk×ATR, 価格 + brk_price×ATR)`。第6版では「上端 + ext×ATR」 | `close_line`、`zone_candidate` | `test_no_event_without_break`、`test_v7_waits_for_close_0_32_atr_beyond_the_aoi_price` |
 | R8 | 有効性 | 最初の反応から b-1 まで、R4 に当たる足がない | `zone_candidate` | `test_body_break_resets_the_aoi` |
 | R9 | 選択 | 同じ足で複数のAOIがブレイクされたら、反応回数が最も多く、次に幅の狭いAOIを1件とする | `detect` | — |
 | R10 | 先読みなし | b までで切ったデータで作り直しても、同じ事象になる | `check_lookahead` | `test_no_lookahead_on_synthetic_chart`、実データ50件 |
@@ -54,13 +55,13 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 | react_look | 30 | 反応の下げを探す本数 | 第1版の初期値 |
 | w | 0.5 | 同じAOIとみなす反応の高値の幅（ATR） | 第1版の初期値 |
 | overshoot | 1.0 | ヒゲの反応として数える、上端より上の範囲（ATR） | 第3版。判定の指摘（q16・q21・q26） |
-| ext | 0.1 | ブレイクとみなす終値の越え幅（ATR）。ヒゲの反応の実体の許容幅にも使う | 第1版の初期値 |
+| ext | 0.1 | ヒゲの反応の実体の許容幅（ATR）。第6版では、ブレイクとみなす終値の越え幅にも使った | 第1版の初期値 |
 | body_tol | 0.3 | 実体でのブレイクとみなす実体の越え幅（ATR） | 第4版。判定済み60件で 0.1・0.3 を比べ、「呼べる」を外さず、反応の間の実体ブレイク（0.74ATR）を除ける値 |
 | form_min / form_max | 10 / 50 | 形成期間（本） | 研究の決定。1h足の実体ブレイクが有効な規模のAOIに限る |
 | lookback | 150 | 反応を遡って集める本数 | 第5版。form_max の3倍 |
 | min_react | 2 | 反応回数の下限（内側の反応のみ） | 第1版の初期値 |
-| brk | なし（= ext） | ブレイクと、実体でのブレイク（R4・R7）とみなす終値の抜け幅の下限（ATR）。実体の基準は max(body_tol, brk) | RP-003 の変種のために追加（2026-11-06）。既定では第6版と同じ |
-| brk_price | なし | AOIの価格（反応の中央値）からの、終値の抜け幅の下限（ATR）。終値の線は「上端 + brk×ATR」と「価格 + brk_price×ATR」の遠いほう（R4・R7・R8） | RP-003 §5b のすり合わせから追加（2026-11-06）。候補は brk=0・brk_price=0.32（`PARAMS_BREAK_V1`）。既定では使わない（第6版と同じ） |
+| brk | 0（第6版はなし = ext） | 上端からの、ブレイクとみなす終値の抜け幅の下限（ATR）。実体の基準は max(body_tol, brk) | RP-003 の変種のために追加。第7版で 0（上端を越えればよい） |
+| brk_price | 0.32（第6版はなし） | AOIの価格（反応の中央値）からの、終値の抜け幅の下限（ATR）。終値の線は「上端 + brk×ATR」と「価格 + brk_price×ATR」の遠いほう（R4・R7・R8） | RP-003 §5b のブレイク判断のすり合わせ（3回・110件）で決め、未見の50件で 89.4% 一致（§5.2） |
 
 
 ## 4. 出力（1事象ごと）
@@ -93,6 +94,7 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 | 第4版 | + R4（実体（始値を含む）でのブレイク）、`n_touch`・`stronger_above` | 第4回の出題を作成 | 形成期間を本当の最初の反応から測ることを決定 |
 | 第5版 | + 50本より前の反応があれば対象外（lookback 150） | 第4回：3件で中止 | 「実体でのブレイクがあればリセットされる」との指摘。古い反応をすべて同じAOIとして数えていた |
 | **第6版** | + R5（リセット） | 第5回：**50 / 50（100%）**、Wilsonの95%信頼区間 93〜100% | 基準（80%以上）を満たしたので固定 |
+| **第7版** | ブレイク（R7）を「上端を越え、かつAOIの価格から 0.32×ATR 以上」に変更。R4・R5・R8 も同じ線を使う | ブレイク判定（RP-003）：未見の50件で 42 / 47（89.4%） | 本人がブレイクと呼ぶ足を再現するため（§5.2・§5.3）。AOIの判定（段階0）はやり直し中 |
 
 試したが採用しなかった規則：
 - **すぐ上により強いAOIがあれば除外する**：判定済み60件で試すと、「呼べない」の1件（q14）は除けたが、「呼べる」53件のうち5〜7件も外れた。除外せず `stronger_above` として記録する。
@@ -114,7 +116,16 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 - **リセット（R5）**：ヒゲの反応を集める前の段階なので、AOIの価格の代わりに、まとまり（内側の反応）の中央値を使う。
 - 反応・AOIのまとめ方・ヒゲの反応・形成期間は変えない。ヒゲの高値（いちばん外側）を越えることは求めない（本人の回答：「必ずしもそうではない」）。
 
-0.32 は第1・2回の回答（「迷う」を除く52件）で一致率が最も高かった値（96%）で、同じデータで選んだ値である。そのため、まだ見ていない50件で最終確認をした（RP-003 §5b.4）。**最終確認の結果（2026-11-06）**：一致率 89.4%（42/47、95%信頼区間 77.4〜95.4%）で基準（80%）を通過し、RP-003 のブレイクの規則として固定した。第6版の規則は同じ50件で 70.2%。AOI検出の既定（第7版）にするかは本人と決める。それまでは第6版の定義（既定の PARAMS）は変えず、変種として扱う。検査：`tests/test_aoi.py::test_close_line_takes_the_farther_of_edge_and_price_lines`、`test_price_referenced_break_waits_until_far_enough_from_the_aoi_price`。
+0.32 は第1・2回の回答（「迷う」を除く52件）で一致率が最も高かった値（96%）で、同じデータで選んだ値である。そのため、まだ見ていない50件で最終確認をした（RP-003 §5b.4）。**最終確認の結果（2026-11-06）**：一致率 89.4%（42/47、95%信頼区間 77.4〜95.4%）で基準（80%）を通過し、RP-003 のブレイクの規則として固定した。第6版の規則は同じ50件で 70.2%。本人の決定により、AOI検出の既定（第7版）にした（§5.3）。検査：`tests/test_aoi.py::test_close_line_takes_the_farther_of_edge_and_price_lines`、`test_price_referenced_break_waits_until_far_enough_from_the_aoi_price`。
+
+### 5.3 第7版（2026-11-06）
+
+§5.2 の規則が最終確認を通過したので、本人の決定（[決定の記録](../decision-log.md) RP-003 No. 15・17、RP-004 No. 1）により、既定の版にした。変えたのはブレイクの規則（`brk = 0`、`brk_price = 0.32`）だけで、反応・AOIのまとめ方・ヒゲの反応・形成期間・リセットの考え方は第6版と同じ。
+
+- **第6版との違い**（全期間）：第6版 2,156件 → 第7版 1,957件。帯が第6版と同じ事象 1,778件のうち、同じ足でブレイク 1,593件、遅れて確定 180件。第6版にない帯 179件（浅い抜けでリセットされなくなり、反応の数え方が変わったもの）。[`results/rp004/stage0_detect.out`](../../results/rp004/stage0_detect.out)
+- **先読みの点検**：50件中、不一致0件。
+- **再現**：`PARAMS_V6`・`VERSION_V6` で第6版を、`PARAMS_V7`（= `PARAMS`）で第7版を検出する。回帰テストの指紋は、第6版が [`results/rp001/fingerprints.json`](../../results/rp001/fingerprints.json)、第7版が [`results/rp004/fingerprints.json`](../../results/rp004/fingerprints.json)。
+- **残っている確認**：AOIとして妥当か（段階0の判定）を、第7版の事象でやり直す。
 
 ## 6. 変えるときの手順
 
@@ -122,7 +133,7 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 2. この文書の §3・§5 を更新し、版を上げる。
 3. 新しい規則の検査を [`tests/test_aoi.py`](../../tests/test_aoi.py) に加える。
 4. 段階0（判定によるAOIの妥当性の確認）をやり直す。
-5. 固定したら、回帰テストの基準（[`results/rp001/fingerprints.json`](../../results/rp001/fingerprints.json)）を更新する。
+5. 固定したら、回帰テストの基準に新しい版の指紋を加える（第6版は [`results/rp001/fingerprints.json`](../../results/rp001/fingerprints.json)、第7版は [`results/rp004/fingerprints.json`](../../results/rp004/fingerprints.json)）。前の版の指紋は消さない。
 
 ## 7. 限界
 

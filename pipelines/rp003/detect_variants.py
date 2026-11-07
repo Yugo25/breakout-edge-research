@@ -11,13 +11,13 @@ from concurrent.futures import ProcessPoolExecutor
 
 from common import KS, ROOT, WORK, events_path
 
-from breakout.aoi import PARAMS, PARAMS_BREAK_V1, detect_events
+from breakout.aoi import PARAMS_BREAK_V1, PARAMS_V6, detect_events
 from breakout.data import load_bars
 
 
 def run(k):
     bars = load_bars()
-    events, _, _ = detect_events(bars, dict(PARAMS, brk=k))
+    events, _, _ = detect_events(bars, dict(PARAMS_V6, brk=k))   # 変種は第6版を基にする
     events_path(k).write_text(json.dumps(dict(k=k, events=events), separators=(",", ":")))
     return k, len(events)
 

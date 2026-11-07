@@ -11,7 +11,7 @@ from collections import Counter
 
 from common import EVENTS
 
-from breakout.aoi import PARAMS, VERSION, check_lookahead, detect_events
+from breakout.aoi import PARAMS_V6 as PARAMS, VERSION_V6 as VERSION, check_lookahead, detect_events  # RP-001 は第6版で固定
 from breakout.data import load_bars
 
 
@@ -21,7 +21,7 @@ def main():
     a = ap.parse_args()
 
     bars = load_bars()
-    events, _, reactions = detect_events(bars)
+    events, _, reactions = detect_events(bars, PARAMS)
     ex = [e for e in events if e["split"] == "explore"]
     print(f"検出の第{VERSION}版：反応 {len(reactions):,}件 / 事象 {len(events):,}件",
           dict(Counter(e["split"] for e in events)))
@@ -29,7 +29,7 @@ def main():
           "／連鎖の印", sum(e["chain"] for e in ex), "／接触の本数の中央値", st.median(e["n_touch"] for e in ex))
     EVENTS.write_text(json.dumps(dict(version=VERSION, params=PARAMS, events=events), ensure_ascii=False))
     if a.check:
-        ng = check_lookahead(bars, events, a.check)
+        ng = check_lookahead(bars, events, a.check, PARAMS)
         print(f"先読みの検査：{min(a.check, len(events))}件中 不一致 {ng}件")
         sys.exit(1 if ng else 0)
 

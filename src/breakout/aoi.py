@@ -1,4 +1,4 @@
-"""AOI（反応が集まっている価格帯）の検出と、そのブレイク事象（検出の第6版）。
+"""AOI（反応が集まっている価格帯）の検出と、そのブレイク事象（検出の第7版。第6版も PARAMS_V6 で再現できる）。
 
 仕様と、各規則がどの判定から来たかの経緯は docs/algorithms/aoi-detection.md。
 判定時点 t = ブレイク足 b の1本前までのデータだけを使う。コメントは上抜け（買い）の場合で書く。
@@ -18,9 +18,10 @@ import statistics as st
 from .data import atr_series
 from .splits import split_of
 
-VERSION = 6
+VERSION = 7      # 既定（PARAMS）の版。RP-001〜RP-003 の結果は第6版（PARAMS_V6、VERSION_V6）で作った
+VERSION_V6 = 6
 
-PARAMS = dict(
+PARAMS_V6 = dict(
     k=3,             # 反応：左側 k 本より高い高値（低い安値）
     theta=1.0,       # 反応：その高値を越える前に theta×ATR 下がったら反応
     react_look=30,   # 反応を探す本数
@@ -39,9 +40,11 @@ PARAMS = dict(
     brk_price=None,  # AOIの価格（反応の中央値）からの抜け幅の下限（×ATR）。None なら使わない（第6版）。RP-003 §5b
 )
 
-# RP-003 §5b のブレイク判断のすり合わせから作った規則の候補（最終確認の前）：
-# 終値が帯の端を越え、かつ AOIの価格から 0.32×ATR 以上抜けたらブレイク。
-PARAMS_BREAK_V1 = dict(PARAMS, brk=0.0, brk_price=0.32)
+# 第7版（2026-11-06）：RP-003 §5b のブレイク判断のすり合わせで固定した規則。
+# 終値が帯の端を越え、かつ AOIの価格（反応の中央値）から 0.32×ATR 以上抜けたらブレイク。それ以外は第6版と同じ。
+PARAMS_V7 = dict(PARAMS_V6, brk=0.0, brk_price=0.32)
+PARAMS_BREAK_V1 = PARAMS_V7      # RP-003 の最終確認での呼び名
+PARAMS = PARAMS_V7
 
 
 def brk_of(p):

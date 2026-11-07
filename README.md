@@ -74,7 +74,7 @@ stats/ aoi/ labeling/  RP-001 より前の分析（履歴として残す）
 | パス | 内容 |
 |---|---|
 | [`docs/research-plans/`](docs/research-plans/) | 番号付きの研究計画と、検証プロトコル（基準・方法・手順） |
-| [`docs/algorithms/aoi-detection.md`](docs/algorithms/aoi-detection.md) | AOI検出アルゴリズム（第6版）：規則、パラメータ、判定のフィードバックによる版の経緯、限界 |
+| [`docs/algorithms/aoi-detection.md`](docs/algorithms/aoi-detection.md) | AOI検出アルゴリズム（第7版。RP-001〜003 は第6版）：規則、パラメータ、判定のフィードバックによる版の経緯、限界 |
 | [`docs/algorithms/outcome-rules.md`](docs/algorithms/outcome-rules.md) | 売買の成果（エントリー・SL・+1R/+2R到達・Net R）の計算規則 |
 | [`docs/algorithms/features.md`](docs/algorithms/features.md) | ブレイク足の指標と共変量 |
 | [`docs/algorithms/validation-methods.md`](docs/algorithms/validation-methods.md) | 検証の方法（先読みの検査、専門家による判定、ランダムとの比較、ブートストラップ、期間の分割、回帰テスト） |
