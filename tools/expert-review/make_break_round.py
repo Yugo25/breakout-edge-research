@@ -1,7 +1,7 @@
 """ブレイク判断のすり合わせ（RP-003 §5b）の出題を作る。乱数シード固定。
 
 使い方:
-    python3 tools/expert-review/make_break_round.py --round 1 [--per-bin 6] [--design bins|r2] \\
+    python3 tools/expert-review/make_break_round.py --round 1 [--per-bin 6] [--design bins|r2|final] \\
         [--events work/rp003/events_k0.0.json] [--dir results/rp003/break_review]
 出力（--dir に作る）:
     round<N>_items.json  ページに埋め込むチャートのデータ（抜け幅などの数値は含めない）
@@ -9,6 +9,9 @@
 
 候補の足は、AOIを初めて終値で越えた足（brk = 0 で検出した事象）。抜け幅（終値 − 上端、ATR(14) 単位）の
 5段階から同じ数ずつ選び、順番を混ぜる。探索期間のみ、--seen-from 以降と、前の回・AOI判定（段階0）で出題した足は除く。
+
+最終確認（--design final、RP-003 §5b.4）では、「まだ」の層（N1・N2）を brk = 0 の事象から、「ブレイク」の層（Y1〜Y3）を
+規則（PARAMS_BREAK_V1）で検出した事象（--events-v1）から選び、規則の判定 pred_v1b を対応表に書き込む。
 """
 import argparse
 import csv
@@ -19,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from breakout.data import load_bars  # noqa: E402
+from breakout.data import atr_series, load_bars  # noqa: E402
 from breakout.features import bar_shape  # noqa: E402
 
 PAD_BEFORE = 20
@@ -41,6 +44,19 @@ def rule_v1(x):
     return int(x["pen_mid"] >= 0.35 and x["wick"] < 0.5)
 
 
+PEN_V1B = 0.32
+FINAL = [("N1", "k0", lambda x: x["pen_mid"] < 0.20, 8),
+         ("N2", "k0", lambda x: 0.20 <= x["pen_mid"] < PEN_V1B, 12),
+         ("Y1", "v1", lambda x: PEN_V1B <= x["pen_mid"] < 0.45 and not x["early"], 10),
+         ("Y2", "v1", lambda x: x["pen_mid"] >= 0.45 and not x["early"], 10),
+         ("Y3", "v1", lambda x: x["early"], 10)]
+
+
+def rule_v1b(x):
+    """最終確認する規則（AOI検出 §5.2）：終値が端を越え、かつ AOIの価格から 0.32×ATR 以上。"""
+    return int(x["pen"] > 0 and x["pen_mid"] >= PEN_V1B)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=int, required=True)
@@ -48,12 +64,15 @@ def main():
     ap.add_argument("--events", default=str(ROOT / "work/rp003/events_k0.0.json"))
     ap.add_argument("--dir", default=str(ROOT / "results/rp003/break_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
-    ap.add_argument("--design", choices=["bins", *DESIGNS], default="bins")
+    ap.add_argument("--design", choices=["bins", "final", *DESIGNS], default="bins")
+    ap.add_argument("--events-v1", default=str(ROOT / "work/rp003/events_break_v1.json"))
+    ap.add_argument("--seed", type=int, default=None)
     a = ap.parse_args()
     HERE = Path(a.dir)
     HERE.mkdir(parents=True, exist_ok=True)
 
     bars = load_bars()
+    atr_all = atr_series(bars, 14)
     events = json.loads(Path(a.events).read_text())["events"]
     used = set()
     for f in list(HERE.glob("round*_key.csv")) + list((ROOT / "results/rp001/stage0_review").glob("round*_key.csv")):
@@ -71,13 +90,26 @@ def main():
         c = bars[e["b"]]["c"]
         prices = [r["price"] for r in e["reactions"]]
         outer = max(prices) if d == 1 else min(prices)
+        edge = e["zone_top"] if d == 1 else e["zone_bot"]
+        early = any((bars[q]["c"] - edge) * d > 0 for q in range(e["first_react"], e["b"]))
         return dict(pen_mid=(c - e["zone_price"]) * d / e["atr"], wick=bar_shape(bars[e["b"]], d, e["atr"])["wick_brk"],
-                    outer=(c - outer) * d > 0)
+                    outer=(c - outer) * d > 0, pen=pen(e), early=early)
 
     pool = [e for e in events if e["split"] == "explore" and e["time_utc"] < a.seen_from and e["b"] not in used]
-    rnd = random.Random(20261106 + a.round)
+    rnd = random.Random(a.seed if a.seed is not None else 20261106 + a.round)
     picked = []
-    if a.design == "bins":
+    if a.design == "final":
+        ev1 = json.loads(Path(a.events_v1).read_text())["events"]
+        pools = dict(k0=pool, v1=[e for e in ev1 if e["split"] == "explore" and e["time_utc"] < a.seen_from
+                                   and e["b"] not in used])
+        taken = set()
+        for name, src, cond, n in FINAL:
+            cand = [e for e in pools[src] if e["b"] not in taken and cond(feats(e))]
+            print(f"  層 {name}: 候補 {len(cand)}件 → {n}件")
+            for e in rnd.sample(cand, n):
+                taken.add(e["b"])
+                picked.append((e, name))
+    elif a.design == "bins":
         for lo, hi in BINS:
             cand = [e for e in pool if lo < pen(e) <= hi]
             picked += [(e, f"{lo}-{hi}") for e in rnd.sample(cand, a.per_bin)]
@@ -107,9 +139,12 @@ def main():
         shp = bar_shape(bars[b], d, e["atr"])
         f = feats(e)
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], bin=stratum, pen_atr=round(pen(e), 4),
-                         pen_mid=round(f["pen_mid"], 4), pred_v1=rule_v1(f),
+                         pen_mid=round(f["pen_mid"], 4), pred_v1=rule_v1(f), pred_v1b=rule_v1b(f), early_close=int(f["early"]),
                          beyond_outer=int((bars[b]["c"] - outer) * d > 0), outer_gap_atr=round((bars[b]["c"] - outer) * d / e["atr"], 4),
-                         v6_break=int(pen(e) > 0.1), wick_brk=round(shp["wick_brk"], 4), body_r=round(shp["body_r"], 4),
+                         v6_break=int(pen(e) > 0.1),
+                         v6_this_bar=int(pen(e) > 0.1 and not any(
+                             (bars[q]["c"] - (e["zone_top"] if d == 1 else e["zone_bot"])) * d > 0.1 * atr_all[q - 1]
+                             for q in range(e["first_react"], b))), wick_brk=round(shp["wick_brk"], 4), body_r=round(shp["body_r"], 4),
                          size=round(shp["size"], 4), n_react=e["n_react"], formation=e["formation"],
                          zone_top=e["zone_top"], zone_bot=e["zone_bot"], atr=round(e["atr"], 4)))
 
