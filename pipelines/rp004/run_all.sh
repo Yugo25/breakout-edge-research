@@ -11,3 +11,5 @@ python3 stage0_review.py            # 段階0のAOI判定の判定 → results/r
 # 段階1（続伸する形のすり合わせ）の出題（回答と対になる記録なので作り直さない）。作ったときのコマンド：
 #   python3 tools/expert-review/make_quality_round.py --round 1
 #   python3 tools/expert-review/build_page.py --kind quality --round 1
+#   python3 tools/expert-review/make_quality_round.py --round 2 --design r2 --seed 20261112 ; build_page.py --kind quality --round 2
+python3 quality_round.py --round 2   # 段階1の集計 → results/rp004/quality_review/round2_analysis.out（第2回の回答の後）
