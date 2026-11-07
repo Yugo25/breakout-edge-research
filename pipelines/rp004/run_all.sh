@@ -12,4 +12,5 @@ python3 stage0_review.py            # 段階0のAOI判定の判定 → results/r
 #   python3 tools/expert-review/make_quality_round.py --round 1
 #   python3 tools/expert-review/build_page.py --kind quality --round 1
 #   python3 tools/expert-review/make_quality_round.py --round 2 --design r2 --seed 20261112 ; build_page.py --kind quality --round 2
-python3 quality_round.py --round 2   # 段階1の集計 → results/rp004/quality_review/round2_analysis.out（第2回の回答の後）
+#   python3 tools/expert-review/make_quality_round.py --round 3 --design r3 --seed 20261113 ; build_page.py --kind quality --round 3
+python3 quality_round.py --round 3   # 段階1の集計 → results/rp004/quality_review/round3_analysis.out（第3回の回答の後）
