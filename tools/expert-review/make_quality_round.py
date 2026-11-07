@@ -9,6 +9,9 @@
 
 候補は第7版の事象のブレイク足。形がばらけるよう、層 W・S・T・L・M（RP-004 §4）から6件ずつ選ぶ。
 探索期間のみ。--seen-from 以降と、これまでのAOI判定・ブレイク判定・この判定で出題した足は除く。
+
+第2回（--design r2、RP-004 §4.1）は、規則の候補 R1・R2 の境目の前後から選び、候補の判定（pred_r1・pred_r2）を
+対応表に書き込む（回答の前にコミットする）。
 """
 import argparse
 import csv
@@ -32,6 +35,25 @@ LAYERS = [("W", lambda f: f["wick_brk"] >= 0.35),
           ("M", lambda f: True)]
 
 
+SMALL = 0.4
+DESIGNS = {
+    "r2": [("A", lambda f: 0.38 <= f["wick_brk"] < 0.60, 8),
+           ("B", lambda f: f["body_r"] < f["wick_brk"] < 0.50, 8),
+           ("C", lambda f: 0.30 <= f["size"] < 0.60, 7),
+           ("D", lambda f: 0.25 <= f["wick_brk"] <= f["body_r"] < 0.55 and f["wick_brk"] < 0.50 and f["size"] >= 0.6, 7)],
+}
+
+
+def rule_r1(f):
+    """規則の候補 R1：「続伸しない形」なら1。ブレイク方向のヒゲ ＞ 実体、または 値幅 < 0.4×ATR。"""
+    return int(f["wick_brk"] > f["body_r"] or f["size"] < SMALL)
+
+
+def rule_r2(f):
+    """規則の候補 R2：「続伸しない形」なら1。ブレイク方向のヒゲ ≥ 0.5、または 値幅 < 0.4×ATR。"""
+    return int(f["wick_brk"] >= 0.5 or f["size"] < SMALL)
+
+
 def layer(f):
     return next(name for name, cond in LAYERS if cond(f))
 
@@ -44,6 +66,7 @@ def main():
     ap.add_argument("--dir", default=str(ROOT / "results/rp004/quality_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--design", choices=["layers", *DESIGNS], default="layers")
     a = ap.parse_args()
     HERE = Path(a.dir)
     HERE.mkdir(parents=True, exist_ok=True)
@@ -64,10 +87,19 @@ def main():
             and e["b"] not in used and shape(e) is not None]
     rnd = random.Random(a.seed if a.seed is not None else 20261110 + a.round)
     picked = []
-    for name, _ in LAYERS:
-        cand = [e for e in pool if layer(shape(e)) == name]
-        print(f"  層 {name}: 候補 {len(cand)}件 → {a.per_layer}件")
-        picked += [(e, name) for e in rnd.sample(cand, a.per_layer)]
+    if a.design == "layers":
+        for name, _ in LAYERS:
+            cand = [e for e in pool if layer(shape(e)) == name]
+            print(f"  層 {name}: 候補 {len(cand)}件 → {a.per_layer}件")
+            picked += [(e, name) for e in rnd.sample(cand, a.per_layer)]
+    else:
+        taken = set()
+        for name, cond, n in DESIGNS[a.design]:
+            cand = [e for e in pool if e["b"] not in taken and cond(shape(e))]
+            print(f"  層 {name}: 候補 {len(cand)}件 → {n}件")
+            for e in rnd.sample(cand, n):
+                taken.add(e["b"])
+                picked.append((e, name))
     rnd.shuffle(picked)
 
     items, keys = [], []
@@ -86,7 +118,7 @@ def main():
         edge = e["zone_top"] if d == 1 else e["zone_bot"]
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], layer=name,
                          wick_brk=round(f["wick_brk"], 4), wick_opp=round(f["wick_opp"], 4), body_r=round(f["body_r"], 4),
-                         size=round(f["size"], 4), body_atr=round(f["body_r"] * f["size"], 4), against=f["against"],
+                         size=round(f["size"], 4), pred_r1=rule_r1(f), pred_r2=rule_r2(f), body_atr=round(f["body_r"] * f["size"], 4), against=f["against"],
                          pen_mid=round((bars[b]["c"] - e["zone_price"]) * d / e["atr"], 4),
                          pen_edge=round((bars[b]["c"] - edge) * d / e["atr"], 4),
                          n_react=e["n_react"], formation=e["formation"], atr=round(e["atr"], 4)))
