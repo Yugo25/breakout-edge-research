@@ -36,7 +36,12 @@ PARAMS = dict(
     min_react=2,     # 反応回数の下限（ヒゲの反応を除いて数える）
     horizon=20,      # 成果の観測期間（期間の分割の除外幅と連鎖の印に使う。AOIの定義には関わらない）
     brk=None,        # ブレイクの抜け幅の下限（×ATR）。None なら ext（第6版）。RP-003 の変種で使う
+    brk_price=None,  # AOIの価格（反応の中央値）からの抜け幅の下限（×ATR）。None なら使わない（第6版）。RP-003 §5b
 )
+
+# RP-003 §5b のブレイク判断のすり合わせから作った規則の候補（最終確認の前）：
+# 終値が帯の端を越え、かつ AOIの価格から 0.32×ATR 以上抜けたらブレイク。
+PARAMS_BREAK_V1 = dict(PARAMS, brk=0.0, brk_price=0.32)
 
 
 def brk_of(p):
@@ -100,17 +105,27 @@ def groups_of(cand, A, p=PARAMS):
     return out
 
 
-def beyond(bars, q, edge, d, A, p=PARAMS):
-    """足 q が実体でAOIを越えているか：終値が端 + brk×ATR、または実体が端 + max(body_tol, brk)×ATR を越える。
+def close_line(edge, d, A, p=PARAMS, price=None):
+    """ブレイクとみなす終値の線：端 + brk×ATR。brk_price があれば、AOIの価格 + brk_price×ATR と遠いほう。"""
+    line = edge + d * brk_of(p) * A
+    if p.get("brk_price") is not None and price is not None:
+        alt = price + d * p["brk_price"] * A
+        line = max(line, alt) if d == 1 else min(line, alt)
+    return line
+
+
+def beyond(bars, q, edge, d, A, p=PARAMS, price=None):
+    """足 q が実体でAOIを越えているか：終値がブレイクの線（close_line）、または実体が端 + max(body_tol, brk)×ATR を越える。
 
     brk は既定では ext（第6版）。RP-003 の変種では、抜け幅が brk 未満の足は「まだ抜けていない」とする。
+    brk_price を使う版（RP-003 §5b）では、終値の線に AOIの価格からの抜け幅も求める（price を渡す）。
     """
     x = bars[q]
-    k = brk_of(p)
-    kb = max(p["body_tol"], k)
+    kb = max(p["body_tol"], brk_of(p))
+    line = close_line(edge, d, A, p, price)
     if d == 1:
-        return x["c"] > edge + k * A or body_hi(x) > edge + kb * A
-    return x["c"] < edge - k * A or body_lo(x) < edge - kb * A
+        return x["c"] > line or body_hi(x) > edge + kb * A
+    return x["c"] < line or body_lo(x) < edge - kb * A
 
 
 def zone_candidate(bars, A, cand, s, e, groups, d, b, p=PARAMS):
@@ -120,9 +135,10 @@ def zone_candidate(bars, A, cand, s, e, groups, d, b, p=PARAMS):
 
     # 1. リセット：実体でAOIを越えた最後の足より前の反応は、すでにブレイクされた別のAOIのものとして除く
     edge0 = grp[-1]["price"] if d == 1 else grp[0]["price"]
+    price0 = st.median(r["price"] for r in grp)          # brk_price を使う版だけで使う（リセット前のまとまりの中央値）
     reset = max(0, b - p["lookback"])
     for q in range(b - 1, reset - 1, -1):
-        if beyond(bars, q, edge0, d, A, p):
+        if beyond(bars, q, edge0, d, A, p, price0):
             reset = q + 1
             break
     grp = [r for r in grp if r["bar"] >= reset]
@@ -140,6 +156,7 @@ def zone_candidate(bars, A, cand, s, e, groups, d, b, p=PARAMS):
         extra = [r for r in others if bot - p["overshoot"] * A <= r["price"] < bot and r["body"] >= bot - tol]
     rs = sorted(grp + extra, key=lambda r: r["bar"])
     first = rs[0]["bar"]
+    price = st.median(r["price"] for r in rs)            # AOIの価格（ヒゲの反応を含む反応の中央値）
 
     # 3. 形成期間：リセット後の最初の反応から10〜50本。50本より前にもこのAOIの価格への反応があれば対象外
     if not (p["form_min"] <= b - first <= p["form_max"]):
@@ -152,16 +169,16 @@ def zone_candidate(bars, A, cand, s, e, groups, d, b, p=PARAMS):
         if d == -1 and bot - p["overshoot"] * A <= r["price"] <= bot + p["w"] * A and r["body"] >= bot - tol:
             return None
 
-    # 4. ブレイク：終値が端 + brk×ATR を越える（brk は既定では ext）
+    # 4. ブレイク：終値がブレイクの線を越える（既定では 端 + ext×ATR。close_line）
     c = bars[b]["c"]
     lim = edge + d * tol
-    brk_line = edge + d * brk_of(p) * A
+    brk_line = close_line(edge, d, A, p, price)
     if not (c > brk_line if d == 1 else c < brk_line):
         return None
 
     # 5. 有効性：最初の反応からブレイク足の1本前まで、実体でブレイクする側の端を越えていない
     span = range(first, b)
-    if any(beyond(bars, q, edge, d, A, p) for q in span):
+    if any(beyond(bars, q, edge, d, A, p, price) for q in span):
         return None
 
     # 6. 記録のみの変数

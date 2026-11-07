@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from breakout.aoi import PARAMS, detect, find_reactions  # noqa: E402
+from breakout.aoi import PARAMS, close_line, detect, find_reactions  # noqa: E402
 from breakout.data import atr_series  # noqa: E402
 
 AOI = 110.0      # 作るAOIの価格（抵抗）
@@ -190,3 +190,44 @@ def test_deeper_break_threshold_waits_for_a_deeper_close():
     assert shallow not in strict and deep in strict       # 厳しい基準：浅い抜けは見送り、深い抜けでブレイク
     same, _, _, _ = run(dict(PARAMS, brk=PARAMS["ext"]))
     assert same == b6                                     # brk = ext なら第6版と同じ
+
+
+def test_close_line_takes_the_farther_of_edge_and_price_lines():
+    """RP-003 §5b：ブレイクの終値の線は「端 + brk×ATR」と「AOIの価格 + brk_price×ATR」の遠いほう（両方向）。"""
+    p = dict(PARAMS, brk=0.0, brk_price=0.32)
+    A = 10.0
+    # 買い：端 110、価格 108 → 価格の線 111.2 が端より外 → 111.2
+    assert abs(close_line(110.0, 1, A, p, 108.0) - 111.2) < 1e-9
+    # 買い：端 110、価格 109.9 → 価格の線 113.1
+    assert abs(close_line(110.0, 1, A, p, 109.9) - 113.1) < 1e-9
+    # 売り：端 100、価格 103 → 価格の線 99.8
+    assert abs(close_line(100.0, -1, A, p, 103.0) - 99.8) < 1e-9
+    # 売り：端 100、価格 100.1 → 価格の線 96.9
+    assert abs(close_line(100.0, -1, A, p, 100.1) - 96.9) < 1e-9
+    # 帯が広く、価格の線が端より内側なら端の線（brk=0 → 端そのもの）
+    assert abs(close_line(110.0, 1, A, p, 105.0) - 110.0) < 1e-9
+    # brk_price を使わない（第6版）なら価格は無視
+    assert abs(close_line(110.0, 1, A, PARAMS, 105.0) - (110.0 + PARAMS["ext"] * A)) < 1e-9
+
+
+def test_price_referenced_break_waits_until_far_enough_from_the_aoi_price():
+    """RP-003 §5b：AOIの価格から brk_price×ATR 以上抜けるまではブレイクにせず、AOIは生きたまま。"""
+    def run(p):
+        ch = base()
+        reaction(ch, AOI)
+        ch.flat(8, 107.5, 107.9)
+        reaction(ch, AOI - 0.2)               # 価格（中央値）は 109.9
+        ch.flat(6, 107.5, 107.9)
+        ch.walk(109.4)
+        shallow = ch.to(AOI + 0.2)            # 価格から 0.3
+        deep = ch.to(AOI + 1.5)               # 価格から 1.6
+        atr = atr_series(ch.bars, 14)
+        evs = detect(ch.bars, atr, find_reactions(ch.bars, atr), p)
+        return [e["b"] for e in evs if e["dir"] == "long"], shallow, deep, atr
+    b6, shallow, deep, atr = run(PARAMS)
+    assert shallow in b6
+    k = 0.9 / atr[shallow - 1]                            # 価格から 0.3 と 1.6 の間
+    v, _, _, _ = run(dict(PARAMS, brk=0.0, brk_price=k))
+    assert shallow not in v and deep in v
+    same, _, _, _ = run(dict(PARAMS, brk_price=None))
+    assert same == b6                                     # brk_price を使わなければ第6版と同じ

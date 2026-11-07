@@ -2,15 +2,16 @@
 
 使い方: python3 pipelines/rp003/detect_variants.py   （4通りを並列に実行。数分かかる）
         python3 pipelines/rp003/detect_variants.py --k 0.0   （手順4の出題用：AOIを初めて終値で越えた足）
-出力:   work/rp003/events_k{k}.json
+        python3 pipelines/rp003/detect_variants.py --break-v1  （手順4の最終確認用：AOIの価格から 0.32×ATR の規則）
+出力:   work/rp003/events_k{k}.json、work/rp003/events_break_v1.json
 k = 0.1 は第6版と同じ事象になることを確かめる（RP-001 の work/rp001/aoi_events.json と比べる）。
 """
 import json
 from concurrent.futures import ProcessPoolExecutor
 
-from common import KS, ROOT, events_path
+from common import KS, ROOT, WORK, events_path
 
-from breakout.aoi import PARAMS, detect_events
+from breakout.aoi import PARAMS, PARAMS_BREAK_V1, detect_events
 from breakout.data import load_bars
 
 
@@ -25,7 +26,14 @@ def main():
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--k", type=float, nargs="*")
+    ap.add_argument("--break-v1", action="store_true")
     a = ap.parse_args()
+    if a.break_v1:
+        bars = load_bars()
+        events, _, _ = detect_events(bars, PARAMS_BREAK_V1)
+        (WORK / "events_break_v1.json").write_text(json.dumps(dict(params="break_v1", events=events), separators=(",", ":")))
+        print(f"break_v1: {len(events)}件")
+        return
     if a.k:
         for k in a.k:
             print(f"k = {k}: {run(k)[1]}件")
