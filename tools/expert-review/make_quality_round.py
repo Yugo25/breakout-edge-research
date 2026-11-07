@@ -12,6 +12,7 @@
 
 第2回（--design r2、RP-004 §4.1）は、規則の候補 R1・R2 の境目の前後から選び、候補の判定（pred_r1・pred_r2）を
 対応表に書き込む（回答の前にコミットする）。
+第3回（--design r3、RP-004 §4.2）は、規則の候補 R4（ヒゲ ÷ 抜け幅、実体の大きさ）の境目から選び、pred_r4 を書き込む。
 """
 import argparse
 import csv
@@ -41,7 +42,17 @@ DESIGNS = {
            ("B", lambda f: f["body_r"] < f["wick_brk"] < 0.50, 8),
            ("C", lambda f: 0.30 <= f["size"] < 0.60, 7),
            ("D", lambda f: 0.25 <= f["wick_brk"] <= f["body_r"] < 0.55 and f["wick_brk"] < 0.50 and f["size"] >= 0.6, 7)],
+    "r3": [("E", lambda f: 1.4 <= f["ratio"] < 2.8, 10),
+           ("F", lambda f: 0.12 <= f["body_atr"] < 0.30 and f["ratio"] < 1.4, 8),
+           ("H", lambda f: f["ratio"] >= 2.8 or f["body_atr"] < 0.12, 6),
+           ("G", lambda f: True, 6)],
 }
+RATIO, BODY_ATR = 2.0, 0.2
+
+
+def rule_r4(f):
+    """規則の候補 R4：「続伸しない形」なら1。ブレイク方向のヒゲ（ATR）≥ 2 ×（終値 − AOIの価格）（ATR）、または 実体 < 0.2×ATR。"""
+    return int(f["ratio"] >= RATIO or f["body_atr"] < BODY_ATR)
 
 
 def rule_r1(f):
@@ -81,7 +92,12 @@ def main():
 
     def shape(e):
         d = 1 if e["dir"] == "long" else -1
-        return bar_shape(bars[e["b"]], d, e["atr"])
+        f = bar_shape(bars[e["b"]], d, e["atr"])
+        if f is not None:
+            f["pen_mid"] = (bars[e["b"]]["c"] - e["zone_price"]) * d / e["atr"]
+            f["body_atr"] = f["body_r"] * f["size"]
+            f["ratio"] = f["wick_brk"] * f["size"] / f["pen_mid"]      # ブレイク方向のヒゲ ÷ AOIの価格からの抜け幅
+        return f
 
     pool = [e for e in events if e["split"] == "explore" and e["time_utc"] < a.seen_from
             and e["b"] not in used and shape(e) is not None]
@@ -118,7 +134,7 @@ def main():
         edge = e["zone_top"] if d == 1 else e["zone_bot"]
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], layer=name,
                          wick_brk=round(f["wick_brk"], 4), wick_opp=round(f["wick_opp"], 4), body_r=round(f["body_r"], 4),
-                         size=round(f["size"], 4), pred_r1=rule_r1(f), pred_r2=rule_r2(f), body_atr=round(f["body_r"] * f["size"], 4), against=f["against"],
+                         size=round(f["size"], 4), pred_r1=rule_r1(f), pred_r2=rule_r2(f), pred_r4=rule_r4(f), ratio=round(f["ratio"], 4), body_atr=round(f["body_atr"], 4), against=f["against"],
                          pen_mid=round((bars[b]["c"] - e["zone_price"]) * d / e["atr"], 4),
                          pen_edge=round((bars[b]["c"] - edge) * d / e["atr"], 4),
                          n_react=e["n_react"], formation=e["formation"], atr=round(e["atr"], 4)))

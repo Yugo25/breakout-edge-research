@@ -7,6 +7,9 @@
   R1  ブレイク方向のヒゲ ＞ 実体（wick_brk > body_r）、または 値幅 < 0.4×ATR
   R2  ブレイク方向のヒゲ ≥ 0.5（値幅に対する比）、または 値幅 < 0.4×ATR
   R3  R1 と R2 のどちらか
+  R4  ブレイク方向のヒゲ（ATR）≥ 2 ×（終値 − AOIの価格）（ATR）、または 実体 < 0.2×ATR（第2回の後に作成）
+「AOIそのものに違和感」「ブレイクはもっと前の足」のタグ（第3回から）や、同じ趣旨のメモがある事象は、形以外の理由として、
+それを除いた一致率も示す。
 一致率は「迷う」を除いて計算する。
 """
 import argparse
@@ -21,7 +24,11 @@ RULES = {
     "R1": lambda x: (x["wick_brk"] > x["body_r"]) | (x["size"] < SMALL),
     "R2": lambda x: (x["wick_brk"] >= 0.5) | (x["size"] < SMALL),
     "R3": lambda x: (x["wick_brk"] > x["body_r"]) | (x["wick_brk"] >= 0.5) | (x["size"] < SMALL),
+    "R4": lambda x: (x["wick_brk"] * x["size"] / x["pen_mid"] >= 2.0) | (x["body_r"] * x["size"] < 0.2),
 }
+# 形以外の理由（第2回のメモで判断。第3回からはタグ）
+OTHER_IDS = {"k2-q20", "k2-q24", "k2-q26", "k2-q27", "k2-q28"}
+OTHER_TAGS = ("AOIそのものに違和感", "ブレイクはもっと前の足")
 
 
 def load(r):
@@ -52,9 +59,14 @@ def main():
             pg = f(g)
             line += f"  / 第{r}回 {int((pg == (g['verdict'] == 'ng')).sum())}/{len(g)}"
         out.append(line)
-    if "pred_r1" in m.columns:
-        g = x[x["round"] == a.round]
-        out.append(f"  回答前に記録した R1 の判定（第{a.round}回）：{int((g['pred_r1'] == (g['verdict'] == 'ng')).sum())}/{len(g)}")
+    other = x["id"].isin(OTHER_IDS) | x["tags"].fillna("").str.contains("|".join(OTHER_TAGS))
+    out.append(f"形以外の理由の事象（{int(other.sum())}件）を除いた一致")
+    for name, f in RULES.items():
+        pred = f(x)
+        out.append(f"  {name}: {int((pred == ans_ng)[~other].sum())}/{int((~other).sum())}")
+    g = x[x["round"] == a.round]
+    for col in [c for c in ("pred_r1", "pred_r2", "pred_r4") if c in g.columns and g[c].notna().all()]:
+        out.append(f"  回答前に記録した {col}（第{a.round}回）：{int((g[col] == (g['verdict'] == 'ng')).sum())}/{len(g)}")
     out.append("")
     out.append("事象ごと（形の数値：ブレイク方向のヒゲ・反対側のヒゲ・実体 は値幅に対する比、値幅は ATR 比）")
     cols = ["round", "id", "layer", "dir", "verdict", "wick_brk", "wick_opp", "body_r", "size", "pen_mid", "tags", "note"]
