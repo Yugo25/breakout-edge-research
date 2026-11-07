@@ -34,6 +34,7 @@ ap.add_argument("--round", type=int, required=True)
 ap.add_argument("--kind", choices=["aoi", "break"], default="aoi")
 ap.add_argument("--dir")
 ap.add_argument("--neutral", action="store_true")
+ap.add_argument("--v7", action="store_true", help="RP-004 段階0：題名・保存先・理由のタグを第7版の点検用にする")
 a = ap.parse_args()
 d = Path(a.dir or ROOT / ("results/rp001/stage0_review" if a.kind == "aoi" else "results/rp003/break_review"))
 
@@ -48,8 +49,14 @@ if a.kind == "break":
             assert old in page, old
             page = page.replace(old, new)
     page = page.replace("aoi_review_r1", f"break_review_r{a.round}").replace("AOI判定 第1回", f"ブレイク判定 第{a.round}回")
+elif a.v7:
+    page = page.replace("aoi_review_r1", f"aoi_review_v7_r{a.round}").replace("AOI判定 第1回", f"AOI判定（第7版の点検 第{a.round}回）")
 else:
     page = page.replace("aoi_review_r1", f"aoi_review_r{a.round}").replace("AOI判定 第1回", f"AOI判定 第{a.round}回")
+if a.v7:
+    old = "'上位足の文脈が足りない', 'その他'];"
+    assert old in page
+    page = page.replace(old, "'上位足の文脈が足りない', 'ブレイク足より前に既にブレイクされている', 'その他'];")
 page = page.replace("/*ITEMS*/null", (d / f"round{a.round}_items.json").read_text())
 out = d / f"round{a.round}.html"
 out.write_text(page)

@@ -3,3 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 python3 stage0_detect.py --check 50   # 第7版の事象・先読みの点検・件数 → work/rp004/aoi_events.json、results/rp004/stage0_detect.out
+# 段階0のAOI判定の出題（results/rp004/stage0_review/ は回答と対になる記録なので、ここでは作り直さない）。作ったときのコマンド：
+#   python3 tools/expert-review/make_round.py --round 1 --strata v7 --seed 20261110 --events work/rp004/aoi_events.json \
+#       --dir results/rp004/stage0_review --exclude results/rp001/stage0_review results/rp003/break_review
+#   python3 tools/expert-review/build_page.py --round 1 --v7 --dir results/rp004/stage0_review

@@ -8,7 +8,11 @@
     round<N>_key.csv     出題と事象の対応・特徴量（判定が終わるまで見ない）
 
 出題は探索期間の事象から選ぶ。--seen-from 以降（実トレードの分析ですでに見た期間）は除く。
-同じフォルダの前の回で出題した事象は選ばない。手順の全体は docs/algorithms/validation-methods.md §2。
+同じフォルダの前の回で出題した事象は選ばない（--exclude で別のフォルダの出題も除ける）。
+手順の全体は docs/algorithms/validation-methods.md §2。
+
+--strata v7（RP-004 段階0）：第6版の事象（--v6-events）と比べて、D（遅れて確定）15・N（第6版にない帯）15・
+U（変わらない）20 件を選ぶ。
 """
 import argparse
 import csv
@@ -33,6 +37,10 @@ def main():
     ap.add_argument("--events", default=str(ROOT / "work/rp001/aoi_events.json"))
     ap.add_argument("--dir", default=str(ROOT / "results/rp001/stage0_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
+    ap.add_argument("--exclude", nargs="*", default=[], help="出題済みの足を除くフォルダ（round*_key.csv）")
+    ap.add_argument("--strata", choices=["v7"], default=None)
+    ap.add_argument("--v6-events", default=str(ROOT / "work/rp001/aoi_events.json"))
+    ap.add_argument("--seed", type=int, default=None)
     a = ap.parse_args()
     HERE = Path(a.dir)
     HERE.mkdir(parents=True, exist_ok=True)
@@ -45,10 +53,34 @@ def main():
     for f in HERE.glob("round*_key.csv"):
         if f.name != f"round{a.round}_key.csv":
             used |= {int(r["b"]) for r in csv.DictReader(open(f))}
+    for d in a.exclude:
+        for f in Path(d).glob("round*_key.csv"):
+            used |= {int(r["b"]) for r in csv.DictReader(open(f))}
     pool = [e for e in pool if e["b"] not in used]
 
-    rnd = random.Random(20261105 + a.round)
-    picked = rnd.sample(pool, a.n)
+    rnd = random.Random(a.seed if a.seed is not None else 20261105 + a.round)
+    stratum = {}
+    if a.strata == "v7":
+        v6 = json.loads(Path(a.v6_events).read_text())["events"]
+        z6 = {(e["dir"], e["zone_top"], e["zone_bot"]): e["b"] for e in v6}
+
+        def layer(e):
+            k = (e["dir"], e["zone_top"], e["zone_bot"])
+            if k not in z6:
+                return "N"
+            return "U" if z6[k] == e["b"] else ("D" if z6[k] < e["b"] else "X")
+        picked = []
+        for name, n in [("D", 15), ("N", 15), ("U", 20)]:
+            cand = [e for e in pool if layer(e) == name]
+            print(f"  層 {name}: 候補 {len(cand)}件 → {n}件")
+            for e in rnd.sample(cand, n):
+                stratum[e["b"]] = name
+                picked.append(e)
+        rnd.shuffle(picked)
+        print("  探索期間の構成: " + ", ".join(f"{x} {sum(layer(e) == x for e in events if e['split'] == 'explore')}"
+                                         for x in "DNUX"))
+    else:
+        picked = rnd.sample(pool, a.n)
 
     items, keys = [], []
     for i, e in enumerate(picked, 1):
@@ -69,7 +101,7 @@ def main():
                          density_atr=round(e["density_atr"], 4), formation=e["formation"],
                          zone_price=e["zone_price"], zone_top=e["zone_top"], zone_bot=e["zone_bot"],
                          chain=e.get("chain", False), n_touch=e.get("n_touch"),
-                         stronger_above=e.get("stronger_above")))
+                         stronger_above=e.get("stronger_above"), **({"stratum": stratum[b]} if stratum else {})))
 
     (HERE / f"round{a.round}_items.json").write_text(json.dumps(items, separators=(",", ":")))
     with open(HERE / f"round{a.round}_key.csv", "w", newline="") as f:
