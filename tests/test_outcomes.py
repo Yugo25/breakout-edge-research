@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from breakout.outcomes import trade_for  # noqa: E402
+from breakout.outcomes import hit_kr, trade_for  # noqa: E402
 
 A, S = 1.0, 0.0   # ATR = 1、スプレッド 0（スプレッドの扱いは最後のケースで確かめる）
 
@@ -121,3 +121,23 @@ def test_extension_fixed_denial():
     bars = _bars([(99.5, 100.2, 95.0, 100.0), (100.0, 101.0, 98.5, 99.0)])   # 固定の線 100 − 1×2 = 98
     r = extension_for(bars, 0, 1, A=1.0, A_f=2.0, spread=0.0, sl_extra_atr=0.0, fixed_denial=1.0)
     assert r["denied"] == 0 and r["dist"] == pytest.approx(1.0) and r["ext"] == pytest.approx(0.5)
+
+
+def test_hit_kr_matches_trade_for_and_handles_multiples():
+    """§2.1：hit_kr は trade_for と同じエントリー・SL で、任意の倍数の TP に先に届くかを返す（両方向）。"""
+    R = 2.05   # 買い：エントリー 101.95、SL 99.90
+    fut = [bar(102, 104.1, 101.5, 104), bar(104, 105.0, 103.0, 104.5), bar(104.5, 112.3, 104.0, 112)]
+    brk = bar(100, 102, 99.95, 101.95)
+    assert hit_kr([brk] + fut, 0, 1, A, S, 1.0)["hit"] == trade_for([brk] + fut, 0, 1, A, S)["hit1R"] == 1
+    # +1.5R = 105.025：2本目の高値 105.0 では届かず、3本目で届く
+    o = hit_kr([brk] + fut, 0, 1, A, S, 1.5)
+    assert o["hit"] == 1 and close(o["net"], 1.5) and close(o["risk_atr"], R)
+    # +5R = 112.20：3本目の高値 112.3 で届く
+    assert hit_kr([brk] + fut, 0, 1, A, S, 5.0)["hit"] == 1
+    # 観測本数で切れたら期限切れ（resolved = 0、終値で決済）
+    o = hit_kr([brk] + fut, 0, 1, A, S, 5.0, horizon=2)
+    assert o["hit"] == 0 and o["resolved"] == 0 and close(o["net"], (104.5 - 101.95) / R)
+    # 売りは trade_for と同じ（反転）
+    brk_s = bar(100, 100.05, 98, 98.05)
+    fut_s = [bar(98, 98.5, 95.9, 96)]
+    assert hit_kr([brk_s] + fut_s, 0, -1, A, S, 1.0)["hit"] == trade_for([brk_s] + fut_s, 0, -1, A, S)["hit1R"]

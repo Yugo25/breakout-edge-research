@@ -1,6 +1,6 @@
 # 売買の成果の計算規則
 
-> 実装：[`src/breakout/outcomes.py`](../../src/breakout/outcomes.py)（`trade_for`）・ 検査：[`tests/test_outcomes.py`](../../tests/test_outcomes.py)（13ケース）
+> 実装：[`src/breakout/outcomes.py`](../../src/breakout/outcomes.py)（`trade_for`・`hit_kr`・`extension_for`）・ 検査：[`tests/test_outcomes.py`](../../tests/test_outcomes.py)
 
 事象（またはランダムな足）について、ブレイク足の終値で入ったとしたときの成果を計算する。売買ルールの全体は [`docs/strategy-rules.md`](../strategy-rules.md)。ここでは検証用に固定した Entry A（ブレイク足の確定時に入る）を扱う。
 
@@ -32,6 +32,12 @@
 | `reach_r` | SL に触れるまで（最大20本）の順方向の最高到達点（R単位）。SL に触れた足の高値は数えない |
 | `adverse_r` | +1R到達・SL・20本経過のうち、最初に起きた時点までの最大逆行（R単位）。SL に触れたら1（ブレイク足の否定） |
 | `bars_to_1r` | +1R に届くまでの本数。分析では順序変数（3＝1〜2本、2＝3〜6本、1＝7〜20本、0＝未到達）にする |
+
+### 2.1 任意の倍数の TP（`hit_kr`、2026-11-08 追加。RP-004 の追加の記述のため）
+
+§1 のエントリー・SL のまま、TP を k×R（k = 1、1.5、5 など）にしたときに、SL より先に届くか（`hit`）と、TP を固定した損益（`net`）。観測期間は引数で決める（RP-004 では 24本）。期限切れは到達判定で0、損益は最後の足の終値で決済。どちらかに触れたかを `resolved` に残す。`trade_for` の `hit1R` は、k = 1・観測20本の場合と同じ。
+
+ランダムな値動きの目安（期限を考えない場合）：bid の終値から SL までは R − スプレッド、TP までは k×R + スプレッドなので、先に TP に届く確率は (R − スプレッド) / ((k + 1)·R)。
 
 ### 迷いやすい場合の扱い
 
