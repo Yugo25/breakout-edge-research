@@ -20,3 +20,6 @@ python3 quality_round.py --round 4   # 段階1の集計 → results/rp004/qualit
 python3 quality_final.py            # 段階1の最終確認の判定 → results/rp004/quality_review/round5_analysis.out
 python3 fit_quality_score.py        # 形の点数の重み（本人の判断140件）→ results/rp004/quality_score.json
 python3 quality_score_check.py     # 形の点数の確認の判定 → results/rp004/quality_review/round6_analysis.out
+python3 build_table.py               # 段階2：探索期間の形の点数と成果 → work/rp004/table.csv
+python3 stage2_describe.py           # 段階2の記述 → results/rp004/stage2_describe.out
+python3 stage2_figure.py             # 段階2の図 → results/rp004/stage2_quintiles.png
