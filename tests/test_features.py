@@ -2,6 +2,7 @@
 
 仕様：docs/algorithms/features.md。実行: python3 -m pytest tests/
 """
+import math
 import sys
 from pathlib import Path
 
@@ -86,3 +87,23 @@ def test_bar_shape_long_short_and_spinning_top():
     k = bar_shape(bar(100, 102, 98, 100.2), 1, 1.0)
     assert k["body_r"] == pytest.approx(0.05) and k["wick_brk"] + k["wick_opp"] + k["body_r"] == pytest.approx(1.0)
     assert bar_shape(bar(100, 100, 100, 100), 1, 1.0) is None
+
+
+def test_break_quality_score_rises_with_wick_relative_to_penetration_and_small_body():
+    """RP-004 §4.8：ヒゲが抜け幅に比べて長いほど、実体が小さいほど、点数（続伸しない形の確率）が上がる。両方向で対称。"""
+    from breakout.features import QUALITY_COEF, break_quality
+    A = 10.0
+    # 買い：AOIの価格 100、終値 105（抜け幅 0.5）、始値 99、高値 110（上ヒゲ 0.5 → 比 1.0）、安値 98
+    q = break_quality(dict(o=99, h=110, l=98, c=105), 1, A, 100)
+    assert abs(q["ratio"] - 1.0) < 1e-9 and abs(q["body_atr"] - 0.6) < 1e-9 and abs(q["pen_mid"] - 0.5) < 1e-9
+    z = QUALITY_COEF["const"] + QUALITY_COEF["log_ratio"] * math.log(1.0) + QUALITY_COEF["log_body_atr"] * math.log(0.6)
+    assert abs(q["score"] - 1 / (1 + math.exp(-z))) < 1e-12
+    # 売り（上下を反転した同じ足）は同じ点数
+    s = break_quality(dict(o=101, h=102, l=90, c=95), -1, A, 100)
+    assert abs(s["score"] - q["score"]) < 1e-12
+    # ヒゲが長いほど点数が上がる
+    assert break_quality(dict(o=99, h=120, l=98, c=105), 1, A, 100)["score"] > q["score"]
+    # 実体が小さいほど点数が上がる（ヒゲ・抜け幅は同じ）
+    assert break_quality(dict(o=104, h=110, l=98, c=105), 1, A, 100)["score"] > q["score"]
+    # 終値が AOIの価格を越えていなければ None
+    assert break_quality(dict(o=99, h=110, l=98, c=99.5), 1, A, 100) is None

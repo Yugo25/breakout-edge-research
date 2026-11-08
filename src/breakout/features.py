@@ -1,5 +1,6 @@
 """ブレイク足の指標と共変量。仕様は docs/algorithms/features.md。"""
 import datetime as dt
+import math
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
@@ -110,3 +111,26 @@ def breakbar(x, d, edge, A):
     return dict(bb_body_atr=abs(x["c"] - x["o"]) / A,
                 bb_wick_ratio=(wick / rng) if rng > 0 else 0.0,
                 bb_penetration_atr=d * (x["c"] - edge) / A)
+
+
+# RP-004 §4.8：ブレイク足の形の点数。重みは本人の判断（続伸する形のすり合わせ 第1〜5回の初見140件）から決めた。
+# 成果のデータは使っていない。再計算：pipelines/rp004/fit_quality_score.py → results/rp004/quality_score.json
+QUALITY_COEF = dict(const=-0.56, log_ratio=1.516, log_body_atr=-0.524)
+QUALITY_FLOOR = 0.02
+
+
+def break_quality(x, d, A, zone_price):
+    """ブレイク足 x の形の点数（本人が「続伸しない形」と判断する確率の推定。0〜1、大きいほど続伸しない形）。
+
+    比 = ブレイク方向のヒゲ（ATR）÷ AOIの価格からの終値の抜け幅（ATR）。実体 = |終値 − 始値|（ATR）。
+    logit = const + log_ratio·log(max(比, 0.02)) + log_body_atr·log(max(実体, 0.02))。抜け幅が0以下なら None。
+    """
+    s = bar_shape(x, d, A)
+    pen = (x["c"] - zone_price) * d / A
+    if s is None or pen <= 0:
+        return None
+    ratio = s["wick_brk"] * s["size"] / pen
+    body = s["body_r"] * s["size"]
+    z = (QUALITY_COEF["const"] + QUALITY_COEF["log_ratio"] * math.log(max(ratio, QUALITY_FLOOR))
+         + QUALITY_COEF["log_body_atr"] * math.log(max(body, QUALITY_FLOOR)))
+    return dict(ratio=ratio, body_atr=body, pen_mid=pen, score=1 / (1 + math.exp(-z)))

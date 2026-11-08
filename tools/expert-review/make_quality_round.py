@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from breakout.data import load_bars  # noqa: E402
-from breakout.features import bar_shape  # noqa: E402
+from breakout.features import bar_shape, break_quality  # noqa: E402
 
 PAD_BEFORE = 20
 MIN_BARS = 80
@@ -54,6 +54,8 @@ DESIGNS["r4"] = [
     ("S", lambda f: 0.2 <= f["body_atr"] < 0.35 and f["ratio"] < 2.0 and f["pen_mid"] >= 0.5, 3),
     ("G", lambda f: True, 2)]
 DESIGNS["final"] = [("X", lambda f: rule_r4(f) == 1, 25), ("Y", lambda f: rule_r4(f) == 0, 25)]   # RP-004 §4.6
+DESIGNS["score"] = [("L", lambda f: f["score"] < 0.15, 8), ("M1", lambda f: 0.15 <= f["score"] < 0.30, 7),
+                    ("M2", lambda f: 0.30 <= f["score"] < 0.50, 7), ("H", lambda f: f["score"] >= 0.50, 8)]   # RP-004 §4.8
 REPEAT = dict(ok=5, ng=6, maybe=4)          # 再出題：前回の答えごとの件数
 OTHER_IDS = {"k2-q20", "k2-q24", "k2-q26", "k2-q27", "k2-q28"}
 OTHER_TAGS = ("AOIそのものに違和感", "ブレイクはもっと前の足")
@@ -117,6 +119,7 @@ def main():
             f["pen_mid"] = (bars[e["b"]]["c"] - e["zone_price"]) * d / e["atr"]
             f["body_atr"] = f["body_r"] * f["size"]
             f["ratio"] = f["wick_brk"] * f["size"] / f["pen_mid"]      # ブレイク方向のヒゲ ÷ AOIの価格からの抜け幅
+            f["score"] = break_quality(bars[e["b"]], d, e["atr"], e["zone_price"])["score"]
         return f
 
     pool = [e for e in events if e["split"] == "explore" and e["time_utc"] < a.seen_from
@@ -179,7 +182,7 @@ def main():
         edge = e["zone_top"] if d == 1 else e["zone_bot"]
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], layer=name,
                          wick_brk=round(f["wick_brk"], 4), wick_opp=round(f["wick_opp"], 4), body_r=round(f["body_r"], 4),
-                         size=round(f["size"], 4), pred_r1=rule_r1(f), pred_r2=rule_r2(f), pred_r4=rule_r4(f), pred_r5=rule_r5(f), pred_r6=rule_r6(f), ratio=round(f["ratio"], 4), body_atr=round(f["body_atr"], 4), against=f["against"],
+                         size=round(f["size"], 4), pred_r1=rule_r1(f), pred_r2=rule_r2(f), pred_r4=rule_r4(f), pred_r5=rule_r5(f), pred_r6=rule_r6(f), score=round(f["score"], 4), ratio=round(f["ratio"], 4), body_atr=round(f["body_atr"], 4), against=f["against"],
                          pen_mid=round((bars[b]["c"] - e["zone_price"]) * d / e["atr"], 4),
                          pen_edge=round((bars[b]["c"] - edge) * d / e["atr"], 4),
                          n_react=e["n_react"], formation=e["formation"], atr=round(e["atr"], 4)))
