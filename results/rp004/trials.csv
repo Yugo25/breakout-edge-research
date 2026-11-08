@@ -10,3 +10,4 @@ rp004-o2,stage2_explore,fx_win ~ log ratio + log body_atr,outcome,log ratio -0.0
 rp004-o3,stage2_explore_rr,"hit +1R (SL beyond break bar, 24 bars) ~ logit(score)",outcome,slope +0.008 (-0.049..+0.062); +log risk -0.024,"null; exploratory, user request"
 rp004-o4,stage2_explore_rr,hit +1.5R ~ logit(score),outcome,slope +0.037 (-0.022..+0.094); +log risk -0.020,null; exploratory
 rp004-o5,stage2_explore_rr,hit +5R ~ logit(score),outcome,slope +0.259 (+0.133..+0.390); +log risk +0.078 (-0.048..+0.220),positive (opposite to hypothesis) explained by risk size; exploratory
+rp004-o6,stage2_explore_judged,"fx_win by user's own verdict (first-seen review items, explore)",outcome,ng 52: 51.9%; ok 115: 34.8%; maybe 18: 16.7% (boundary-weighted sample),descriptive only; opposite to hypothesis
