@@ -23,3 +23,4 @@ python3 quality_score_check.py     # 形の点数の確認の判定 → results/
 python3 build_table.py               # 段階2：探索期間の形の点数と成果 → work/rp004/table.csv
 python3 stage2_describe.py           # 段階2の記述 → results/rp004/stage2_describe.out
 python3 stage2_figure.py             # 段階2の図 → results/rp004/stage2_quintiles.png
+python3 stage2_rr.py                # §5.2 R の成果（探索的）→ results/rp004/stage2_rr.out・png

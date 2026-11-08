@@ -7,3 +7,6 @@ rp004-j5,stage1_alignment,R6: R5 or pen_mid < 0.5,judgment,round4 7/14 (pre-reco
 rp004-j6,stage1_alignment,"shape score: logistic(log ratio, log body_atr) fitted on 140 judgments",judgment,"LORO AUC 0.80; round6 AUC 1.00 (2 ng), rho 0.63",fixed
 rp004-o1,stage2_explore,"fx_win ~ logit(score), v7 explore events",outcome,n=1571 slope +0.004 (95% date-block CI -0.050..+0.055),null; preregistered descriptive
 rp004-o2,stage2_explore,fx_win ~ log ratio + log body_atr,outcome,log ratio -0.000 (-0.091..+0.089); log body -0.021 (-0.150..+0.102),null
+rp004-o3,stage2_explore_rr,"hit +1R (SL beyond break bar, 24 bars) ~ logit(score)",outcome,slope +0.008 (-0.049..+0.062); +log risk -0.024,"null; exploratory, user request"
+rp004-o4,stage2_explore_rr,hit +1.5R ~ logit(score),outcome,slope +0.037 (-0.022..+0.094); +log risk -0.020,null; exploratory
+rp004-o5,stage2_explore_rr,hit +5R ~ logit(score),outcome,slope +0.259 (+0.133..+0.390); +log risk +0.078 (-0.048..+0.220),positive (opposite to hypothesis) explained by risk size; exploratory
