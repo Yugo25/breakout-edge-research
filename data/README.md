@@ -1,13 +1,15 @@
 # データ
 
-価格データはすべて1h足・UTC。各JSONは列形式（`bars.t` がUNIX秒、`bars.o/h/l/c/v` が四本値と出来高）。
+価格データは1h足（`ohlcv-oanda-2026-11/` だけ5分足も）・UTC。各JSONは列形式（`bars.t` がUNIX秒、`bars.o/h/l/c/v` が四本値と出来高）。
 
 | フォルダ | 提供元 | 価格 | 銘柄・期間 | 用途 |
 |---|---|---|---|---|
 | `ohlcv-1h-dukascopy/` | Dukascopy | bid | XAUUSD：2015-01-01〜2026-10-30（70,062本） | RP-001 の標準データ |
 | `ohlcv-1h-oanda/` | TradingView（OANDAフィード） | — | 14銘柄。指数4銘柄・金は 2025-01〜、FX8銘柄・BTCは 2026-01〜、いずれも 2026-10-28 まで | 第1回探索分析・箱の2要素モデル。RP-001 では照合用 |
 | `ohlcv-1h/` | TradingView（フィード混在） | — | 14銘柄、2026-07-15〜10-23 | 初期の分析用 |
+| `ohlcv-oanda-2026-11/` | TradingView（OANDAフィード） | — | 17銘柄。1h は 2026-07-01〜11-06、5分足は 2026-10-11〜11-06（取得できる最も古い日）。gzip した列形式のJSON | 実トレード記録の分析（`pipelines/journal/`） |
 | `trades-2026-10.csv` | 手動記録 | — | 実トレード23件 | トレード分析 |
+| `trades-journal-2026-11.csv` | Notion の記録と画像 | — | 実トレード41件（2026-10-04〜11-05）。エントリー・SL・TP・結果・本人のAOI評価と、画像と OANDA の足で特定したブレイク足の時刻（UTC） | `pipelines/journal/` |
 
 ## Dukascopy データの取得と変換
 
