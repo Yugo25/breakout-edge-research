@@ -12,6 +12,7 @@
 
 第2回（--design r2、RP-004 §4.1）は、規則の候補 R1・R2 の境目の前後から選び、候補の判定（pred_r1・pred_r2）を
 対応表に書き込む（回答の前にコミットする）。
+第4回（--design r4、RP-004 §4.4）は、第2・3回の足15件の再出題（repeat_of）と、新しい足15件（pred_r5・pred_r6）を混ぜる。
 第3回（--design r3、RP-004 §4.2）は、規則の候補 R4（ヒゲ ÷ 抜け幅、実体の大きさ）の境目から選び、pred_r4 を書き込む。
 """
 import argparse
@@ -47,7 +48,25 @@ DESIGNS = {
            ("H", lambda f: f["ratio"] >= 2.8 or f["body_atr"] < 0.12, 6),
            ("G", lambda f: True, 6)],
 }
+DESIGNS["r4"] = [
+    ("P", lambda f: 0.32 <= f["pen_mid"] < 0.5 and f["ratio"] < 2.0 and f["body_atr"] >= 0.25, 6),
+    ("Q", lambda f: 1.4 <= f["ratio"] < 2.6 and f["pen_mid"] >= 0.5, 4),
+    ("S", lambda f: 0.2 <= f["body_atr"] < 0.35 and f["ratio"] < 2.0 and f["pen_mid"] >= 0.5, 3),
+    ("G", lambda f: True, 2)]
+REPEAT = dict(ok=5, ng=6, maybe=4)          # 再出題：前回の答えごとの件数
+OTHER_IDS = {"k2-q20", "k2-q24", "k2-q26", "k2-q27", "k2-q28"}
+OTHER_TAGS = ("AOIそのものに違和感", "ブレイクはもっと前の足")
 RATIO, BODY_ATR = 2.0, 0.2
+
+
+def rule_r5(f):
+    """R5：「続伸しない形」なら1。比 ≥ 2.0、または 実体 < 0.25×ATR。"""
+    return int(f["ratio"] >= 2.0 or f["body_atr"] < 0.25)
+
+
+def rule_r6(f):
+    """R6：R5、または AOIの価格からの抜け幅 < 0.5×ATR。"""
+    return int(rule_r5(f) or f["pen_mid"] < 0.5)
 
 
 def rule_r4(f):
@@ -116,10 +135,35 @@ def main():
             for e in rnd.sample(cand, n):
                 taken.add(e["b"])
                 picked.append((e, name))
-    rnd.shuffle(picked)
+    repeats = []
+    if a.design == "r4":
+        old = []
+        for r in (2, 3):
+            ans = {x["id"]: x for x in csv.DictReader(open(HERE / f"round{r}_answers.csv"))}
+            its = {x["id"]: x for x in json.loads((HERE / f"round{r}_items.json").read_text())}
+            for k in csv.DictReader(open(HERE / f"round{r}_key.csv")):
+                x = ans[k["id"]]
+                if k["id"] in OTHER_IDS or any(t in x["tags"] for t in OTHER_TAGS):
+                    continue
+                old.append((k, its[k["id"]], x["verdict"]))
+        for v, n in REPEAT.items():
+            cand = [o for o in old if o[2] == v]
+            print(f"  再出題（前回 {v}）: 候補 {len(cand)}件 → {n}件")
+            repeats += rnd.sample(cand, n)
+    order = [("new", x) for x in picked] + [("rep", x) for x in repeats]
+    rnd.shuffle(order)
 
     items, keys = [], []
-    for i, (e, name) in enumerate(picked, 1):
+    for i, (kind, obj) in enumerate(order, 1):
+        if kind == "rep":
+            k, it, _ = obj
+            qid = f"k{a.round}-q{i:02d}"
+            items.append(dict(it, id=qid))
+            keys.append(dict(id=qid, b=int(k["b"]), time_utc=k["time_utc"], dir=k["dir"], layer="R", repeat_of=k["id"],
+                             **{c: k[c] for c in ("wick_brk", "wick_opp", "body_r", "size", "body_atr", "against",
+                                                  "pen_mid", "pen_edge", "n_react", "formation", "atr")}))
+            continue
+        e, name = obj
         qid = f"k{a.round}-q{i:02d}"
         b, d = e["b"], (1 if e["dir"] == "long" else -1)
         s = max(0, min(e["first_react"] - PAD_BEFORE, b - MIN_BARS + 1))
@@ -134,14 +178,15 @@ def main():
         edge = e["zone_top"] if d == 1 else e["zone_bot"]
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], layer=name,
                          wick_brk=round(f["wick_brk"], 4), wick_opp=round(f["wick_opp"], 4), body_r=round(f["body_r"], 4),
-                         size=round(f["size"], 4), pred_r1=rule_r1(f), pred_r2=rule_r2(f), pred_r4=rule_r4(f), ratio=round(f["ratio"], 4), body_atr=round(f["body_atr"], 4), against=f["against"],
+                         size=round(f["size"], 4), pred_r1=rule_r1(f), pred_r2=rule_r2(f), pred_r4=rule_r4(f), pred_r5=rule_r5(f), pred_r6=rule_r6(f), ratio=round(f["ratio"], 4), body_atr=round(f["body_atr"], 4), against=f["against"],
                          pen_mid=round((bars[b]["c"] - e["zone_price"]) * d / e["atr"], 4),
                          pen_edge=round((bars[b]["c"] - edge) * d / e["atr"], 4),
                          n_react=e["n_react"], formation=e["formation"], atr=round(e["atr"], 4)))
 
     (HERE / f"round{a.round}_items.json").write_text(json.dumps(items, separators=(",", ":")))
     with open(HERE / f"round{a.round}_key.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(keys[0]))
+        cols = list(dict.fromkeys(c for k in keys for c in k))
+        w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
         w.writerows(keys)
     print(f"第{a.round}回: {len(items)}件（候補 {len(pool)}件）")
