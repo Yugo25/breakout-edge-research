@@ -25,6 +25,8 @@ RULES = {
     "R2": lambda x: (x["wick_brk"] >= 0.5) | (x["size"] < SMALL),
     "R3": lambda x: (x["wick_brk"] > x["body_r"]) | (x["wick_brk"] >= 0.5) | (x["size"] < SMALL),
     "R4": lambda x: (x["wick_brk"] * x["size"] / x["pen_mid"] >= 2.0) | (x["body_r"] * x["size"] < 0.2),
+    "R5": lambda x: (x["wick_brk"] * x["size"] / x["pen_mid"] >= 2.0) | (x["body_r"] * x["size"] < 0.25),
+    "R6": lambda x: (x["wick_brk"] * x["size"] / x["pen_mid"] >= 2.0) | (x["body_r"] * x["size"] < 0.25) | (x["pen_mid"] < 0.5),
 }
 # 形以外の理由（第2回のメモで判断。第3回からはタグ）
 OTHER_IDS = {"k2-q20", "k2-q24", "k2-q26", "k2-q27", "k2-q28"}
@@ -44,7 +46,18 @@ def main():
     ap.add_argument("--round", type=int, required=True)
     a = ap.parse_args()
     m = pd.concat([load(r) for r in range(1, a.round + 1)], ignore_index=True)
-    out = [f"続伸する形のすり合わせ：第1〜{a.round}回 計{len(m)}件"]
+    rep = m[m.get("repeat_of", pd.Series(index=m.index, dtype=object)).notna()] if "repeat_of" in m.columns else m.iloc[:0]
+    if len(rep):
+        prev = m.set_index("id")["verdict"]
+        rep = rep.assign(v_prev=rep["repeat_of"].map(prev))
+        both = rep[(rep["v_prev"] != "maybe") & (rep["verdict"] != "maybe")]
+        retest = [f"判断の再現性（再出題 {len(rep)}件）：3択で同じ答え {int((rep['v_prev'] == rep['verdict']).sum())}/{len(rep)}、"
+                  f"どちらも迷うでない {len(both)}件の2択で同じ {int((both['v_prev'] == both['verdict']).sum())}/{len(both)}",
+                  "  " + "、".join(f"{r.repeat_of}:{r.v_prev}→{r.verdict}" for r in rep.itertuples()), ""]
+        m = m[m["id"].isin(rep["id"]) == False]          # 規則の一致は、初めて見た足の答えで数える
+    else:
+        retest = []
+    out = [f"続伸する形のすり合わせ：第1〜{a.round}回 計{len(m)}件（再出題を除く）"] + retest
     for r, g in m.groupby("round"):
         vc = g["verdict"].value_counts()
         out.append(f"  第{r}回：続伸する形 {vc.get('ok', 0)}・続伸しない形 {vc.get('ng', 0)}・迷う {vc.get('maybe', 0)}")
@@ -65,7 +78,7 @@ def main():
         pred = f(x)
         out.append(f"  {name}: {int((pred == ans_ng)[~other].sum())}/{int((~other).sum())}")
     g = x[x["round"] == a.round]
-    for col in [c for c in ("pred_r1", "pred_r2", "pred_r4") if c in g.columns and g[c].notna().all()]:
+    for col in [c for c in ("pred_r1", "pred_r2", "pred_r4", "pred_r5", "pred_r6") if c in g.columns and g[c].notna().all()]:
         out.append(f"  回答前に記録した {col}（第{a.round}回）：{int((g[col] == (g['verdict'] == 'ng')).sum())}/{len(g)}")
     out.append("")
     out.append("事象ごと（形の数値：ブレイク方向のヒゲ・反対側のヒゲ・実体 は値幅に対する比、値幅は ATR 比）")

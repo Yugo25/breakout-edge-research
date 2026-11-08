@@ -53,6 +53,7 @@ DESIGNS["r4"] = [
     ("Q", lambda f: 1.4 <= f["ratio"] < 2.6 and f["pen_mid"] >= 0.5, 4),
     ("S", lambda f: 0.2 <= f["body_atr"] < 0.35 and f["ratio"] < 2.0 and f["pen_mid"] >= 0.5, 3),
     ("G", lambda f: True, 2)]
+DESIGNS["final"] = [("X", lambda f: rule_r4(f) == 1, 25), ("Y", lambda f: rule_r4(f) == 0, 25)]   # RP-004 §4.6
 REPEAT = dict(ok=5, ng=6, maybe=4)          # 再出題：前回の答えごとの件数
 OTHER_IDS = {"k2-q20", "k2-q24", "k2-q26", "k2-q27", "k2-q28"}
 OTHER_TAGS = ("AOIそのものに違和感", "ブレイクはもっと前の足")
