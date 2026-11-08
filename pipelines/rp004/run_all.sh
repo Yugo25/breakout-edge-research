@@ -19,3 +19,4 @@ python3 stage0_review.py            # 段階0のAOI判定の判定 → results/r
 python3 quality_round.py --round 4   # 段階1の集計 → results/rp004/quality_review/round4_analysis.out
 python3 quality_final.py            # 段階1の最終確認の判定 → results/rp004/quality_review/round5_analysis.out
 python3 fit_quality_score.py        # 形の点数の重み（本人の判断140件）→ results/rp004/quality_score.json
+python3 quality_score_check.py     # 形の点数の確認の判定 → results/rp004/quality_review/round6_analysis.out
