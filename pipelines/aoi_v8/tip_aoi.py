@@ -17,6 +17,11 @@
 - ブレイク：足 b の終値が L + brk×ATR を越える
 - 選択：ブレイクされた線のうち、いちばん内側（買いでは低い）の線＝直前まで値動きがいた AOI（q21・F3）
 - block（C5）：ブレイク足の終値の上 near×ATR 以内に、まだ越えられていない、良さが同じか上の線があれば事象にしない（F5、内包）
+- min_rebound（第8.2版の候補、0 なら使わない）：反応を「反発」の回にまとめる。反応の足が出てから、価格が線から
+  theta_rb×ATR 離れた（安値 ≤ L − theta_rb×ATR、または反応の足自身の終値がそこまで戻った）ら1回の反発。離れる前の反応の足は
+  同じ回に入れる。ブレイク直前に線へ寄っていった足（離れないままブレイク）は反発に数えない。ヒゲ先は「線 ± tip×ATR に届いた
+  足を含む反発」の回数で数え、それが min_rebound 回以上の線だけを有効とする（本人：「複数本の足が触れていても、1個の高安値
+  からの反発なら、意識されている価格帯ではない」、2026-11-09）
 - prior_near（変種、0 なら使わない）：ブレイクした線の最初の反応の前 prior_w 本に、線の外側 prior_near×ATR 以内で
   第7版の反応（高値・安値）があれば事象にしない（「別の高値に内包されている」、第8.1版の判定 第1回）
 - 計算の範囲：ブレイクされうる線は、直近 form_min 本の実体の上端の最高（M）から brk×ATR を引いた価格より上、
@@ -37,7 +42,7 @@ from breakout.data import atr_series  # noqa: E402
 # 既定は、2026-11-09 に F1〜F5・比較22件で選んだ設定（reports/2026-11-09-aoi-v8-prototype.md §7）
 PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0.32, w_poke=1.0,
               min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0,
-              prior_w=30, prior_near=0.0)
+              prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0)
 
 
 def mirror(bars):
@@ -86,6 +91,24 @@ class Long:
                 reacts.append(q)
         if len(reacts) < p["min_react"]:
             return None
+        if p["min_rebound"] > 0:
+            rset, eps, cur = set(reacts), [], None
+            for q in range(reacts[0], b):
+                if q in rset:
+                    cur = (cur or []) + [q]
+                    if bars[q]["c"] <= L - p["theta_rb"] * A:
+                        eps.append(cur)
+                        cur = None
+                elif cur is not None and bars[q]["l"] <= L - p["theta_rb"] * A:
+                    eps.append(cur)
+                    cur = None
+            eps = [g for g in eps if any(abs(bars[q]["h"] - L) <= p["tip"] * A for q in g)]
+            if len(eps) < p["min_rebound"]:
+                return None
+            tips = [g[0] for g in eps]           # 反発の回（その最初の足で代表させる）
+            bodies = [q for q in reacts if abs(body_hi(bars[q]) - L) <= p["tip"] * A]
+            return dict(L=L, reacts=reacts, tips=tips, bodies=bodies, pokes=pokes, first=eps[0][0], reset=r,
+                        rebounds=eps, key=(len(tips) - self.p["w_poke"] * len(pokes), len(bodies)))
         tips = [q for q in reacts if abs(bars[q]["h"] - L) <= p["tip"] * A]
         bodies = [q for q in reacts if abs(body_hi(bars[q]) - L) <= p["tip"] * A]
         if len(tips) < p["min_tips"]:

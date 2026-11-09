@@ -28,6 +28,10 @@ CASES = [
     dict(id="F4", sym="XAUUSD", rng=(1862, 1880), absent=[("short", (1868, 1876), 4055, 4070)]),
     dict(id="F5", sym="XAUUSD", rng=(1830, 1862),
          expect=[("short", 1860, 4105, 4120, None)], absent=[("long", (1843, 1848), 4125, 4136)]),
+    # F6（2026-11-09、第8.1版の indicator の画面）：本人「なぜ検出しているのか」
+    dict(id="F6", sym="XAUUSD", rng=(1765, 1780), absent=[("long", (1768, 1776), 4175, 4185)]),       # 10-16 03:00 前後の 4180
+    dict(id="F6", sym="XAUUSD", rng=(1600, 1615), absent=[("short", (1604, 1612), 4135, 4145)]),      # 10-07 00:00 前後の 4140
+    dict(id="F6", sym="USDJPY", rng=(2180, 2195), absent=[("short", (2183, 2190), 158.08, 158.2)]),   # 11-04 21:00 前後の 158.13
 ]
 
 

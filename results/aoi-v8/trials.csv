@@ -20,3 +20,8 @@ date,check,settings,match_atr,ok_同じ帯,ok_同じ帯（足がずれる）,ok_
 2026-11-09,summary+v81_review_r1,algo=v81 min_react=4,0.6,,,,,,,,,,,,,9,6,7,17,6,"stage0 ok kept 120/145, ng kept 8/11"
 2026-11-09,summary+v81_review_r1,algo=v81 prior_near=0.8,0.6,,,,,,,,,,,,,10,4,8,17,7,"stage0 ok kept 106/145, ng kept 6/11"
 2026-11-09,summary+v81_review_r1,algo=v81 min_react=4 prior_near=0.8,0.6,,,,,,,,,,,,,9,4,9,17,2,"stage0 ok kept 101/145, ng kept 6/11"
+2026-11-09,rebound (F1-F6 10項目),algo=v81 min_rebound=2 min_react=1 min_tips=1 theta_rb=1.0,,,,,,,,,,,,,,,,,,,"F 7/10, cmp 10/7/5, stage0 ok 123 ng 8, v81r1 ok 8/17 ng 2/13（線の一致は ±0.25ATR・±2本）"
+2026-11-09,rebound (F1-F6 10項目),algo=v81 min_rebound=2 min_react=1 min_tips=1 theta_rb=0.75,,,,,,,,,,,,,,,,,,,"F 7/10, cmp 8/8/6, stage0 ok 123 ng 7, v81r1 ok 10/17 ng 4/13"
+2026-11-09,rebound (F1-F6 10項目),algo=v81 min_rebound=2 min_react=1 min_tips=1 theta_rb=0.5,,,,,,,,,,,,,,,,,,,"F 6/10（F1 の線が 7437.9 にずれる）, cmp 9/7/6, stage0 ok 121 ng 7, v81r1 ok 14/17 ng 4/13"
+2026-11-09,rebound (F1-F6 10項目),algo=v81 min_rebound=2 min_react=1 min_tips=1 theta_rb=0.5 prior_near=0.8,,,,,,,,,,,,,,,,,,,"F 6/10, cmp 9/4/9, stage0 ok 98 ng 6, v81r1 ok 12/17 ng 1/13"
+2026-11-09,rebound (F1-F6 10項目),algo=v81 min_rebound=3 min_react=1 min_tips=1 theta_rb=1.0,,,,,,,,,,,,,,,,,,,"F 9/10, cmp 7/2/13, stage0 ok 79 ng 5, v81r1 ok 1/17 ng 0/13（完全一致での値）"
