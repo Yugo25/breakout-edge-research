@@ -12,7 +12,7 @@
 - ヒゲ先：反応のうち、高値が L ± tip×ATR にある足。実体の端：反応のうち、実体の上端が L ± tip×ATR にある足
 - はみ出し：リセット後、実体の上端が L + tol_body×ATR を越えたが、越えた足には届かない足
 - 有効な線：反応 min_react 本以上、ヒゲ先 min_tips 本以上、形成期間（最初の反応からブレイク足まで）form_min〜form_max 本
-- 線の良さ：(ヒゲ先の数 − w_poke×はみ出しの数, 実体の端の数) の大きい順。近い線（2×tip×ATR 以内）は良いほうだけ残す
+- 線の良さ：(ヒゲ先の数 − w_poke×はみ出しの数 [+ w_body×実体の端の数], 実体の端の数) の大きい順。近い線（2×tip×ATR 以内。nms を与えれば nms×ATR 以内）は良いほうだけ残す
   （はみ出しは「実体が越えられなかった線」に反する。F2 では、ヒゲ先がそろうが実体に越えられた 1.1218 ではなく 1.1215）
 - ブレイク：足 b の終値が L + brk×ATR を越える
 - 選択：ブレイクされた線のうち、いちばん内側（買いでは低い）の線＝直前まで値動きがいた AOI（q21・F3）
@@ -45,7 +45,7 @@ from breakout.data import atr_series  # noqa: E402
 # 既定は、2026-11-09 に F1〜F5・比較22件で選んだ設定（reports/2026-11-09-aoi-v8-prototype.md §7）
 PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0.32, w_poke=1.0,
               min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0,
-              prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0, reset_k=None, cand_hi=None)
+              prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0, reset_k=None, cand_hi=None, nms=None, w_body=None)
 
 
 # 第8.2版の候補（2026-11-09）：反応のまとまり（反発）2回以上、浅い抜けで AOI は終わる。
@@ -120,8 +120,9 @@ class Long:
                 return None
             tips = [g[0] for g in eps]           # 反発の回（その最初の足で代表させる）
             bodies = [q for q in reacts if abs(body_hi(bars[q]) - L) <= p["tip"] * A]
+            wb = self.p.get("w_body") or 0.0
             return dict(L=L, reacts=reacts, tips=tips, bodies=bodies, pokes=pokes, first=eps[0][0], reset=r,
-                        rebounds=eps, key=(len(tips) - self.p["w_poke"] * len(pokes), len(bodies)))
+                        rebounds=eps, key=(len(tips) - self.p["w_poke"] * len(pokes) + wb * len(bodies), len(bodies)))
         tips = [q for q in reacts if abs(bars[q]["h"] - L) <= p["tip"] * A]
         bodies = [q for q in reacts if abs(body_hi(bars[q]) - L) <= p["tip"] * A]
         if len(tips) < p["min_tips"]:
@@ -150,7 +151,7 @@ class Long:
             states = [s for s in states if b - s["first"] <= p["form_max"]]   # 形成の下限はブレイクする線だけに課す
             kept = []                       # 近い線は良いほうだけ
             for s in sorted(states, key=lambda s: s["key"], reverse=True):
-                if all(abs(s["L"] - k["L"]) > 2 * p["tip"] * A for k in kept):
+                if all(abs(s["L"] - k["L"]) > (2 * p["tip"] if p.get("nms") is None else p["nms"]) * A for k in kept):
                     kept.append(s)
             broken = [s for s in kept if c > s["L"] + p["brk"] * A and b - s["first"] >= p["form_min"]]
             if not broken:
