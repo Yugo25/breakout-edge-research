@@ -1,18 +1,22 @@
-date,check,settings,match_atr,ok_同じ帯,ok_同じ帯（足がずれる）,ok_別の線,ok_なし,maybe_同じ帯,maybe_同じ帯（足がずれる）,maybe_別の線,maybe_なし,ng_同じ帯,ng_同じ帯（足がずれる）,ng_別の線,ng_なし,cmp_correct,cmp_wrong,cmp_none
-2026-11-09,stage0,w_poke=1,0.25,104,9,22,10,1,1,1,1,5,1,2,3,,,
-2026-11-09,stage0,w_poke=1,0.6,122,9,4,10,1,2,0,1,7,1,0,3,,,
-2026-11-09,stage0,w_poke=1 block_stronger=1,0.25,86,12,24,23,1,1,1,1,2,0,5,4,,,
-2026-11-09,stage0,w_poke=1 block_stronger=1,0.6,103,14,5,23,1,2,0,1,4,3,0,4,,,
-2026-11-09,stage0,w_poke=1 tol=0.05,0.25,95,8,27,15,1,0,2,1,5,1,2,3,,,
-2026-11-09,stage0,w_poke=1 tol=0.05,0.6,113,12,5,15,2,1,0,1,7,1,0,3,,,
-2026-11-09,stage0,w_poke=1 tol=0.05 block_stronger=1,0.25,82,9,28,26,1,0,2,1,2,2,3,4,,,
-2026-11-09,stage0,w_poke=1 tol=0.05 block_stronger=1,0.6,100,14,5,26,2,1,0,1,4,3,0,4,,,
-2026-11-09,stage0,w_poke=1 min_touch=2,0.25,108,8,20,9,1,1,1,1,5,2,3,1,,,
-2026-11-09,stage0,w_poke=1 min_touch=2,0.6,126,6,4,9,1,2,0,1,7,2,1,1,,,
-2026-11-09,stage0,w_poke=1 min_touch=2 block_stronger=1,0.25,89,11,23,22,1,1,1,1,2,1,6,2,,,
-2026-11-09,stage0,w_poke=1 min_touch=2 block_stronger=1,0.6,106,12,5,22,1,2,0,1,4,4,1,2,,,
-2026-11-09,stage0,w_poke=1 away=0.3 block_stronger=1,0.25,86,12,27,20,2,0,1,1,2,1,5,3,,,
-2026-11-09,stage0,w_poke=1 away=0.3 block_stronger=1,0.6,104,16,5,20,2,1,0,1,5,2,1,3,,,
-2026-11-09,stage0+compare,algo=v8 w_poke=1,0.6,122,9,4,10,1,2,0,1,7,1,0,3,6,7,9
-2026-11-09,stage0+compare,algo=v8 w_poke=1 form_max=80 lookback=200,0.6,122,10,4,9,2,1,0,1,7,1,1,2,11,6,5
-2026-11-09,stage0+compare,algo=v81 tip=0.2 swing_w=0.4 w_poke=1 block=1,0.6,117,9,6,13,3,0,1,0,6,2,1,2,11,6,5
+date,check,settings,match_atr,ok_同じ帯,ok_同じ帯（足がずれる）,ok_別の線,ok_なし,maybe_同じ帯,maybe_同じ帯（足がずれる）,maybe_別の線,maybe_なし,ng_同じ帯,ng_同じ帯（足がずれる）,ng_別の線,ng_なし,cmp_correct,cmp_wrong,cmp_none,v81r1_ok_kept,v81r1_ng_kept,note
+2026-11-09,stage0,w_poke=1,0.25,104,9,22,10,1,1,1,1,5,1,2,3,,,,,,
+2026-11-09,stage0,w_poke=1,0.6,122,9,4,10,1,2,0,1,7,1,0,3,,,,,,
+2026-11-09,stage0,w_poke=1 block_stronger=1,0.25,86,12,24,23,1,1,1,1,2,0,5,4,,,,,,
+2026-11-09,stage0,w_poke=1 block_stronger=1,0.6,103,14,5,23,1,2,0,1,4,3,0,4,,,,,,
+2026-11-09,stage0,w_poke=1 tol=0.05,0.25,95,8,27,15,1,0,2,1,5,1,2,3,,,,,,
+2026-11-09,stage0,w_poke=1 tol=0.05,0.6,113,12,5,15,2,1,0,1,7,1,0,3,,,,,,
+2026-11-09,stage0,w_poke=1 tol=0.05 block_stronger=1,0.25,82,9,28,26,1,0,2,1,2,2,3,4,,,,,,
+2026-11-09,stage0,w_poke=1 tol=0.05 block_stronger=1,0.6,100,14,5,26,2,1,0,1,4,3,0,4,,,,,,
+2026-11-09,stage0,w_poke=1 min_touch=2,0.25,108,8,20,9,1,1,1,1,5,2,3,1,,,,,,
+2026-11-09,stage0,w_poke=1 min_touch=2,0.6,126,6,4,9,1,2,0,1,7,2,1,1,,,,,,
+2026-11-09,stage0,w_poke=1 min_touch=2 block_stronger=1,0.25,89,11,23,22,1,1,1,1,2,1,6,2,,,,,,
+2026-11-09,stage0,w_poke=1 min_touch=2 block_stronger=1,0.6,106,12,5,22,1,2,0,1,4,4,1,2,,,,,,
+2026-11-09,stage0,w_poke=1 away=0.3 block_stronger=1,0.25,86,12,27,20,2,0,1,1,2,1,5,3,,,,,,
+2026-11-09,stage0,w_poke=1 away=0.3 block_stronger=1,0.6,104,16,5,20,2,1,0,1,5,2,1,3,,,,,,
+2026-11-09,stage0+compare,algo=v8 w_poke=1,0.6,122,9,4,10,1,2,0,1,7,1,0,3,6,7,9,,,
+2026-11-09,stage0+compare,algo=v8 w_poke=1 form_max=80 lookback=200,0.6,122,10,4,9,2,1,0,1,7,1,1,2,11,6,5,,,
+2026-11-09,stage0+compare,algo=v81 tip=0.2 swing_w=0.4 w_poke=1 block=1,0.6,117,9,6,13,3,0,1,0,6,2,1,2,11,6,5,,,
+2026-11-09,summary+v81_review_r1,algo=v81 (min_react=3),0.6,,,,,,,,,,,,,11,6,5,17,13,"stage0 ok kept 126/145, ng kept 8/11"
+2026-11-09,summary+v81_review_r1,algo=v81 min_react=4,0.6,,,,,,,,,,,,,9,6,7,17,6,"stage0 ok kept 120/145, ng kept 8/11"
+2026-11-09,summary+v81_review_r1,algo=v81 prior_near=0.8,0.6,,,,,,,,,,,,,10,4,8,17,7,"stage0 ok kept 106/145, ng kept 6/11"
+2026-11-09,summary+v81_review_r1,algo=v81 min_react=4 prior_near=0.8,0.6,,,,,,,,,,,,,9,4,9,17,2,"stage0 ok kept 101/145, ng kept 6/11"

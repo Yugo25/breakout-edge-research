@@ -17,6 +17,8 @@
 - ブレイク：足 b の終値が L + brk×ATR を越える
 - 選択：ブレイクされた線のうち、いちばん内側（買いでは低い）の線＝直前まで値動きがいた AOI（q21・F3）
 - block（C5）：ブレイク足の終値の上 near×ATR 以内に、まだ越えられていない、良さが同じか上の線があれば事象にしない（F5、内包）
+- prior_near（変種、0 なら使わない）：ブレイクした線の最初の反応の前 prior_w 本に、線の外側 prior_near×ATR 以内で
+  第7版の反応（高値・安値）があれば事象にしない（「別の高値に内包されている」、第8.1版の判定 第1回）
 - 計算の範囲：ブレイクされうる線は、直近 form_min 本の実体の上端の最高（M）から brk×ATR を引いた価格より上、
   かつ終値から brk×ATR を引いた価格より下にしかない（それより下の線は、形成 form_min 本の間に越えられている）。
   そのため、終値が M を越えた足だけを調べ、線の候補を [M − brk×ATR − 2×tip×ATR, 終値 + near×ATR + 2×tip×ATR] に限る
@@ -34,7 +36,8 @@ from breakout.data import atr_series  # noqa: E402
 
 # 既定は、2026-11-09 に F1〜F5・比較22件で選んだ設定（reports/2026-11-09-aoi-v8-prototype.md §7）
 PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0.32, w_poke=1.0,
-              min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0)
+              min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0,
+              prior_w=30, prior_near=0.0)
 
 
 def mirror(bars):
@@ -56,6 +59,7 @@ class Long:
         self.bars, self.atr, self.p = bars, atr, p
         rx = [r for r in find_reactions(bars, atr, PARAMS_V7) if r["kind"] == "H"]
         self.swing = sorted((r["conf"], r["bar"]) for r in rx)
+        self.swing_px = sorted((r["bar"], r["conf"], r["price"]) for r in rx)
         self.swing_conf = [c for c, _ in self.swing]
 
     def swings_upto(self, t):
@@ -118,6 +122,9 @@ class Long:
             blk = [s2 for s2 in kept if s2["L"] > s["L"] and c <= s2["L"] + p["brk"] * A
                    and s2["L"] - c <= p["near"] * A and s2["key"] >= s["key"]]
             if blk and p["block"]:
+                continue
+            if p["prior_near"] > 0 and any(s["first"] - p["prior_w"] <= sb < s["first"] and sc <= b - 1
+                                           and 0 < sp - s["L"] <= p["prior_near"] * A for sb, sc, sp in self.swing_px):
                 continue
             out.append(dict(b=b, L=s["L"], touches=s["reacts"], tips=s["tips"], bodies=s["bodies"],
                             pokes=s["pokes"], first=s["first"], formation=b - s["first"], atr=A,

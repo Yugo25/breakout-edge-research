@@ -101,3 +101,7 @@ indicator へのフィードバック F1〜F5（[記録](../results/aoi-feedback
 - indicator：[`tools/tradingview/aoi_break_v81.pine`](../tools/tradingview/aoi_break_v81.pine)。処理の書き写し（`check_port_v81.py`）は、OANDA の8銘柄で `tip_aoi.py` と全事象が一致。
 - 第8.1版は第7版より事象が多い：XAUUSD（Dukascopy、全期間）で 4,536件（第7版 1,957件）。
 - 未見の事象30件（探索期間、これまでの判定で見た足の前後24本を除く、買い・売り15件ずつ）の判定：[`results/aoi-v8/v81_review/`](../results/aoi-v8/v81_review/)（`tools/expert-review/make_v81_round.py`）。探索のための判定で、版を固定する最終確認ではない。
+
+## 9. 第8.1版の判定 第1回（未見30件）
+
+「呼べる」17件 / 30件（57%）で、第7版の段階0（84%）を下回った（[分析](../results/aoi-v8/v81_review/round1_analysis.md)）。「呼べない」の主な理由は「ただ前の高値（安値）が1つ反応しているだけ」（8件）。規則の候補として「反応4本以上」と「最初の反応の前30本に、線の外側 0.8×ATR 以内の高値（安値）があれば除く」を試した（`tip_aoi.py` の `min_react`・`prior_near`。既定は変えていない）。
