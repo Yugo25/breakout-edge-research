@@ -22,6 +22,9 @@
   同じ回に入れる。ブレイク直前に線へ寄っていった足（離れないままブレイク）は反発に数えない。ヒゲ先は「線 ± tip×ATR に届いた
   足を含む反発」の回数で数え、それが min_rebound 回以上の線だけを有効とする（本人：「複数本の足が触れていても、1個の高安値
   からの反発なら、意識されている価格帯ではない」、2026-11-09）
+- reset_k（第8.2版の候補、None なら brk と同じ）：線を「越えた」（リセット）とみなす実体・終値の幅。reset_k = tol_body
+  にすると、浅くても実体が線を越えた足で AOI は終わる（本人：「上の線は5本前に実体でブレイクしている」「4180 は反応の幅が
+  大きすぎる」、2026-11-09）。ブレイクの事象は、引き続き終値が brk×ATR 越えた足だけ
 - prior_near（変種、0 なら使わない）：ブレイクした線の最初の反応の前 prior_w 本に、線の外側 prior_near×ATR 以内で
   第7版の反応（高値・安値）があれば事象にしない（「別の高値に内包されている」、第8.1版の判定 第1回）
 - 計算の範囲：ブレイクされうる線は、直近 form_min 本の実体の上端の最高（M）から brk×ATR を引いた価格より上、
@@ -42,7 +45,7 @@ from breakout.data import atr_series  # noqa: E402
 # 既定は、2026-11-09 に F1〜F5・比較22件で選んだ設定（reports/2026-11-09-aoi-v8-prototype.md §7）
 PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0.32, w_poke=1.0,
               min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0,
-              prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0)
+              prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0, reset_k=None)
 
 
 def mirror(bars):
@@ -54,7 +57,8 @@ def body_hi(x):
 
 
 def crossed(x, L, A, p):
-    return x["c"] > L + p["brk"] * A or body_hi(x) > L + p["brk"] * A
+    k = p["brk"] if p.get("reset_k") is None else p["reset_k"]
+    return x["c"] > L + k * A or body_hi(x) > L + k * A
 
 
 class Long:
@@ -62,6 +66,8 @@ class Long:
 
     def __init__(self, bars, atr, p):
         self.bars, self.atr, self.p = bars, atr, p
+        if p.get("reset_k") is not None:
+            assert p["reset_k"] <= p["brk"]
         rx = [r for r in find_reactions(bars, atr, PARAMS_V7) if r["kind"] == "H"]
         self.swing = sorted((r["conf"], r["bar"]) for r in rx)
         self.swing_px = sorted((r["bar"], r["conf"], r["price"]) for r in rx)
@@ -127,7 +133,8 @@ class Long:
             M = max(body_hi(bars[q]) for q in range(b - p["form_min"], b))
             if not c > M:
                 continue
-            lo_L = M - (p["brk"] + 2 * p["tip"]) * A
+            k = p["brk"] if p.get("reset_k") is None else p["reset_k"]
+            lo_L = M - (k + 2 * p["tip"]) * A
             hi_L = c + (p["near"] + 2 * p["tip"]) * A
             swings = self.swings_upto(b - 1)
             cands = sorted({v for q in range(b - p["form_max"], b) for v in (bars[q]["h"], body_hi(bars[q]))

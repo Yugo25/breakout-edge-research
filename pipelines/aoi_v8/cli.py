@@ -13,5 +13,10 @@ def parse(argv, extra=()):
     p = dict(p)
     ex = {k: kv.pop(k) for k in extra if k in kv}
     for k, v in kv.items():
-        p[k] = (v.lower() in ("1", "true")) if isinstance(p[k], bool) else type(p[k])(v)
+        if isinstance(p[k], bool):
+            p[k] = v.lower() in ("1", "true")
+        elif p[k] is None:
+            p[k] = None if v.lower() == "none" else float(v)
+        else:
+            p[k] = type(p[k])(v)
     return mod, p, name, ex
