@@ -1,0 +1,401 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// 1hブレイク手法：AOI の検出とブレイクの判定（検出の第7版。第6版にも切り替えられる）
+//
+// src/breakout/aoi.py（仕様 docs/algorithms/aoi-detection.md）を TradingView に移したもの。
+// 研究の結果を作った Python の実装が正で、この indicator は表示用。対応の確かめ方は tools/tradingview/README.md。
+// 1時間足で使う（パラメータは1時間足で決めた）。
+//
+// 判定時点 t はブレイク足 b の1本前。t までに確定した反応だけで AOI を作り、b の終値でブレイクを判定する。
+//@version=6
+indicator("1hブレイク AOI（検出 第7版）", shorttitle = "AOI v7", overlay = true, max_bars_back = 500,
+     max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ───── 入力
+ver        = input.string("第7版", "検出の版", options = ["第7版", "第6版"],
+     tooltip = "第7版：終値が帯の端を越え、かつ AOI の価格（反応の中央値）から 0.32×ATR 以上離れたらブレイク。第6版：終値が帯の端 + 0.1×ATR を越えたらブレイク")
+calcBars   = input.int(3000, "ブレイクを判定する本数（直近）", minval = 200, maxval = 20000)
+showBreaks = input.bool(true, "ブレイクされた AOI を表示")
+showChain  = input.bool(true, "連続事象（20本以内に同じ向きの事象がある）も表示")
+showReact  = input.bool(false, "AOI の反応に印をつける")
+showCand   = input.bool(true, "まだブレイクされていない AOI 候補を表示（最新の足）")
+maxCand    = input.int(3, "候補の数（向きごと）", minval = 1, maxval = 10)
+colL       = input.color(color.teal, "買い（上抜け）")
+colS       = input.color(color.red, "売り（下抜け）")
+
+// ───── パラメータ（aoi.py の PARAMS_V6 / PARAMS_V7。変えると研究の定義と別物になる）
+K          = 3      // 反応：左側 k 本より高い高値（低い安値）
+THETA      = 1.0    // 反応：その高値を越える前に THETA×ATR 下がったら反応
+REACT_LOOK = 30     // 反応の下げを探す本数
+W          = 0.5    // 反応の高値が W×ATR 以内に集まっていたら同じ AOI
+OVERSHOOT  = 1.0    // ヒゲの反応：帯の端の外 OVERSHOOT×ATR 以内
+EXT        = 0.1    // ヒゲの反応の実体の許容幅（第6版ではブレイクの越え幅にも使う）
+BODY_TOL   = 0.3    // 実体でのブレイク：実体が端 + BODY_TOL×ATR を越える
+FORM_MIN   = 10     // 形成期間（最初の反応からブレイク足までの本数）
+FORM_MAX   = 50
+LOOKBACK   = 150    // 反応を遡って集める本数
+MIN_REACT  = 2      // 反応回数の下限（ヒゲの反応を除いて数える）
+HORIZON    = 20     // 連続事象の印に使う本数
+isV7       = ver == "第7版"
+BRK        = isV7 ? 0.0 : EXT
+float BRK_PRICE = isV7 ? 0.32 : na
+
+// ATR(14)：真の値幅の単純平均（data.py の atr_series と同じ）
+atr = ta.sma(ta.tr(true), 14)
+hh3 = ta.highest(high, K)[1]
+ll3 = ta.lowest(low, K)[1]
+
+// ───── 反応の一覧（確定したものだけ）と、確定待ちの高値・安値
+var pBar   = array.new<int>()
+var pPrice = array.new<float>()
+var pBody  = array.new<float>()
+var pKind  = array.new<int>()     // 1 = 高値、-1 = 安値
+var pAtr   = array.new<float>()
+var rConf  = array.new<int>()     // 確定した足
+var rBar   = array.new<int>()     // 高値（安値）の足
+var rPrice = array.new<float>()
+var rBody  = array.new<float>()   // その足の実体の端
+var rKind  = array.new<int>()
+
+// ───── 補助
+bodyHi(int off) => math.max(open[off], close[off])
+bodyLo(int off) => math.min(open[off], close[off])
+
+// ブレイクとみなす終値の線：端 + BRK×ATR。第7版では AOI の価格 + 0.32×ATR と遠いほう（R7）
+closeLine(float edge, int d, float A, float price) =>
+    float ln = edge + d * BRK * A
+    if not na(BRK_PRICE) and not na(price)
+        float alt = price + d * BRK_PRICE * A
+        ln := d == 1 ? math.max(ln, alt) : math.min(ln, alt)
+    ln
+
+// 足 q が実体で AOI を越えているか（R4）
+beyond(int q, float edge, int d, float A, float price) =>
+    int off = bar_index - q
+    float kb = math.max(BODY_TOL, BRK)
+    float ln = closeLine(edge, d, A, price)
+    d == 1 ? (close[off] > ln or bodyHi(off) > edge + kb * A) : (close[off] < ln or bodyLo(off) < edge - kb * A)
+
+// 価格順に並べた反応のまとまり [s, e] から、足 b の AOI を作る（aoi.py の zone_candidate）。
+// needBreak = false のときは、ブレイクの条件（R7）だけを外す（候補の表示用）。
+zoneCandidate(int b, int d, float A, array<int> cBar, array<float> cPrice, array<float> cBody, int s, int e, bool needBreak) =>
+    bool ok = true
+    int n = array.size(cPrice)
+    float tol = EXT * A
+    // R5 リセット：実体で AOI を越えた最後の足より前の反応を除く（まとまりの中央値を価格の代わりに使う）
+    float edge0 = d == 1 ? array.get(cPrice, e) : array.get(cPrice, s)
+    gp = array.new<float>()
+    for i = s to e
+        array.push(gp, array.get(cPrice, i))
+    float price0 = array.median(gp)
+    int lo = math.max(0, b - LOOKBACK)
+    int reset = lo
+    for q = b - 1 to lo
+        if beyond(q, edge0, d, A, price0)
+            reset := q + 1
+            break
+    // 帯の内側の反応（リセット後）
+    float top = na
+    float bot = na
+    int nCore = 0
+    int first = b
+    rsP = array.new<float>()
+    rsB = array.new<int>()
+    for i = s to e
+        int rb = array.get(cBar, i)
+        if rb >= reset
+            float pr = array.get(cPrice, i)
+            nCore += 1
+            top := na(top) ? pr : math.max(top, pr)
+            bot := na(bot) ? pr : math.min(bot, pr)
+            array.push(rsP, pr)
+            array.push(rsB, rb)
+            first := math.min(first, rb)
+    if nCore < MIN_REACT
+        ok := false
+    // R3 ヒゲの反応
+    if ok
+        for i = 0 to n - 1
+            int rb = array.get(cBar, i)
+            if (i < s or i > e) and rb >= reset
+                float pr = array.get(cPrice, i)
+                float bd = array.get(cBody, i)
+                bool isExtra = d == 1 ? (pr > top and pr <= top + OVERSHOOT * A and bd <= top + tol) : (pr >= bot - OVERSHOOT * A and pr < bot and bd >= bot - tol)
+                if isExtra
+                    array.push(rsP, pr)
+                    array.push(rsB, rb)
+                    first := math.min(first, rb)
+    float price = ok ? array.median(rsP) : na
+    // R6 形成期間
+    if ok
+        int form = b - first
+        if form < FORM_MIN or form > FORM_MAX
+            ok := false
+    if ok
+        for i = 0 to n - 1
+            int rb = array.get(cBar, i)
+            if (i < s or i > e) and rb >= reset and rb < b - FORM_MAX
+                float pr = array.get(cPrice, i)
+                float bd = array.get(cBody, i)
+                bool hit = d == 1 ? (pr >= top - W * A and pr <= top + OVERSHOOT * A and bd <= top + tol) : (pr >= bot - OVERSHOOT * A and pr <= bot + W * A and bd >= bot - tol)
+                if hit
+                    ok := false
+                    break
+    // R7 ブレイク
+    float edge = d == 1 ? top : bot
+    float bl = ok ? closeLine(edge, d, A, price) : na
+    if ok and needBreak
+        if not (d == 1 ? close > bl : close < bl)
+            ok := false
+    // R8 有効性：最初の反応から b-1 まで、実体でのブレイクがない
+    if ok
+        for q = first to b - 1
+            if beyond(q, edge, d, A, price)
+                ok := false
+                break
+    [ok, top, bot, price, first, array.size(rsP), bl, rsB, rsP]
+
+// ───── 1. 反応を更新する（aoi.py の find_reactions を足ごとに進める）
+for i = array.size(pBar) - 1 to 0
+    if i < 0
+        break
+    int pb = array.get(pBar, i)
+    float pp = array.get(pPrice, i)
+    int pk = array.get(pKind, i)
+    float pa = array.get(pAtr, i)
+    bool drop = false
+    if bar_index - pb > REACT_LOOK
+        drop := true
+    else if pk == 1
+        if high > pp
+            drop := true
+        else if low <= pp - THETA * pa
+            array.push(rConf, bar_index)
+            array.push(rBar, pb)
+            array.push(rPrice, pp)
+            array.push(rBody, array.get(pBody, i))
+            array.push(rKind, 1)
+            drop := true
+    else
+        if low < pp
+            drop := true
+        else if high >= pp + THETA * pa
+            array.push(rConf, bar_index)
+            array.push(rBar, pb)
+            array.push(rPrice, pp)
+            array.push(rBody, array.get(pBody, i))
+            array.push(rKind, -1)
+            drop := true
+    if drop
+        array.remove(pBar, i)
+        array.remove(pPrice, i)
+        array.remove(pBody, i)
+        array.remove(pKind, i)
+        array.remove(pAtr, i)
+// この足の高値・安値を、確定待ちに加える
+if bar_index >= K and not na(atr)
+    if high > hh3
+        array.push(pBar, bar_index)
+        array.push(pPrice, high)
+        array.push(pBody, math.max(open, close))
+        array.push(pKind, 1)
+        array.push(pAtr, atr)
+    if low < ll3
+        array.push(pBar, bar_index)
+        array.push(pPrice, low)
+        array.push(pBody, math.min(open, close))
+        array.push(pKind, -1)
+        array.push(pAtr, atr)
+// もう使わない古い反応を捨てる
+if array.size(rBar) > 0
+    for i = array.size(rBar) - 1 to 0
+        if array.get(rBar, i) < bar_index - LOOKBACK - 2
+            array.remove(rConf, i)
+            array.remove(rBar, i)
+            array.remove(rPrice, i)
+            array.remove(rBody, i)
+            array.remove(rKind, i)
+
+// 足 b で、向き d の AOI を探す。needBreak = true なら最良の1件、false なら全候補を返す
+scan(int b, float A, int d, bool needBreak) =>
+    cP = array.new<float>()
+    cB = array.new<int>()
+    cBd = array.new<float>()
+    int nr = array.size(rConf)
+    if nr > 0
+        for i = 0 to nr - 1
+            if array.get(rKind, i) == d and array.get(rConf, i) <= b - 1 and array.get(rBar, i) >= b - LOOKBACK
+                array.push(cP, array.get(rPrice, i))
+                array.push(cB, array.get(rBar, i))
+                array.push(cBd, array.get(rBody, i))
+    oTop = array.new<float>()
+    oBot = array.new<float>()
+    oPrice = array.new<float>()
+    oFirst = array.new<int>()
+    oN = array.new<int>()
+    oBl = array.new<float>()
+    int m = array.size(cP)
+    if m >= MIN_REACT
+        idx = array.sort_indices(cP, order.ascending)
+        sP = array.new<float>()
+        sB = array.new<int>()
+        sBd = array.new<float>()
+        for i = 0 to m - 1
+            int j = array.get(idx, i)
+            array.push(sP, array.get(cP, j))
+            array.push(sB, array.get(cB, j))
+            array.push(sBd, array.get(cBd, j))
+        for s = 0 to m - 1
+            int e = s
+            while e + 1 < m and array.get(sP, e + 1) - array.get(sP, s) <= W * A
+                e += 1
+            if e - s + 1 >= MIN_REACT
+                // 速くするための前処理：形成期間が50本以内なら、帯の内側の反応が2回以上 b-50 本以降にある
+                int recent = 0
+                for i = s to e
+                    if array.get(sB, i) >= b - FORM_MAX
+                        recent += 1
+                bool pre = recent >= MIN_REACT
+                if pre and needBreak
+                    pre := d == 1 ? close > array.get(sP, s) : close < array.get(sP, e)
+                if pre
+                    [ok, top, bot, price, first, nrs, bl, rsB, rsP] = zoneCandidate(b, d, A, sB, sP, sBd, s, e, needBreak)
+                    if ok
+                        array.push(oTop, top)
+                        array.push(oBot, bot)
+                        array.push(oPrice, price)
+                        array.push(oFirst, first)
+                        array.push(oN, nrs)
+                        array.push(oBl, bl)
+    [oTop, oBot, oPrice, oFirst, oN, oBl]
+
+// ───── 2. ブレイクの判定（確定した足だけ）
+var int lastLong = -100000
+var int lastShort = -100000
+bool evLong = false
+bool evShort = false
+if barstate.isconfirmed and bar_index >= last_bar_index - calcBars and bar_index > LOOKBACK and not na(atr[1])
+    float A = atr[1]
+    int bestD = 0
+    int bestN = -1
+    float bestW = na
+    float bTop = na
+    float bBot = na
+    float bPrice = na
+    int bFirst = na
+    for dd = 0 to 1
+        int d = dd == 0 ? 1 : -1
+        [oTop, oBot, oPrice, oFirst, oN, oBl] = scan(bar_index, A, d, true)
+        int k = array.size(oTop)
+        if k > 0
+            for i = 0 to k - 1
+                int nn = array.get(oN, i)
+                float wd = array.get(oTop, i) - array.get(oBot, i)
+                // R9：反応回数が多く、次に幅の狭い AOI
+                if nn > bestN or (nn == bestN and wd < bestW)
+                    bestD := d
+                    bestN := nn
+                    bestW := wd
+                    bTop := array.get(oTop, i)
+                    bBot := array.get(oBot, i)
+                    bPrice := array.get(oPrice, i)
+                    bFirst := array.get(oFirst, i)
+    if bestD != 0
+        bool chain = bestD == 1 ? bar_index - lastLong <= HORIZON : bar_index - lastShort <= HORIZON
+        if bestD == 1
+            lastLong := bar_index
+            evLong := true
+        else
+            lastShort := bar_index
+            evShort := true
+        if showBreaks and (showChain or not chain)
+            color c = bestD == 1 ? colL : colS
+            int tp = chain ? 70 : 0
+            box.new(bFirst, bTop, bar_index, bBot, border_color = color.new(c, 40 + tp / 2), bgcolor = color.new(c, 88))
+            line.new(bFirst, bPrice, bar_index, bPrice, color = color.new(c, tp), width = 1, style = line.style_dotted)
+            string txt = (bestD == 1 ? "上抜け" : "下抜け") + (chain ? "（連続）" : "") + "\n反応" + str.tostring(bestN) + "回 形成" + str.tostring(bar_index - bFirst) + "本"
+            label.new(bar_index, bestD == 1 ? low : high, txt, style = bestD == 1 ? label.style_label_up : label.style_label_down,
+                 color = color.new(c, tp), textcolor = color.white, size = size.small)
+        if showReact
+            // AOI の反応（帯の内側と、R3 のヒゲの反応）に印
+            int nr = array.size(rConf)
+            if nr > 0
+                for i = 0 to nr - 1
+                    int rb = array.get(rBar, i)
+                    float rp = array.get(rPrice, i)
+                    float rbd = array.get(rBody, i)
+                    if array.get(rKind, i) == bestD and array.get(rConf, i) <= bar_index - 1 and rb >= bFirst
+                        bool inside = rp >= bBot and rp <= bTop
+                        bool wick = bestD == 1 ? (rp > bTop and rp <= bTop + OVERSHOOT * A and rbd <= bTop + EXT * A) : (rp < bBot and rp >= bBot - OVERSHOOT * A and rbd >= bBot - EXT * A)
+                        if inside or wick
+                            label.new(rb, rp, "", style = label.style_circle, color = bestD == 1 ? colL : colS, size = size.tiny)
+
+alertcondition(evLong, "AOI 上抜け", "AOI を上抜けた（検出 第7版）：{{ticker}} {{close}}")
+alertcondition(evShort, "AOI 下抜け", "AOI を下抜けた（検出 第7版）：{{ticker}} {{close}}")
+
+// ───── 3. まだブレイクされていない AOI 候補（最新の足）
+// 最新の足が形成中なら、その足の終値が線を越えればブレイク。足が閉じていれば（休場など）、次の足について見る。
+var candBoxes = array.new<box>()
+var candLines = array.new<line>()
+var candLabels = array.new<label>()
+if barstate.islast and showCand
+    for bx in candBoxes
+        box.delete(bx)
+    for ln in candLines
+        line.delete(ln)
+    for lb in candLabels
+        label.delete(lb)
+    array.clear(candBoxes)
+    array.clear(candLines)
+    array.clear(candLabels)
+    int b = barstate.isconfirmed ? bar_index + 1 : bar_index
+    float A = barstate.isconfirmed ? atr : atr[1]
+    if not na(A)
+        for dd = 0 to 1
+            int d = dd == 0 ? 1 : -1
+            [oTop, oBot, oPrice, oFirst, oN, oBl] = scan(b, A, d, false)
+            // 同じ帯を1つにまとめ、反応回数の多い順に maxCand 件
+            uTop = array.new<float>()
+            uBot = array.new<float>()
+            uPrice = array.new<float>()
+            uFirst = array.new<int>()
+            uN = array.new<int>()
+            uBl = array.new<float>()
+            int k = array.size(oTop)
+            if k > 0
+                for i = 0 to k - 1
+                    bool dup = false
+                    int u = array.size(uTop)
+                    if u > 0
+                        for j = 0 to u - 1
+                            if array.get(uTop, j) == array.get(oTop, i) and array.get(uBot, j) == array.get(oBot, i)
+                                dup := true
+                                break
+                    if not dup
+                        array.push(uTop, array.get(oTop, i))
+                        array.push(uBot, array.get(oBot, i))
+                        array.push(uPrice, array.get(oPrice, i))
+                        array.push(uFirst, array.get(oFirst, i))
+                        array.push(uN, array.get(oN, i))
+                        array.push(uBl, array.get(oBl, i))
+            int shown = 0
+            while array.size(uN) > 0 and shown < maxCand
+                int bi = 0
+                for j = 0 to array.size(uN) - 1
+                    if array.get(uN, j) > array.get(uN, bi)
+                        bi := j
+                color c = d == 1 ? colL : colS
+                float t0 = array.get(uTop, bi)
+                float b0 = array.get(uBot, bi)
+                float bl = array.get(uBl, bi)
+                int f0 = array.get(uFirst, bi)
+                array.push(candBoxes, box.new(f0, t0, bar_index + 8, b0, border_color = color.new(c, 30), bgcolor = color.new(c, 80), border_style = line.style_dashed))
+                array.push(candLines, line.new(f0, bl, bar_index + 8, bl, color = c, width = 1, style = line.style_dashed))
+                string txt = (d == 1 ? "上抜けの線 " : "下抜けの線 ") + str.tostring(bl, format.mintick) + "\n反応" + str.tostring(array.get(uN, bi)) + "回 形成" + str.tostring(b - f0) + "本"
+                array.push(candLabels, label.new(bar_index + 8, bl, txt, style = label.style_label_left, color = color.new(c, 20), textcolor = color.white, size = size.small))
+                array.remove(uTop, bi)
+                array.remove(uBot, bi)
+                array.remove(uPrice, bi)
+                array.remove(uFirst, bi)
+                array.remove(uN, bi)
+                array.remove(uBl, bi)
+                shown += 1
