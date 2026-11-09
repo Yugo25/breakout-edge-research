@@ -1,4 +1,4 @@
-"""第8版の候補を、フィードバック F1〜F5（results/aoi-feedback/）と照らし合わせる。
+"""第8版の候補を、フィードバック F1〜F20（results/aoi-feedback/）と照らし合わせる（F7 は表示、F16 はまだブレイクしていない線なので除く）。
 
 使い方: python3 pipelines/aoi_v8/check_feedback.py [algo=v8|v81] [key=value ...]   例: algo=v81 tip=0.2
 """
@@ -43,6 +43,21 @@ CASES = [
     dict(id="F9", sym="SPX500USD", rng=(2062, 2063), absent=[("short", (2062, 2062), 7523, 7533)]),   # 11-03 20:00 の 7528
     dict(id="F9", sym="SPX500USD", rng=(1780, 1781), absent=[("short", (1780, 1780), 7684, 7694)]),   # 10-16 13:00 の 7688
     dict(id="F9", sym="JP225USD", rng=(2062, 2063), absent=[("short", (2062, 2062), 61900, 62050)]),  # 11-03 20:00 の 61960
+    # F10〜F20（2026-11-09、第8.3版の indicator）。expect_any=(向き, 足の範囲, 線の下限, 線の上限)：範囲のどこかで出ること
+    dict(id="F10", sym="AUDUSD", rng=(2197, 2198), expect=[("short", 2197, 0.70010, 0.70035, None)]),        # 11-05 09:00 の 0.70020
+    dict(id="F11", sym="XAUUSD", extra=FB / "XAUUSD_1h_2026-11-06_2026-11-09.json", rng=(2151, 2152),
+         expect=[("long", 2151, 4128, 4134, None)]),                                                        # 11-09 14:00 の 4130
+    dict(id="F12", sym="XAUUSD", rng=(1977, 1986), expect_any=[("short", (1977, 1985), 4019, 4030)]),        # 10-29 の 4028
+    dict(id="F13", sym="GBPUSD", rng=(2148, 2149), absent=[("long", (2148, 2148), 1.3415, 1.3420)]),        # 11-03 08:00 の 1.34176
+    dict(id="F14", sym="NZDUSD", rng=(2208, 2209), absent=[("short", (2208, 2208), 0.5589, 0.5594)]),       # 11-05 20:00 の 0.55915
+    dict(id="F15", sym="EURJPY", extra=FB / "EURJPY_1h_2026-11-06_2026-11-09.json", rng=(2251, 2252),
+         absent=[("long", (2251, 2251), 177.08, 177.16)]),                                                  # 11-09 15:00 の 177.125
+    dict(id="F17", sym="EURUSD", rng=(2076, 2077), absent=[("short", (2076, 2076), 1.1132, 1.1138)]),       # 10-29 08:00 の 1.11350
+    dict(id="F18", sym="EURUSD", rng=(1955, 1956), absent=[("short", (1955, 1955), 1.1212, 1.1217)]),       # 10-22 07:00 の 1.12140
+    dict(id="F18", sym="EURUSD", rng=(2005, 2006), absent=[("short", (2005, 2005), 1.1188, 1.1193)]),       # 10-26 09:00 の 1.11900
+    dict(id="F19", sym="EURUSD", rng=(1856, 1857), absent=[("long", (1856, 1856), 1.1238, 1.1244)]),        # 10-16 04:00 の 1.12410
+    dict(id="F20", sym="EURUSD", rng=(1794, 1795), absent=[("long", (1794, 1794), 1.1194, 1.1200)]),        # 10-13 14:00 の 1.11973
+    dict(id="F20", sym="EURUSD", rng=(1801, 1802), absent=[("long", (1801, 1801), 1.1201, 1.1207)]),        # 10-13 21:00 の 1.12035
 ]
 
 
@@ -75,6 +90,11 @@ def main():
             elif user:
                 score["fn"] += len(user)
             print(msg)
+        for d, (b0, b1), lo, hi in c.get("expect_any", []):
+            score["expect_n"] += 1
+            hit = [e for e in ev if e["dir"] == d and b0 <= e["b"] <= b1 and lo <= e["L"] <= hi]
+            score["expect_ok"] += bool(hit)
+            print(f"  期待（範囲のどこか） {d} {ts(b0)}〜{ts(b1)} 線 {lo}〜{hi}: {'○' if hit else '×'}")
         for d, (b0, b1), lo, hi in c.get("absent", []):
             score["absent_n"] += 1
             hit = [e for e in ev if e["dir"] == d and b0 <= e["b"] <= b1 and lo <= e["L"] <= hi]

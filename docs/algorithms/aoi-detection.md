@@ -127,6 +127,13 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 - **再現**：`PARAMS_V6`・`VERSION_V6` で第6版を、`PARAMS_V7`（= `PARAMS`）で第7版を検出する。回帰テストの指紋は、第6版が [`results/rp001/fingerprints.json`](../../results/rp001/fingerprints.json)、第7版が [`results/rp004/fingerprints.json`](../../results/rp004/fingerprints.json)。
 - **AOI判定（段階0のやり直し）**：変わった事象を厚めにした50件で「呼べる」42件（84%、95%信頼区間 71〜92%）。基準80%を満たし、2026-11-07 に固定した。ただし第6版にない帯（探索期間の約9%）は 10/15（67%）で、「別の価格の方がふさわしい」が多かった（[RP-004 §3.1](../research-plans/004-break-quality.md)）。
 
+### 5.4 第8版の候補（探索中、2026-11-09〜）
+
+第7版は固定したまま、本人のフィードバックと判定ページで、ヒゲ先・接触で引く線の AOI を探っている（第8版〜第8.4版の候補）。
+固定していないので、この仕様書の規則（§3）は第7版のまま。候補の規則は、コードの説明（`pipelines/aoi_v8/tip_aoi.py`、`pipelines/aoi_v8/v84.py`）と
+[レポート](../../reports/2026-11-09-aoi-v8-prototype.md)（§7・§10・§12〜§14）、決めたことは [決定記録](../decision-log.md)「AOI検出 第8版の準備」にある。
+候補を固定するときは、この仕様書に第8版として書き、§6 の手順に従う。
+
 ## 6. 変えるときの手順
 
 1. 変える理由と内容を、研究計画の検証プロトコルの変更履歴と [`docs/decision-log.md`](../decision-log.md) に書く。
