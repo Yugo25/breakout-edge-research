@@ -1,6 +1,6 @@
 """第8版の候補を、フィードバック F1〜F5（results/aoi-feedback/）と照らし合わせる。
 
-使い方: python3 pipelines/aoi_v8/check_feedback.py [key=value ...]   例: min_touch=2 away=0.3
+使い方: python3 pipelines/aoi_v8/check_feedback.py [algo=v8|v81] [key=value ...]   例: algo=v81 tip=0.2
 """
 import datetime as dt
 import sys
@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "tools/feedback"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import diagnose as D  # noqa: E402
 import line_aoi as V  # noqa: E402
+import common  # noqa: E402
 
 TZ = ZoneInfo("America/Toronto")
 FB = ROOT / "results/aoi-feedback/data"
@@ -31,19 +32,18 @@ CASES = [
 
 
 def main():
-    p = dict(V.PARAMS)
-    for a in sys.argv[1:]:
-        k, v = a.split("=")
-        p[k] = type(p[k])(v) if not isinstance(p[k], bool) else v.lower() in ("1", "true")
-    print("params", p)
+    mod, p, name, _ = common.parse(sys.argv[1:])
+    print("algo", name, "params", p)
     score = dict(expect_ok=0, expect_n=0, absent_ok=0, absent_n=0, tp=0, fp=0, fn=0)
     for c in CASES:
         bars = D.load(c["sym"], c.get("extra"))
         ts = lambda i: dt.datetime.fromtimestamp(bars[i]["t"], TZ).strftime("%m-%d %H:%M")  # noqa: E731
-        ev, atr = V.detect(bars, p, range(*c["rng"]))
+        ev, atr = mod.detect(bars, p, range(*c["rng"]))
         print(f"\n== {c['id']} {c['sym']}")
         for e in ev:
-            bl = f" 上の線 {e['blocker']:.6g}（反応{len(e['blocker_touches'])}）" if e["blocker"] is not None else ""
+            bl = f" 上の線 {e['blocker']:.6g}（反応{len(e['blocker_touches'])}）" if e.get("blocker") is not None else ""
+            if "tips" in e:
+                bl += f" ヒゲ先{len(e['tips'])} 実体の端{len(e['bodies'])}"
             print(f"  事象 足{e['b']} {ts(e['b'])} {e['dir']} 線 {e['L']:.6g} 反応{len(e['touches'])} はみ出し{len(e['pokes'])} 形成{e['formation']}{bl}")
             print(f"     反応: {', '.join(ts(q) for q in e['touches'])}")
         for d, b, lo, hi, user in c.get("expect", []):

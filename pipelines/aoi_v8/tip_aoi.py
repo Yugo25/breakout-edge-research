@@ -1,0 +1,132 @@
+"""AOI 検出 第8.1版の候補（探索中・未固定）：ヒゲ先の線。
+
+第8版の候補（line_aoi.py、実体の天井の線）を、線の比較 第1回（results/aoi-v8/compare_review/round1_analysis.md）と
+本人の確認（2026-11-09：「AOI の価格はヒゲ先が最もそろう価格。実体の端のそろいも見る」「複数の AOI を同じ足で抜けたら、
+直前まで値動きがいた AOI」）で直したもの。買い（上抜け）で書き、売りは上下反転して同じ処理を通す。
+
+- 線 L の候補：直近 form_max 本の足の高値と、実体の上端
+- 越えた足（リセット・ブレイク共通）：終値、または実体が L + brk×ATR を越えた足
+- 反応：リセット後の足で、実体の上端が L + tol_body×ATR 以下で止まり、次のどちらか
+    (a) 高値が L − tol_touch×ATR 以上に届いた足。ただし、リセット後に一度線から離れた（高値 < L − away×ATR）後の足
+    (b) 第7版の反応（左3本より高い高値から θ×ATR 下がった足。判定時点までに確定）で、高値が L − swing_w×ATR 以上
+- ヒゲ先：反応のうち、高値が L ± tip×ATR にある足。実体の端：反応のうち、実体の上端が L ± tip×ATR にある足
+- はみ出し：リセット後、実体の上端が L + tol_body×ATR を越えたが、越えた足には届かない足
+- 有効な線：反応 min_react 本以上、ヒゲ先 min_tips 本以上、形成期間（最初の反応からブレイク足まで）form_min〜form_max 本
+- 線の良さ：(ヒゲ先の数 − w_poke×はみ出しの数, 実体の端の数) の大きい順。近い線（2×tip×ATR 以内）は良いほうだけ残す
+  （はみ出しは「実体が越えられなかった線」に反する。F2 では、ヒゲ先がそろうが実体に越えられた 1.1218 ではなく 1.1215）
+- ブレイク：足 b の終値が L + brk×ATR を越える
+- 選択：ブレイクされた線のうち、いちばん内側（買いでは低い）の線＝直前まで値動きがいた AOI（q21・F3）
+- block（C5）：ブレイク足の終値の上 near×ATR 以内に、まだ越えられていない、良さが同じか上の線があれば事象にしない（F5、内包）
+"""
+import bisect
+import datetime as dt
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+from breakout.aoi import PARAMS_V7, find_reactions  # noqa: E402
+from breakout.data import atr_series  # noqa: E402
+
+PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.15, brk=0.32, w_poke=2.0,
+              min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0)
+
+
+def mirror(bars):
+    return [dict(t=x["t"], o=-x["o"], h=-x["l"], l=-x["h"], c=-x["c"]) for x in bars]
+
+
+def body_hi(x):
+    return max(x["o"], x["c"])
+
+
+def crossed(x, L, A, p):
+    return x["c"] > L + p["brk"] * A or body_hi(x) > L + p["brk"] * A
+
+
+class Long:
+    """買いの判定。bars は上下反転済みのこともある。"""
+
+    def __init__(self, bars, atr, p):
+        self.bars, self.atr, self.p = bars, atr, p
+        rx = [r for r in find_reactions(bars, atr, PARAMS_V7) if r["kind"] == "H"]
+        self.swing = sorted((r["conf"], r["bar"]) for r in rx)
+        self.swing_conf = [c for c, _ in self.swing]
+
+    def swings_upto(self, t):
+        return {b for _, b in self.swing[:bisect.bisect_right(self.swing_conf, t)]}
+
+    def line_state(self, b, L, A, swings):
+        bars, p = self.bars, self.p
+        lo = max(0, b - p["lookback"])
+        r = lo - 1
+        for q in range(b - 1, lo - 1, -1):
+            if crossed(bars[q], L, A, p):
+                r = q
+                break
+        q0 = next((q for q in range(r + 1, b) if bars[q]["h"] < L - p["away"] * A), b)
+        reacts, pokes = [], []
+        for q in range(r + 1, b):
+            x = bars[q]
+            if body_hi(x) > L + p["tol_body"] * A:
+                pokes.append(q)
+                continue
+            touch = q > q0 and x["h"] >= L - p["tol_touch"] * A
+            swing = q in swings and x["h"] >= L - p["swing_w"] * A
+            if touch or swing:
+                reacts.append(q)
+        if len(reacts) < p["min_react"]:
+            return None
+        tips = [q for q in reacts if abs(bars[q]["h"] - L) <= p["tip"] * A]
+        bodies = [q for q in reacts if abs(body_hi(bars[q]) - L) <= p["tip"] * A]
+        if len(tips) < p["min_tips"]:
+            return None
+        return dict(L=L, reacts=reacts, tips=tips, bodies=bodies, pokes=pokes, first=reacts[0], reset=r,
+                    key=(len(tips) - self.p["w_poke"] * len(pokes), len(bodies)))
+
+    def events(self, b_range):
+        bars, p = self.bars, self.p
+        out = []
+        for b in b_range:
+            A = self.atr[b - 1]
+            if not A or b - p["form_max"] < 1:
+                continue
+            swings = self.swings_upto(b - 1)
+            cands = sorted({v for q in range(b - p["form_max"], b) for v in (bars[q]["h"], body_hi(bars[q]))})
+            states = [s for s in (self.line_state(b, L, A, swings) for L in cands) if s]
+            states = [s for s in states if b - s["first"] <= p["form_max"]]   # 形成の下限はブレイクする線だけに課す
+            kept = []                       # 近い線は良いほうだけ
+            for s in sorted(states, key=lambda s: s["key"], reverse=True):
+                if all(abs(s["L"] - k["L"]) > 2 * p["tip"] * A for k in kept):
+                    kept.append(s)
+            c = bars[b]["c"]
+            broken = [s for s in kept if c > s["L"] + p["brk"] * A and b - s["first"] >= p["form_min"]]
+            if not broken:
+                continue
+            s = min(broken, key=lambda s: s["L"])
+            blk = [s2 for s2 in kept if s2["L"] > s["L"] and c <= s2["L"] + p["brk"] * A
+                   and s2["L"] - c <= p["near"] * A and s2["key"] >= s["key"]]
+            if blk and p["block"]:
+                continue
+            out.append(dict(b=b, L=s["L"], touches=s["reacts"], tips=s["tips"], bodies=s["bodies"],
+                            pokes=s["pokes"], first=s["first"], formation=b - s["first"], atr=A,
+                            score=s["key"], blocker=blk[0]["L"] if blk else None,
+                            blocker_touches=blk[0]["reacts"] if blk else None))
+        return out
+
+
+def detect(bars, p=PARAMS, b_range=None):
+    atr = atr_series(bars, 14)
+    rng = b_range if b_range is not None else range(p["form_min"] + 1, len(bars))
+    out = []
+    for d, bs in ((1, bars), (-1, mirror(bars))):
+        for e in Long(bs, atr, p).events(rng):
+            e["dir"] = "long" if d == 1 else "short"
+            e["L"] *= d
+            e["time_utc"] = dt.datetime.fromtimestamp(bars[e["b"]]["t"], dt.timezone.utc).strftime("%Y-%m-%d %H:%M")
+            out.append(e)
+    by_b = {}
+    for e in out:      # 同じ足で買いと売りが両方あれば、ヒゲ先の多いほう
+        if e["b"] not in by_b or e["score"] > by_b[e["b"]]["score"]:
+            by_b[e["b"]] = e
+    return [by_b[b] for b in sorted(by_b)], atr
