@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import line_aoi as V  # noqa: E402
-import common  # noqa: E402
+import cli  # noqa: E402
 from breakout.data import load_bars  # noqa: E402
 
 ROUNDS = [("rp001", 1, "第1版"), ("rp001", 3, "第3版"), ("rp001", 5, "第6版"), ("rp004", 1, "第7版")]
@@ -44,7 +44,7 @@ def classify(bars, it, p, near=0.25, win=2, mod=V):
 
 
 def main():
-    mod, p, name, ex = common.parse(sys.argv[1:], extra=("match",))
+    mod, p, name, ex = cli.parse(sys.argv[1:], extra=("match",))
     match = float(ex.get("match", 0.25))          # 帯の近さの許容（ATR）
     bars = load_bars()
     tab = collections.defaultdict(collections.Counter)

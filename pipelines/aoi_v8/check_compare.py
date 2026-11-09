@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import common  # noqa: E402
+import cli  # noqa: E402
 from breakout.data import load_bars  # noqa: E402
 
 D = ROOT / "results/aoi-v8/compare_review"
@@ -37,7 +37,7 @@ def targets(k, verdict):
 
 
 def run(argv):
-    mod, p, name, ex = common.parse(argv, extra=("match",))
+    mod, p, name, ex = cli.parse(argv, extra=("match",))
     match = float(ex.get("match", 0.25))
     bars = load_bars()
     ans = {r["id"]: r for r in csv.DictReader(open(D / "round1_answers.csv"))}

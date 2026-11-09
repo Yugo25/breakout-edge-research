@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "tools/feedback"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import diagnose as D  # noqa: E402
 import line_aoi as V  # noqa: E402
-import common  # noqa: E402
+import cli  # noqa: E402
 
 TZ = ZoneInfo("America/Toronto")
 FB = ROOT / "results/aoi-feedback/data"
@@ -32,7 +32,7 @@ CASES = [
 
 
 def main():
-    mod, p, name, _ = common.parse(sys.argv[1:])
+    mod, p, name, _ = cli.parse(sys.argv[1:])
     print("algo", name, "params", p)
     score = dict(expect_ok=0, expect_n=0, absent_ok=0, absent_n=0, tp=0, fp=0, fn=0)
     for c in CASES:

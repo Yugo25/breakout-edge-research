@@ -17,6 +17,10 @@
 - ブレイク：足 b の終値が L + brk×ATR を越える
 - 選択：ブレイクされた線のうち、いちばん内側（買いでは低い）の線＝直前まで値動きがいた AOI（q21・F3）
 - block（C5）：ブレイク足の終値の上 near×ATR 以内に、まだ越えられていない、良さが同じか上の線があれば事象にしない（F5、内包）
+- 計算の範囲：ブレイクされうる線は、直近 form_min 本の実体の上端の最高（M）から brk×ATR を引いた価格より上、
+  かつ終値から brk×ATR を引いた価格より下にしかない（それより下の線は、形成 form_min 本の間に越えられている）。
+  そのため、終値が M を越えた足だけを調べ、線の候補を [M − brk×ATR − 2×tip×ATR, 終値 + near×ATR + 2×tip×ATR] に限る
+  （近い線の間引きと block に関わる線を含めるための幅）。TradingView の indicator（aoi_break_v81.pine）も同じ範囲を使う
 """
 import bisect
 import datetime as dt
@@ -28,7 +32,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from breakout.aoi import PARAMS_V7, find_reactions  # noqa: E402
 from breakout.data import atr_series  # noqa: E402
 
-PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.15, brk=0.32, w_poke=2.0,
+# 既定は、2026-11-09 に F1〜F5・比較22件で選んだ設定（reports/2026-11-09-aoi-v8-prototype.md §7）
+PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0.32, w_poke=1.0,
               min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0)
 
 
@@ -91,15 +96,21 @@ class Long:
             A = self.atr[b - 1]
             if not A or b - p["form_max"] < 1:
                 continue
+            c = bars[b]["c"]
+            M = max(body_hi(bars[q]) for q in range(b - p["form_min"], b))
+            if not c > M:
+                continue
+            lo_L = M - (p["brk"] + 2 * p["tip"]) * A
+            hi_L = c + (p["near"] + 2 * p["tip"]) * A
             swings = self.swings_upto(b - 1)
-            cands = sorted({v for q in range(b - p["form_max"], b) for v in (bars[q]["h"], body_hi(bars[q]))})
+            cands = sorted({v for q in range(b - p["form_max"], b) for v in (bars[q]["h"], body_hi(bars[q]))
+                            if lo_L <= v <= hi_L})
             states = [s for s in (self.line_state(b, L, A, swings) for L in cands) if s]
             states = [s for s in states if b - s["first"] <= p["form_max"]]   # 形成の下限はブレイクする線だけに課す
             kept = []                       # 近い線は良いほうだけ
             for s in sorted(states, key=lambda s: s["key"], reverse=True):
                 if all(abs(s["L"] - k["L"]) > 2 * p["tip"] * A for k in kept):
                     kept.append(s)
-            c = bars[b]["c"]
             broken = [s for s in kept if c > s["L"] + p["brk"] * A and b - s["first"] >= p["form_min"]]
             if not broken:
                 continue
