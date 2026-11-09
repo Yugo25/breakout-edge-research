@@ -1,9 +1,9 @@
-"""照合スクリプトに共通の引数の読み方。algo=v8（line_aoi、既定）・v81（tip_aoi）・v82（tip_aoi の PARAMS_V82）と、パラメータ key=value。"""
+"""照合スクリプトに共通の引数の読み方。algo=v8（line_aoi、既定）・v81（tip_aoi）・v82（tip_aoi の PARAMS_V82）・v83（PARAMS_V83）と、パラメータ key=value。"""
 import line_aoi
 import tip_aoi
 
 ALGOS = dict(v8=(line_aoi, dict(line_aoi.PARAMS, w_poke=1.0)), v81=(tip_aoi, dict(tip_aoi.PARAMS)),
-             v82=(tip_aoi, dict(tip_aoi.PARAMS_V82)))
+             v82=(tip_aoi, dict(tip_aoi.PARAMS_V82)), v83=(tip_aoi, dict(tip_aoi.PARAMS_V83)))
 
 
 def parse(argv, extra=()):

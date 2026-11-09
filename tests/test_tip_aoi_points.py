@@ -47,3 +47,40 @@ def test_approach_after_far_departure_is_not_a_point():
     lows = [99.9, 98.5, 99.9, 97.0, 96.0, 98.0, 99.9, 99.5, 99.9]
     n, after, ok = make(lows, [[0], [2], [6]])
     assert n == 2 and after == 4.0 and not ok
+
+
+def make_t(rebounds, b, **kw):
+    """時間で測る版（第8.3版の候補）。rebounds は反発ごとの足の番号。"""
+    p = dict(T.PARAMS_V83)
+    p.update(kw)
+    obj = T.Long.__new__(T.Long)
+    obj.bars, obj.p = [{"l": 0.0}] * (b + 1), p
+    s = {"L": 1.0, "rebounds": rebounds}
+    pts, blank = obj.points(s, b, 1.0)
+    return len(pts), blank, obj.points_ok(s, b, 1.0)
+
+
+def test_time_adjacent_rebounds_are_one_point():
+    # 続けて出た反発（次の足）は同じ点 → 1点で事象にしない
+    assert make_t([[10, 11], [12]], 16) == (1, 4, False)
+
+
+def test_time_two_bars_apart_are_independent():
+    # 2本あとの反発は別の点。反応していた期間 5本、空白 3本 < max(6, 1.5×5)
+    assert make_t([[10], [12, 14]], 17) == (2, 3, True)
+    # 空白の下限：点が短くても、6本未満の空白は空白とみなさない
+    assert make_t([[10], [12]], 16)[2] is True
+
+
+def test_time_long_blank_is_return_and_break():
+    # 期間 7本（10〜16）のあと、空白 12本 ≥ max(6, 1.5×7) → 久しぶりに戻って抜けた形
+    assert make_t([[10], [14, 16]], 28) == (2, 12, False)
+
+
+def test_time_touch_right_before_break_after_blank_is_not_a_point():
+    # 期間 5本のあと 20本の空白、ブレイク足の2本前に触れただけ → 寄り付きとして数えない
+    n, blank, ok = make_t([[10], [12, 14], [34]], 36)
+    assert n == 2 and blank == 22 and not ok
+    # 空白のあと4本前に反応した（寄り付きでない）なら点に数え、空白はその点から測る
+    n, blank, ok = make_t([[10], [12, 14], [34]], 38)
+    assert n == 3 and blank == 4 and ok          # 期間 25本（10〜34）、空白 4本 < 1.5×25

@@ -30,6 +30,11 @@
   far_f：反発のあと線から far_f×ATR 以上離れた後、ブレイク足の approach_k 本前以内に終わる点は、戻ってきた寄り付き（ブレイクの一部）として数えない。
   最後の点のあと far_f×ATR 以上離れてからブレイクした（久しぶりに戻ってそのまま抜けた）ときは、far_rule = "forbid" なら事象にしない、
   "need3" なら点が3つ以上を求める。それ以外は点が min_points 以上
+- indep_bars・blank_bars・blank_ratio・blank_min（第8.3版の候補、時間で測る版。本人：「幅じゃなくて、時間の問題」）：続く反発の始まりが前の反発の終わりから
+  indep_bars 本以上あとなら別の点、それより近ければ同じ点にまとめる。前の点から blank_bars 本以上反応のない空白のあと、ブレイク足の
+  approach_k 本前以内に触れただけの点は、寄り付きとして数えない。最後の点の終わりからブレイク足まで blank_bars 本以上なら、
+  久しぶりに戻って抜けた形として far_rule に従う。blank_ratio を使うと、空白の本数を「反応していた期間（最初の点の始まりから
+  最後の点の終わりまで）の blank_ratio 倍（下限 blank_min 本）」にする（本人：「どれだけ反応されてなくて、どれだけぶりに戻ってきたか」）
 - prior_near（変種、0 なら使わない）：ブレイクした線の最初の反応の前 prior_w 本に、線の外側 prior_near×ATR 以内で
   第7版の反応（高値・安値）があれば事象にしない（「別の高値に内包されている」、第8.1版の判定 第1回）
 - 計算の範囲：ブレイクされうる線は、直近 form_min 本の実体の上端の最高（M）から brk×ATR を引いた価格より上、
@@ -51,12 +56,16 @@ from breakout.data import atr_series  # noqa: E402
 PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0.32, w_poke=1.0,
               min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0,
               prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0, reset_k=None, cand_hi=None, nms=None, w_body=None,
-              indep_x=None, far_f=None, approach_k=5, far_rule="forbid", min_points=2)
+              indep_x=None, far_f=None, approach_k=5, far_rule="forbid", min_points=2,
+              indep_bars=None, blank_bars=None, blank_ratio=None, blank_min=0)
 
 
 # 第8.2版の候補（2026-11-09）：反応のまとまり（反発）2回以上、浅い抜けで AOI は終わる。
 # 根拠：本人の方針（F6）、3点の確認、実体で少し越えた足の判定 第1回（12件すべて「もう終わった」か「迷う」）。
 PARAMS_V82 = dict(PARAMS, tip=0.15, min_react=1, min_tips=1, min_rebound=2, theta_rb=0.5, reset_k=0.1, cand_hi=4.0)
+# 第8.3版の候補（2026-11-09、探索中・未固定）：独立した反応点を時間で数え、反応のない空白のあと戻って抜けた形を除く。
+# 本人：「幅じゃなくて、時間の問題」「どれだけ反応されてなくて、どれだけぶりに戻ってきたか」
+PARAMS_V83 = dict(PARAMS_V82, indep_bars=2, blank_ratio=1.5, blank_min=6, approach_k=3, far_rule="forbid", min_points=2)
 # cand_hi：線の候補の上限を「直近 form_min 本の実体の最高 + cand_hi×ATR」に固定する（None なら第8.1版と同じく終値 + (near + 2×tip)×ATR）。
 # まだブレイクされていない線の表示（indicator の点線）は終値を知らずに線を選ぶので、ブレイクの判定と同じ候補の範囲にするため（2026-11-09）
 
@@ -137,9 +146,22 @@ class Long:
                     key=(len(tips) - self.p["w_poke"] * len(pokes), len(bodies)))
 
     def points(self, s, b, A):
-        """線 s の独立した反応点（反発の回をまとめたもの）と、最後の点のあとの線からの最大の離れ（ATR）。"""
+        """線 s の独立した反応点（反発の回をまとめたもの）と、最後の点のあとの「空白」。
+        幅で測る版（indep_x・far_f）：空白は最後の点のあとの線からの最大の離れ（ATR）。
+        時間で測る版（indep_bars・blank_bars）：空白は最後の点の終わりからブレイク足までの本数。"""
         bars, p, L = self.bars, self.p, s["L"]
         eps = s["rebounds"]
+        if p.get("indep_bars") is not None:
+            pts = [[eps[0]]]
+            for i in range(1, len(eps)):
+                if eps[i][0] - eps[i - 1][-1] >= p["indep_bars"]:
+                    pts.append([eps[i]])
+                else:
+                    pts[-1].append(eps[i])
+            if len(pts) >= 2 and pts[-1][0][0] - pts[-2][-1][-1] >= self.blank_limit(pts[:-1]) \
+                    and b - pts[-1][-1][-1] <= p["approach_k"]:      # 空白のあと、ブレイク直前に触れただけ：寄り付き
+                pts = pts[:-1]
+            return pts, b - pts[-1][-1][-1]
         exc = lambda a, c: max([L - bars[q]["l"] for q in range(a + 1, c)] + [0]) / A  # noqa: E731
         pts = [[eps[0]]]
         for i in range(1, len(eps)):
@@ -155,9 +177,19 @@ class Long:
         after = exc(pts[-1][-1][-1], b)
         return pts, after
 
+    def blank_limit(self, pts):
+        """これ以上反応がなければ「空白」とみなす本数。blank_ratio があれば、反応していた期間（最初の点の始まりから
+        最後の点の終わりまでの本数）の blank_ratio 倍（下限 blank_min）。なければ blank_bars。"""
+        p = self.p
+        if p.get("blank_ratio") is not None:
+            return max(p["blank_min"], p["blank_ratio"] * (pts[-1][-1][-1] - pts[0][0][0] + 1))
+        return p["blank_bars"]
+
     def points_ok(self, s, b, A):
         pts, after = self.points(s, b, A)
         p = self.p
+        if p.get("indep_bars") is not None and after >= self.blank_limit(pts):
+            return False if p["far_rule"] == "forbid" else len(pts) >= 3
         if p.get("far_f") is not None and after >= p["far_f"]:
             return False if p["far_rule"] == "forbid" else len(pts) >= 3
         return len(pts) >= p["min_points"]
@@ -193,7 +225,7 @@ class Long:
                    and s2["L"] - c <= p["near"] * A and s2["key"] >= s["key"]]
             if blk and p["block"]:
                 continue
-            if p.get("indep_x") is not None and not self.points_ok(s, b, A):
+            if (p.get("indep_x") is not None or p.get("indep_bars") is not None) and not self.points_ok(s, b, A):
                 continue
             if p["prior_near"] > 0 and any(s["first"] - p["prior_w"] <= sb < s["first"] and sc <= b - 1
                                            and 0 < sp - s["L"] <= p["prior_near"] * A for sb, sc, sp in self.swing_px):
