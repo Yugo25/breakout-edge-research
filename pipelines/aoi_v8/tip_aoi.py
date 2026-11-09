@@ -25,6 +25,11 @@
 - reset_k（第8.2版の候補、None なら brk と同じ）：線を「越えた」（リセット）とみなす実体・終値の幅。reset_k = tol_body
   にすると、浅くても実体が線を越えた足で AOI は終わる（本人：「上の線は5本前に実体でブレイクしている」「4180 は反応の幅が
   大きすぎる」、2026-11-09）。ブレイクの事象は、引き続き終値が brk×ATR 越えた足だけ
+- indep_x（第8.3版の候補、None なら使わない）：「独立した反応点」で数える（本人：「独立した複数点が反応しているという概念」、
+  久しぶりに戻って抜けた形の判定 第1回）。続く反発の間に線から indep_x×ATR 以上離れていなければ、同じ点にまとめる。
+  far_f：反発のあと線から far_f×ATR 以上離れた後、ブレイク足の approach_k 本前以内に終わる点は、戻ってきた寄り付き（ブレイクの一部）として数えない。
+  最後の点のあと far_f×ATR 以上離れてからブレイクした（久しぶりに戻ってそのまま抜けた）ときは、far_rule = "forbid" なら事象にしない、
+  "need3" なら点が3つ以上を求める。それ以外は点が min_points 以上
 - prior_near（変種、0 なら使わない）：ブレイクした線の最初の反応の前 prior_w 本に、線の外側 prior_near×ATR 以内で
   第7版の反応（高値・安値）があれば事象にしない（「別の高値に内包されている」、第8.1版の判定 第1回）
 - 計算の範囲：ブレイクされうる線は、直近 form_min 本の実体の上端の最高（M）から brk×ATR を引いた価格より上、
@@ -45,7 +50,8 @@ from breakout.data import atr_series  # noqa: E402
 # 既定は、2026-11-09 に F1〜F5・比較22件で選んだ設定（reports/2026-11-09-aoi-v8-prototype.md §7）
 PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0.32, w_poke=1.0,
               min_react=3, min_tips=2, form_min=10, form_max=50, lookback=150, block=True, near=1.0,
-              prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0, reset_k=None, cand_hi=None, nms=None, w_body=None)
+              prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0, reset_k=None, cand_hi=None, nms=None, w_body=None,
+              indep_x=None, far_f=None, approach_k=5, far_rule="forbid", min_points=2)
 
 
 # 第8.2版の候補（2026-11-09）：反応のまとまり（反発）2回以上、浅い抜けで AOI は終わる。
@@ -130,6 +136,32 @@ class Long:
         return dict(L=L, reacts=reacts, tips=tips, bodies=bodies, pokes=pokes, first=reacts[0], reset=r,
                     key=(len(tips) - self.p["w_poke"] * len(pokes), len(bodies)))
 
+    def points(self, s, b, A):
+        """線 s の独立した反応点（反発の回をまとめたもの）と、最後の点のあとの線からの最大の離れ（ATR）。"""
+        bars, p, L = self.bars, self.p, s["L"]
+        eps = s["rebounds"]
+        exc = lambda a, c: max([L - bars[q]["l"] for q in range(a + 1, c)] + [0]) / A  # noqa: E731
+        pts = [[eps[0]]]
+        for i in range(1, len(eps)):
+            if exc(eps[i - 1][-1], eps[i][0]) >= p["indep_x"]:
+                pts.append([eps[i]])
+            else:
+                pts[-1].append(eps[i])
+        if p.get("far_f") is not None and len(pts) >= 2:     # 大きく離れた後、ブレイク直前に終わる点は寄り付き
+            last = pts[-1]
+            prev_end = pts[-2][-1][-1]
+            if exc(prev_end, last[0][0]) >= p["far_f"] and b - last[-1][-1] <= p["approach_k"]:
+                pts = pts[:-1]
+        after = exc(pts[-1][-1][-1], b)
+        return pts, after
+
+    def points_ok(self, s, b, A):
+        pts, after = self.points(s, b, A)
+        p = self.p
+        if p.get("far_f") is not None and after >= p["far_f"]:
+            return False if p["far_rule"] == "forbid" else len(pts) >= 3
+        return len(pts) >= p["min_points"]
+
     def events(self, b_range):
         bars, p = self.bars, self.p
         out = []
@@ -160,6 +192,8 @@ class Long:
             blk = [s2 for s2 in kept if s2["L"] > s["L"] and c <= s2["L"] + p["brk"] * A
                    and s2["L"] - c <= p["near"] * A and s2["key"] >= s["key"]]
             if blk and p["block"]:
+                continue
+            if p.get("indep_x") is not None and not self.points_ok(s, b, A):
                 continue
             if p["prior_near"] > 0 and any(s["first"] - p["prior_w"] <= sb < s["first"] and sc <= b - 1
                                            and 0 < sp - s["L"] <= p["prior_near"] * A for sb, sc, sp in self.swing_px):
