@@ -1,6 +1,6 @@
-"""第8.1版の候補（pipelines/aoi_v8/tip_aoi.py）が検出した AOI を、本人が「AOI と呼べるか」判定するページを作る（探索、2026-11-09）。
+"""第8.1版・第8.2版の候補（pipelines/aoi_v8/tip_aoi.py の PARAMS・PARAMS_V82、--version）が検出した AOI を、本人が「AOI と呼べるか」判定するページを作る（探索、2026-11-09）。
 
-使い方: python3 tools/expert-review/make_v81_round.py [--round 1] [--n 30] [--dir results/aoi-v8/v81_review]
+使い方: python3 tools/expert-review/make_v81_round.py [--version v81|v82] [--round 1] [--n 30] [--dir results/aoi-v8/v81_review]
 出力（--dir に作る）:
     round<N>_items.json  ページに埋め込むチャートのデータ
     round<N>_key.csv     出題と事象の対応（判定が終わるまで見ない）
@@ -28,6 +28,7 @@ from breakout.splits import split_of  # noqa: E402
 
 SEEN_DIRS = ["results/rp001/stage0_review", "results/rp003/break_review", "results/rp004/stage0_review",
              "results/rp004/quality_review", "results/aoi-v8/compare_review"]
+SEEN_DIRS_V82 = SEEN_DIRS + ["results/aoi-v8/v81_review", "results/aoi-v8/poke_review"]   # 第8.2版では、第8.1版の判定・浅い抜けの判定で見た足も除く
 GAP = 24
 PAD_BEFORE = 20
 MIN_BARS = 80
@@ -56,21 +57,23 @@ def main():
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--dir", default=str(ROOT / "results/aoi-v8/v81_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
+    ap.add_argument("--version", choices=["v81", "v82"], default="v81")
     a = ap.parse_args()
     out = Path(a.dir)
     out.mkdir(parents=True, exist_ok=True)
     bars = load_bars()
     seen = set()
-    for d in SEEN_DIRS:
+    for d in (SEEN_DIRS if a.version == "v81" else SEEN_DIRS_V82):
         for f in (ROOT / d).glob("round*_key.csv"):
             seen |= {int(r["b"]) for r in csv.DictReader(open(f))}
     for f in out.glob("round*_key.csv"):
         if f.name != f"round{a.round}_key.csv":
             seen |= {int(r["b"]) for r in csv.DictReader(open(f))}
-    ev, atr = T.detect(bars, T.PARAMS)
+    P = T.PARAMS if a.version == "v81" else T.PARAMS_V82
+    ev, atr = T.detect(bars, P)
     pool = [e for e in ev if split_of(bars, e["b"], 24) == "explore" and e["time_utc"] < a.seen_from
             and all(abs(e["b"] - s) > GAP for s in seen)]
-    rnd = random.Random(20261109 + 100 * a.round)
+    rnd = random.Random(20261109 + 100 * a.round + (0 if a.version == "v81" else 5000))
     picked = []
     for d in ("long", "short"):
         cand = [e for e in pool if e["dir"] == d]
@@ -89,7 +92,8 @@ def main():
                           reacts=[dict(i=q - s, p=ext(q)) for q in e["touches"]], touches=[], side=d))
         keys.append(dict(id=qid, b=b, time_utc=e["time_utc"], dir=e["dir"], line=round(e["L"], 3),
                          n_react=len(e["touches"]), n_tips=len(e["tips"]), n_bodies=len(e["bodies"]),
-                         n_pokes=len(e["pokes"]), formation=e["formation"], atr=round(e["atr"], 4)))
+                         n_pokes=len(e["pokes"]), formation=e["formation"], atr=round(e["atr"], 4),
+                         version=a.version))
     (out / f"round{a.round}_items.json").write_text(json.dumps(items, separators=(",", ":")))
     with open(out / f"round{a.round}_key.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(keys[0]))
@@ -98,7 +102,10 @@ def main():
     page = (HERE / "template.html").read_text()
     for old, new in TEXT:
         assert old in page, old[:40]
-        page = page.replace(old, new.format(r=a.round))
+        new = new.replace("{r}", str(a.round))
+        if a.version == "v82":
+            new = new.replace("第8.1版", "第8.2版").replace("aoi_review_v81_", "aoi_review_v82_")
+        page = page.replace(old, new)
     page = page.replace("/*ITEMS*/null", (out / f"round{a.round}_items.json").read_text())
     (out / f"round{a.round}.html").write_text(page)
     print(f"第{a.round}回: {len(items)}件（候補 {len(pool)}件、全事象 {len(ev)}件）")

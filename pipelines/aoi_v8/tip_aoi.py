@@ -48,6 +48,11 @@ PARAMS = dict(tol_touch=0.1, tol_body=0.1, swing_w=0.4, away=0.5, tip=0.2, brk=0
               prior_w=30, prior_near=0.0, min_rebound=0, theta_rb=1.0, reset_k=None)
 
 
+# 第8.2版の候補（2026-11-09）：反応のまとまり（反発）2回以上、浅い抜けで AOI は終わる。
+# 根拠：本人の方針（F6）、3点の確認、実体で少し越えた足の判定 第1回（12件すべて「もう終わった」か「迷う」）。
+PARAMS_V82 = dict(PARAMS, tip=0.15, min_react=1, min_tips=1, min_rebound=2, theta_rb=0.5, reset_k=0.1)
+
+
 def mirror(bars):
     return [dict(t=x["t"], o=-x["o"], h=-x["l"], l=-x["h"], c=-x["c"]) for x in bars]
 
