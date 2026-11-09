@@ -7,6 +7,7 @@
 | `make_round.py` | 事象からランダムに出題する（乱数シード固定）。前の回の事象と、実トレードの分析で見た期間（`--seen-from` 以降）は除く → `round<N>_items.json`（チャートのデータ）、`round<N>_key.csv`（出題と事象の対応。判定が終わるまで見ない） |
 | `template.html` | 判定ページの雛形。ブレイク足までのチャート、AOIの価格帯、「呼べる／呼べない／迷う」・理由のタグ・メモの入力。回答はページの保存先に自動保存される |
 | `build_page.py` | 出題データを雛形に埋め込み、`round<N>.html` を作る。`--kind break` でブレイク判定用の問い・選択肢・タグに差し替える |
+| `make_compare_round.py`・`template_compare.html` | AOI 第8版の探索：同じ場面で第7版の帯と第8版の候補の線を「線A・線B」（どちらがどの版かは乱数で決め、ページには書かない）として並べ、どちらがふさわしいかを答える。出力は `results/aoi-v8/compare_review/` |
 | `make_break_round.py` | ブレイク判断のすり合わせ（RP-003 §5b）の出題。AOIを初めて終値で越えた足を、抜け幅の5段階から同じ数ずつ選ぶ |
 
 ```bash
