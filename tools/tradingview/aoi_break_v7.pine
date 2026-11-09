@@ -312,7 +312,7 @@ if barstate.isconfirmed and bar_index >= last_bar_index - calcBars and bar_index
             int tp = chain ? 70 : 0
             box.new(bFirst, bTop, bar_index, bBot, border_color = color.new(c, 40 + tp / 2), bgcolor = color.new(c, 88))
             line.new(bFirst, bPrice, bar_index, bPrice, color = color.new(c, tp), width = 1, style = line.style_dotted)
-            string txt = (bestD == 1 ? "上抜け" : "下抜け") + (chain ? "（連続）" : "") + "\n反応" + str.tostring(bestN) + "回 形成" + str.tostring(bar_index - bFirst) + "本"
+            string txt = (chain ? "連続\n" : "") + "反応" + str.tostring(bestN) + "回 形成" + str.tostring(bar_index - bFirst) + "本"
             label.new(bar_index, bestD == 1 ? low : high, txt, style = bestD == 1 ? label.style_label_up : label.style_label_down,
                  color = color.new(c, tp), textcolor = color.white, size = size.small)
         if showReact
@@ -390,7 +390,7 @@ if barstate.islast and showCand
                 int f0 = array.get(uFirst, bi)
                 array.push(candBoxes, box.new(f0, t0, bar_index + 8, b0, border_color = color.new(c, 30), bgcolor = color.new(c, 80), border_style = line.style_dashed))
                 array.push(candLines, line.new(f0, bl, bar_index + 8, bl, color = c, width = 1, style = line.style_dashed))
-                string txt = (d == 1 ? "上抜けの線 " : "下抜けの線 ") + str.tostring(bl, format.mintick) + "\n反応" + str.tostring(array.get(uN, bi)) + "回 形成" + str.tostring(b - f0) + "本"
+                string txt = str.tostring(bl, format.mintick) + "\n反応" + str.tostring(array.get(uN, bi)) + "回 形成" + str.tostring(b - f0) + "本"
                 array.push(candLabels, label.new(bar_index + 8, bl, txt, style = label.style_label_left, color = color.new(c, 20), textcolor = color.white, size = size.small))
                 array.remove(uTop, bi)
                 array.remove(uBot, bi)
