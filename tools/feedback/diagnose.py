@@ -39,7 +39,7 @@ def main():
     print(f"{sym}  検出 第7版  足 {s0}〜{len(bars) - 1}（トロント時間）\n\n足")
     for i in range(s0, len(bars)):
         x = bars[i]
-        print(f"  {i} {ts(i)}  o{x['o']} h{x['h']} l{x['l']} c{x['c']}  ATR {atr[i]:.1f}")
+        print(f"  {i} {ts(i)}  o{x['o']} h{x['h']} l{x['l']} c{x['c']}  ATR {atr[i]:.5g}")
     print("\n反応（高値 H・安値 L）")
     for r in rx:
         if r["bar"] >= s0:
