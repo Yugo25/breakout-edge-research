@@ -5,6 +5,7 @@ TradingView の indicator（`tools/tradingview/aoi_break_v7.pine`）を見た本
 - 再現の道具：`tools/feedback/diagnose.py`
 - 価格：TradingView の OANDA フィード。`data/ohlcv-oanda-2026-11/` にない足は `data/` に保存する
 - ここに載せた足は本人が「見た事象」になる。第8版を固定するときの確認には、ここに出てこない事象を使う
+- 改定案を作る目安：同じ原因が3件（買い・売りを各1件以上）、または全体で10件（[決定の記録](../../docs/decision-log.md) 第8版の準備 No. 2・3）
 
 ## 一覧
 
