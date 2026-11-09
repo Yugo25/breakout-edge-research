@@ -1,0 +1,73 @@
+"""第8版の候補を、フィードバック F1〜F5（results/aoi-feedback/）と照らし合わせる。
+
+使い方: python3 pipelines/aoi_v8/check_feedback.py [key=value ...]   例: min_touch=2 away=0.3
+"""
+import datetime as dt
+import sys
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/feedback"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import diagnose as D  # noqa: E402
+import line_aoi as V  # noqa: E402
+
+TZ = ZoneInfo("America/Toronto")
+FB = ROOT / "results/aoi-feedback/data"
+
+# 期待：expect=(向き, ブレイク足, 線の下限, 線の上限, 本人の反応の足) / absent=(向き, 足の範囲, 線の下限, 線の上限)
+CASES = [
+    dict(id="F1", sym="SPX500USD", extra=FB / "SPX500USD_1h_2026-11-05_2026-11-09.json", rng=(2100, 2144),
+         expect=[("long", 2142, 7425, 7435, [2103, 2121, 2122, 2123, 2124, 2132, 2133, 2134, 2141])]),
+    dict(id="F2", sym="EURUSD", rng=(2165, 2215),
+         expect=[("short", 2208, 1.1214, 1.1217, [2175, 2177, 2196, 2197, 2198, 2199, 2204, 2205])]),
+    dict(id="F3", sym="NAS100USD", rng=(2040, 2080),
+         expect=[("short", 2062, 27980, 28010, None), ("long", 2071, 28285, 28335, None)]),
+    dict(id="F4", sym="XAUUSD", rng=(1862, 1880), absent=[("short", (1868, 1876), 4055, 4070)]),
+    dict(id="F5", sym="XAUUSD", rng=(1830, 1862),
+         expect=[("short", 1860, 4105, 4120, None)], absent=[("long", (1843, 1848), 4125, 4136)]),
+]
+
+
+def main():
+    p = dict(V.PARAMS)
+    for a in sys.argv[1:]:
+        k, v = a.split("=")
+        p[k] = type(p[k])(v) if not isinstance(p[k], bool) else v.lower() in ("1", "true")
+    print("params", p)
+    score = dict(expect_ok=0, expect_n=0, absent_ok=0, absent_n=0, tp=0, fp=0, fn=0)
+    for c in CASES:
+        bars = D.load(c["sym"], c.get("extra"))
+        ts = lambda i: dt.datetime.fromtimestamp(bars[i]["t"], TZ).strftime("%m-%d %H:%M")  # noqa: E731
+        ev, atr = V.detect(bars, p, range(*c["rng"]))
+        print(f"\n== {c['id']} {c['sym']}")
+        for e in ev:
+            bl = f" 上の線 {e['blocker']:.6g}（反応{len(e['blocker_touches'])}）" if e["blocker"] is not None else ""
+            print(f"  事象 足{e['b']} {ts(e['b'])} {e['dir']} 線 {e['L']:.6g} 反応{len(e['touches'])} はみ出し{len(e['pokes'])} 形成{e['formation']}{bl}")
+            print(f"     反応: {', '.join(ts(q) for q in e['touches'])}")
+        for d, b, lo, hi, user in c.get("expect", []):
+            score["expect_n"] += 1
+            hit = [e for e in ev if e["dir"] == d and e["b"] == b and lo <= e["L"] <= hi]
+            ok = bool(hit)
+            score["expect_ok"] += ok
+            msg = f"  期待 {d} {ts(b)} 線 {lo}〜{hi}: {'○' if ok else '×'}"
+            if ok and user:
+                got = set(hit[0]["touches"])
+                tp, fp, fn = len(got & set(user)), sorted(got - set(user)), sorted(set(user) - got)
+                score["tp"] += tp; score["fp"] += len(fp); score["fn"] += len(fn)
+                msg += f"  反応の一致 {tp}/{len(user)}  余分 {[ts(q) for q in fp]}  不足 {[ts(q) for q in fn]}"
+            elif user:
+                score["fn"] += len(user)
+            print(msg)
+        for d, (b0, b1), lo, hi in c.get("absent", []):
+            score["absent_n"] += 1
+            hit = [e for e in ev if e["dir"] == d and b0 <= e["b"] <= b1 and lo <= e["L"] <= hi]
+            score["absent_ok"] += not hit
+            print(f"  出ないこと {d} {ts(b0)}〜{ts(b1)} 線 {lo}〜{hi}: {'○' if not hit else '×'}")
+    print("\nscore", score)
+    return score
+
+
+if __name__ == "__main__":
+    main()
