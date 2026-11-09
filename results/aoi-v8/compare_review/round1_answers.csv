@@ -1,0 +1,23 @@
+id,verdict,tags,note
+c1-q01,b,,
+c1-q02,a,,
+c1-q03,a,,
+c1-q04,a,,
+c1-q05,b,,
+c1-q06,b,,
+c1-q07,same,,
+c1-q08,neither,,1508くらいに引くのが良いだろう。
+c1-q09,b,,
+c1-q10,neither,,そもそも高値が揃っていない
+c1-q11,a,,
+c1-q12,neither,,line Bは、line Aの高値に内包されているし、lineAは、2点しかなく、形成からしばらく立ち過ぎているからどちらも不適
+c1-q13,b,,
+c1-q14,b,,
+c1-q15,a,,
+c1-q16,neither,,line Bは、line Aの高値に内包されているし、lineAは、2点しかなく、形成からしばらく立ち過ぎているからどちらも不適
+c1-q17,a,,
+c1-q18,neither,,1775に引きたい
+c1-q19,b,,
+c1-q20,b,,
+c1-q21,a,,
+c1-q22,neither,,line Bは、line Aの安値に内包されているし、lineAは、2点しかなく、形成からしばらく立ち過ぎているからどちらも不適
