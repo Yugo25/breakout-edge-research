@@ -1,7 +1,8 @@
 """aoi_break_v82.pine の処理の順序を Python で書き写し、pipelines/aoi_v8/tip_aoi.py の detect（PARAMS_V82）と同じ事象になるかを確かめる。
 Pine の文法の検査ではない。
 
-使い方: python3 tools/tradingview/check_port_v82.py [銘柄 ...]   （data/ohlcv-oanda-2026-11/ の1h足）
+使い方: python3 tools/tradingview/check_port_v82.py [--cand] [銘柄 ...]   （data/ohlcv-oanda-2026-11/ の1h足）
+  --cand：まだブレイクされていない線の表示（点線）が、確定したときの実線（事象）と食い違わないかも調べる
 """
 import sys
 from pathlib import Path
@@ -19,7 +20,7 @@ from breakout.data import atr_series  # noqa: E402
 P = T.PARAMS_V82
 TOLT, TOLB, SWW, AWAY, TIP, BRK, WPOKE = (P[k] for k in ("tol_touch", "tol_body", "swing_w", "away", "tip", "brk", "w_poke"))
 FORM_MIN, FORM_MAX, LOOKBACK, NEAR = (P[k] for k in ("form_min", "form_max", "lookback", "near"))
-RESET_K, THETA_RB, MIN_REBOUND = P["reset_k"], P["theta_rb"], P["min_rebound"]
+RESET_K, THETA_RB, MIN_REBOUND, CAND_HI = P["reset_k"], P["theta_rb"], P["min_rebound"], P["cand_hi"]
 
 
 def pine(bars):
@@ -111,7 +112,7 @@ def pine(bars):
         M = max(bodyQ(q, d) for q in range(b - FORM_MIN, b))
         if not c > M:
             return None
-        K = kept_lines(b, d, A, M - (RESET_K + 2 * TIP) * A, c + (NEAR + 2 * TIP) * A)
+        K = kept_lines(b, d, A, M - (RESET_K + 2 * TIP) * A, M + CAND_HI * A)
         br = [k for k in K if c > k["L"] + BRK * A and b - k["f"] >= FORM_MIN]
         if not br:
             return None
@@ -122,8 +123,31 @@ def pine(bars):
                 return None
         return s
 
-    out = []
+    def candidate(b, d, A):
+        """足 b が形成中のときの点線：形成 FORM_MIN〜FORM_MAX 本の線のうちいちばん内側の線と、実線になる終値の線（block を考えた値）。"""
+        M = max(bodyQ(q, d) for q in range(b - FORM_MIN, b))
+        K = kept_lines(b, d, A, M - (RESET_K + 2 * TIP) * A, M + CAND_HI * A)
+        el = sorted((k for k in K if FORM_MIN <= b - k["f"] <= FORM_MAX), key=lambda k: k["L"])
+        if not el:
+            return None
+        s0 = el[0]
+        thr = s0["L"] + BRK * A
+        for _ in range(20):        # 終値がここまでに、すぐ外側の同じくらい良い線が残っていれば、その線も越えるまで待つ
+            blk = [k for k in K if k["L"] > s0["L"] and thr <= k["L"] + BRK * A and k["L"] - thr <= NEAR * A
+                   and (k["k"] > s0["k"] or (k["k"] == s0["k"] and k["nb"] >= s0["nb"]))]
+            if not blk:
+                break
+            thr = max(k["L"] for k in blk) + BRK * A
+        # それより外側で、同じくらい良い線：終値がその線の手前 NEAR×ATR 〜 その線 + BRK×ATR に入ると、ブレイクにならない
+        wall = [k for k in K if k["L"] + BRK * A >= thr and k["L"] > s0["L"]
+                and (k["k"] > s0["k"] or (k["k"] == s0["k"] and k["nb"] >= s0["nb"]))]
+        return s0, thr, sorted(k["L"] for k in wall)
+
+    out, cands = [], {}
     for b in range(LOOKBACK + FORM_MAX + 1, len(bars)):
+        NEAR_ATR[b] = NEAR * atr[b - 1] if atr[b - 1] else 0
+        if CAND and atr[b - 1]:
+            cands[b] = {d: candidate(b, d, atr[b - 1]) for d in (1, -1)}
         A = atr[b - 1]
         if not A:
             continue
@@ -135,15 +159,60 @@ def pine(bars):
         if d:
             e = eL if d == 1 else eS
             out.append((b, "long" if d == 1 else "short", round(d * e["L"], 6), e["f"]))
-    return out
+    return out, cands
+
+
+CAND = False
+NEAR_ATR = {}
+
+
+def consistency(bars, mine, cands):
+    """点線と実線の食い違い。①実線（事象）の直前に、同じ線の点線が出ていたか。②点線の線を終値が越えたのに、実線にならなかったか。"""
+    ev = {b: (dr, L) for b, dr, L, _ in mine}
+    n_ev = shown = 0
+    miss = []
+    for b, dr, L, _ in mine:
+        d = 1 if dr == "long" else -1
+        n_ev += 1
+        c = cands.get(b, {}).get(d)
+        if c and abs(d * c[0]["L"] - L) < 1e-6 and d * bars[b]["c"] > c[1] - 1e-9:
+            shown += 1
+        else:
+            miss.append(b)
+    n_c = no_ev = 0
+    other = 0
+    for b, cd in cands.items():
+        A = None
+        for d, c in cd.items():
+            if not c or not d * bars[b]["c"] > c[1]:
+                continue
+            cc = d * bars[b]["c"]
+            in_wall = any(L3 - NEAR_ATR[b] <= cc <= L3 + BRK * (NEAR_ATR[b] / NEAR) for L3 in c[2]) if NEAR else False
+            if in_wall:
+                continue          # 外側の線の手前で引けた（表示で知らせる）
+            n_c += 1
+            e = ev.get(b)
+            if not e or abs(e[1] - d * c[0]["L"]) > 1e-6:
+                if e and e[0] != ("long" if d == 1 else "short"):
+                    other += 1
+                else:
+                    no_ev += 1
+    return n_ev, shown, miss, n_c, no_ev, other
 
 
 def main():
     syms = sys.argv[1:] or ["XAUUSD", "EURUSD", "USDJPY", "NAS100USD", "GBPUSD", "JP225USD", "BTCUSD", "AUDUSD"]
     allok = True
+    global CAND
+    CAND = "--cand" in sys.argv
+    syms = [x for x in syms if x != "--cand"] or ["XAUUSD", "EURUSD", "USDJPY", "NAS100USD", "GBPUSD", "JP225USD", "BTCUSD", "AUDUSD"]
     for sym in syms:
         bars = load(sym, "1h")
-        mine = pine(bars)
+        mine, cands = pine(bars)
+        if CAND:
+            n_ev, shown, miss, n_c, no_ev, other = consistency(bars, mine, cands)
+            print(f"{sym}: 実線 {n_ev}件のうち、直前に同じ線の点線を越えたもの {shown}件（食い違い {len(miss)}件 {miss[:5]}）。"
+                  f"点線のブレイクの線を終値が越えた（外側の線の手前で引けた回を除く）{n_c}回のうち、実線にならない {no_ev}回・反対向きの事象が優先 {other}回")
         ref, _ = T.detect(bars, P, range(LOOKBACK + FORM_MAX + 1, len(bars)))
         ref = [(e["b"], e["dir"], round(e["L"], 6), e["first"]) for e in ref]
         ok = mine == ref
@@ -156,3 +225,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

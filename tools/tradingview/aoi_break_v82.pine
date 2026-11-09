@@ -4,6 +4,7 @@
 // pipelines/aoi_v8/tip_aoi.py（PARAMS_V82）を TradingView に移したもの。研究の数値は Python の実装で作り、この indicator は表示用。
 // 規則の説明は reports/2026-11-09-aoi-v8-prototype.md §7・§10、対応の確かめ方は tools/tradingview/README.md。
 // 第8.1版との違い：反応を「反発」（線から 0.5×ATR 離れるまでのまとまり）で数え、線に届いた反発が2回以上の線だけを AOI とする。
+// 点線（まだブレイクされていない線）は、確定したらそのまま実線になる線だけを示す（2026-11-09 の本人の指摘で修正）。
 // 終値・実体が線を 0.1×ATR 越えた足で AOI は終わる（ブレイクの事象は、引き続き終値が 0.32×ATR 越えた足だけ）。
 // 1時間足で使う（パラメータは1時間足で決めた）。
 //
@@ -18,7 +19,6 @@ calcBars   = input.int(2000, "ブレイクを判定する本数（直近）", mi
 showBreaks = input.bool(true, "ブレイクされた AOI を表示")
 showReact  = input.bool(true, "AOI の反応に印をつける")
 showCand   = input.bool(true, "まだブレイクされていない AOI の線を表示（最新の足）")
-maxCand    = input.int(2, "線の数（向きごと）", minval = 1, maxval = 6)
 colL       = input.color(color.teal, "買い（上抜け）")
 colS       = input.color(color.red, "売り（下抜け）")
 
@@ -37,6 +37,7 @@ FORM_MIN  = 10
 FORM_MAX  = 50
 LOOKBACK  = 150
 NEAR      = 1.0    // ブレイク足の終値の上 NEAR×ATR 以内に、まだ越えられていない同じくらい良い線があれば事象にしない
+CAND_HI   = 4.0    // 線の候補の上限：直近 FORM_MIN 本の実体の最高 + CAND_HI×ATR（点線と実線で同じ候補を使うため）
 K         = 3      // 第7版の反応：左側 K 本より高い高値
 THETA     = 1.0    // 第7版の反応：その高値を越える前に THETA×ATR 下がる
 REACT_LOOK = 30
@@ -246,7 +247,7 @@ evalBreak(int d, float A) =>
     float bK = na
     int bB = na
     if c > M
-        [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, M - (RESET_K + 2 * TIP) * A, c + (NEAR + 2 * TIP) * A)
+        [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, M - (RESET_K + 2 * TIP) * A, M + CAND_HI * A)
         int nk = array.size(kL)
         int bi = -1
         if nk > 0
@@ -345,7 +346,10 @@ alertcondition(evLong, "AOI 上抜け（v8.2）", "AOI を上抜けた（第8.2�
 alertcondition(evShort, "AOI 下抜け（v8.2）", "AOI を下抜けた（第8.2版の候補）：{{ticker}} {{close}}")
 
 // ───── まだブレイクされていない線（最新の足）
-// 最新の足が形成中なら、その足の終値が点線（ブレイクの線）を越えればブレイク。足が閉じていれば、次の足について見る。
+// 点線は「この足の終値がブレイクの線（細い点線）を越えて確定したら、そのまま実線（ブレイク）になる線」だけを示す。
+// つまり形成 FORM_MIN〜FORM_MAX 本の線のうち、いちばん内側の線。すぐ外側に同じくらい良い線があれば、その線も越えるまでブレイクにならないので、
+// ブレイクの線はその分だけ外側になる。さらに外側の良い線（灰色の破線）の手前 NEAR×ATR〜その線で引けた場合も、ブレイクにならない。
+// 最新の足が形成中なら、その足について見る。足が閉じていれば（休場など）、次の足について見る。
 var candLines = array.new<line>()
 var candLabels = array.new<label>()
 if barstate.islast and showCand
@@ -360,20 +364,47 @@ if barstate.islast and showCand
     if not na(A)
         for dd = 0 to 1
             int d = dd == 0 ? 1 : -1
-            float c = closeQ(bar_index, d)
-            [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, c - 2 * A, c + 3 * A)
-            int shown = 0
+            float M = bodyQ(b - 1, d)
+            for q = b - FORM_MIN to b - 1
+                M := math.max(M, bodyQ(q, d))
+            [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, M - (RESET_K + 2 * TIP) * A, M + CAND_HI * A)
             int nk = array.size(kL)
+            int si = -1
             if nk > 0
                 for j = 0 to nk - 1
-                    float L = array.get(kL, j)
-                    if shown < maxCand and L > c - RESET_K * A    // まだ越えられていない線
-                        color col = d == 1 ? colL : colS
-                        int f = array.get(kF, j)
-                        float px = d * L
-                        float brk = d * (L + BRK * A)
-                        array.push(candLines, line.new(f, px, bar_index + 8, px, color = col, width = 2, style = line.style_dashed))
-                        array.push(candLines, line.new(bar_index - 3, brk, bar_index + 8, brk, color = color.new(col, 40), width = 1, style = line.style_dotted))
-                        array.push(candLabels, label.new(bar_index + 8, px, (d == 1 ? "上抜けの線 " : "下抜けの線 ") + str.tostring(brk, format.mintick) + "\n反発" + str.tostring(array.get(kT, j)) + "回 形成" + str.tostring(b - f) + "本",
-                             style = label.style_label_left, color = color.new(col, 20), textcolor = color.white, size = size.small))
-                        shown += 1
+                    int f = array.get(kF, j)
+                    if b - f >= FORM_MIN and b - f <= FORM_MAX and (si < 0 or array.get(kL, j) < array.get(kL, si))
+                        si := j
+            if si >= 0
+                float L = array.get(kL, si)
+                float thr = L + BRK * A
+                for it = 0 to 19
+                    float nthr = thr
+                    for j = 0 to nk - 1
+                        float L2 = array.get(kL, j)
+                        bool better = array.get(kK, j) > array.get(kK, si) or (array.get(kK, j) == array.get(kK, si) and array.get(kB, j) >= array.get(kB, si))
+                        if L2 > L and thr <= L2 + BRK * A and L2 - thr <= NEAR * A and better
+                            nthr := math.max(nthr, L2 + BRK * A)
+                    if nthr == thr
+                        break
+                    thr := nthr
+                float wall = na
+                for j = 0 to nk - 1
+                    float L2 = array.get(kL, j)
+                    bool better = array.get(kK, j) > array.get(kK, si) or (array.get(kK, j) == array.get(kK, si) and array.get(kB, j) >= array.get(kB, si))
+                    if L2 > L and L2 + BRK * A >= thr and better and (na(wall) or L2 < wall)
+                        wall := L2
+                color col = d == 1 ? colL : colS
+                int f = array.get(kF, si)
+                float px = d * L
+                float pthr = d * thr
+                float cNow = closeQ(bar_index, d)
+                bool over = not barstate.isconfirmed and cNow > thr and (na(wall) or cNow < wall - NEAR * A or cNow > wall + BRK * A)
+                array.push(candLines, line.new(f, px, bar_index + 8, px, color = col, width = 2, style = line.style_dashed))
+                array.push(candLines, line.new(bar_index - 3, pthr, bar_index + 8, pthr, color = color.new(col, 40), width = 1, style = line.style_dotted))
+                string txt = (d == 1 ? "上抜けの線 " : "下抜けの線 ") + str.tostring(pthr, format.mintick) + "\n反発" + str.tostring(array.get(kT, si)) + "回 形成" + str.tostring(b - f) + "本" + (over ? "\n形成中の足が越えている（確定でブレイク）" : "")
+                array.push(candLabels, label.new(bar_index + 8, px, txt, style = label.style_label_left, color = color.new(col, over ? 0 : 20), textcolor = color.white, size = size.small))
+                if not na(wall)
+                    float pw = d * wall
+                    array.push(candLines, line.new(bar_index - 3, pw, bar_index + 8, pw, color = color.new(color.gray, 30), width = 1, style = line.style_dashed))
+                    array.push(candLabels, label.new(bar_index + 8, pw, "外側の線：この手前で引けたらブレイクにならない", style = label.style_label_left, color = color.new(color.gray, 40), textcolor = color.white, size = size.tiny))
