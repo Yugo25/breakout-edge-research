@@ -108,6 +108,36 @@ def main():
             row(f"{nm} {lab}3分の1", F[q == k])
     row("箱の型 × 余地（どの水準でも）2ATR 以上 × 反発の深さ 上位3分の2", F[(F.form == "box") & (F.room_any >= 2)
         & (F.groupby("sym").reb_depth.transform(lambda v: v.rank(pct=True)) > 1 / 3)])
+
+    say("\n## 3. RR 1:1・1:1.5 に届くか（終値で入り、SL はブレイク足の外、24本以内。届かなければ24本目の終値で決済）")
+    say("勝率＝TP に先に届いた割合。Net R はコスト込み（かっこ内は区間）と、スプレッドなし。損益が0になる勝率は 1:1 で 50%、1:1.5 で 40%。")
+    R = pd.concat([pd.read_csv(ROOT / "work/aoi_v8" / f)[["b", f"hit1_s{sp}", f"hit1.5_s{sp}", f"net1.5_s{sp}", "net1_s0", "net1.5_s0"]]
+                   .rename(columns={f"hit1_s{sp}": "hit1", f"hit1.5_s{sp}": "hit15", f"net1.5_s{sp}": "net15", "net1_s0": "net1_0", "net1.5_s0": "net15_0"})
+                   .assign(sym=s) for (s, f, _), sp in zip(SETS, ("0.35", "8e-05"))], ignore_index=True)
+    G = F.merge(R, on=["sym", "b"])
+    dq = G.groupby("sym").reb_depth.transform(lambda v: v.rank(pct=True))
+
+    def rr(nm, x):
+        l1, h1 = LT.boot_ci(x.net, x.date, rng)
+        l2, h2 = LT.boot_ci(x.net15, x.date, rng)
+        say(f"- {nm}: {len(x):,}件  1:1 勝率 {x.hit1.mean():.1%}・Net R {x.net.mean():+.3f}（{l1:+.3f}〜{h1:+.3f}）・スプレッドなし {x.net1_0.mean():+.3f}  ｜"
+            f"1:1.5 勝率 {x.hit15.mean():.1%}・Net R {x.net15.mean():+.3f}（{l2:+.3f}〜{h2:+.3f}）・スプレッドなし {x.net15_0.mean():+.3f}")
+
+    rr("全体", G)
+    for s_, _, _ in SETS:
+        rr(s_, G[G.sym == s_])
+    rr("箱の型", G[G.form == "box"])
+    rr("離れて戻った型", G[G.form == "away"])
+    rr("離れて戻った型・空白の前に12本以上反発", G[(G.form == "away") & (G.early_span >= 12)])
+    rr("離れて戻った型・戻ってからの反発が0〜1回", G[(G.form == "away") & (G.late_reb <= 1)])
+    rr("先の水準まで 1ATR 未満", G[G.room_any < 1])
+    rr("先の水準まで 1〜4ATR", G[(G.room_any >= 1) & (G.room_any < 4)])
+    rr("先の水準まで 4ATR 以上", G[G.room_any >= 4])
+    rr("集まった水準まで 1.5ATR 未満", G[G.room_strong < 1.5])
+    rr("集まった水準まで 3ATR 以上", G[G.room_strong >= 3])
+    rr("反発の深さ 下位3分の1", G[dq <= 1 / 3])
+    rr("反発の深さ 上位3分の1", G[dq > 2 / 3])
+    rr("箱の型 × 先の水準 2ATR 以上 × 反発の深さ 上位3分の2", G[(G.form == "box") & (G.room_any >= 2) & (dq > 1 / 3)])
     (OUT / "summary.out").write_text("\n".join(lines) + "\n")
 
 
