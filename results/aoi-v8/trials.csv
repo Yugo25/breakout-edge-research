@@ -28,26 +28,30 @@ date,check,settings,match_atr,ok_同じ帯,ok_同じ帯（足がずれる）,ok_
 2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0,,,,,,,,,,,,,,,,,,,"ok 21/26 maybe 3/3 ng 6/9, F 4/6+5/5, stage0 ok 17/17"
 2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=2.5,,,,,,,,,,,,,,,,,,,"ok 14/26 maybe 0/3 ng 0/9, F 2/6+5/5, stage0 ok 8/17"
 2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=2.5 far_rule=need3,,,,,,,,,,,,,,,,,,,"ok 15/26 maybe 0/3 ng 0/9, F 3/6+5/5, stage0 ok 8/17"
-2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=3.0,,,,,,,,,,,,,,,,,,,"ok 15/26 maybe 0/3 ng 0/9"
+2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=3.0,,,,,,,,,,,,,,,,,,,ok 15/26 maybe 0/3 ng 0/9
 2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=3.0 far_rule=need3,,,,,,,,,,,,,,,,,,,"ok 16/26 maybe 0/3 ng 0/9, F 4/6+5/5, stage0 ok 17/17, 未見1200件のうち残る706"
 2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=0.75 far_f=3.0 far_rule=need3,,,,,,,,,,,,,,,,,,,"ok 17/26 maybe 0/3 ng 0/9, F 4/6+5/5, stage0 ok 17/17"
-2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=3.5 far_rule=need3,,,,,,,,,,,,,,,,,,,"ok 18/26 maybe 0/3 ng 0/9"
-2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.5 far_f=2.5,,,,,,,,,,,,,,,,,,,"ok 12/26 maybe 0/3 ng 0/9"
-2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=2.0,,,,,,,,,,,,,,,,,,,"ok 9/26 maybe 0/3 ng 0/9"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_bars=10 approach_k=2 far_rule=need3,,,,,,,,,,,,,,,,,,,"外れ9: ok 19/23 ng残 4/20 F 4/4+6/7（本数で測る空白の最良）"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_bars=12 approach_k=3 far_rule=forbid,,,,,,,,,,,,,,,,,,,"外れ10: F3 short と F9 SPX 7528 を分けられない"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.0 blank_min=6 approach_k=3 far_rule=forbid,,,,,,,,,,,,,,,,,,,"外れ6: ok 18/23 ng残 0/20 F 4/4+6/7"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.25 blank_min=6 approach_k=3 far_rule=forbid,,,,,,,,,,,,,,,,,,,"外れ6: ok 19/23 ng残 1/20 F 4/4+6/7"
+2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=3.5 far_rule=need3,,,,,,,,,,,,,,,,,,,ok 18/26 maybe 0/3 ng 0/9
+2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.5 far_f=2.5,,,,,,,,,,,,,,,,,,,ok 12/26 maybe 0/3 ng 0/9
+2026-11-09,indep (判定済み44件・F1〜F8・stage0),algo=v82 indep_x=1.0 far_f=2.0,,,,,,,,,,,,,,,,,,,ok 9/26 maybe 0/3 ng 0/9
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_bars=10 approach_k=2 far_rule=need3,,,,,,,,,,,,,,,,,,,外れ9: ok 19/23 ng残 4/20 F 4/4+6/7（本数で測る空白の最良）
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_bars=12 approach_k=3 far_rule=forbid,,,,,,,,,,,,,,,,,,,外れ10: F3 short と F9 SPX 7528 を分けられない
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.0 blank_min=6 approach_k=3 far_rule=forbid,,,,,,,,,,,,,,,,,,,外れ6: ok 18/23 ng残 0/20 F 4/4+6/7
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.25 blank_min=6 approach_k=3 far_rule=forbid,,,,,,,,,,,,,,,,,,,外れ6: ok 19/23 ng残 1/20 F 4/4+6/7
 2026-11-09,time (判定済み43件・F 11件),algo=v83（indep_bars=2 blank_ratio=1.5 blank_min=6 approach_k=3 forbid）,,,,,,,,,,,,,,,,,,,"外れ6: ok 19/23 ng残 1/20 F 4/4+6/7, stage0 ok 17/17, 探索 2393→1417"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.5 blank_min=0 approach_k=2 far_rule=forbid,,,,,,,,,,,,,,,,,,,"外れ7（寄り付き2本）"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.5 blank_min=0 approach_k=5 far_rule=forbid,,,,,,,,,,,,,,,,,,,"外れ7（寄り付き5本：F8 4340 は消えるが i1-q05 も消える）"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=3 （比・下限・寄り付きの格子）,,,,,,,,,,,,,,,,,,,"外れ8以上"
-2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_x=1.0 far_f=3.0 far_rule=need3（幅で測る、同じ照合）,,,,,,,,,,,,,,,,,,,"外れ7: ok 17/23 ng残 1/20 F 4/4+7/7"
-2026-11-09,time+width (判定済み・F 56件、F18 を含む),algo=v83（比1.5、幅なし）,,,,,,,,,,,,,,,,,,,"外れ8（F18 の2件を含む）"
-2026-11-09,time+width (判定済み・F 56件、F18 を含む),algo=v83 blank_ratio=1.0,,,,,,,,,,,,,,,,,,,"外れ6（v1-q21 が外れる）"
-2026-11-09,time+width (判定済み・F 56件、F18 を含む),比1.0〜1.25 ＋ 離れ2〜4×ATR以上で上限を期間の0.5〜1.0倍（スクリプトで試作、tip_aoi には未実装）,,,,,,,,,,,,,,,,,,,"外れ6（幅を足しても変わらない）"
-2026-11-09,v84 (判定済み46件・F1〜F20),algo=v83（同じ照合）,,,,,,,,,,,,,,,,,,,"外れ20: ok 19/23 ng残 1/20 F期待 4/9 F出ない 11/21"
-2026-11-09,v84 (判定済み46件・F1〜F20),"格子 576＋648 通り（contact・indep_x・blank_ratio・approach_k・count_open・blank_x・valid_only・eps・pierce・tol_body）",,,,,,,,,,,,,,,,,,,"全件は results/aoi-v8/grid_v84.csv。外れ12〜14 に 31 通り"
-2026-11-09,v84 (判定済み46件・F1〜F20),algo=v84 remnant=true（名残の除外）,,,,,,,,,,,,,,,,,,,"外れ16: 前の事象の足を広く除くので ok が減る。採らない"
-2026-11-09,v84 (判定済み46件・F1〜F20),algo=v84 form_min=10,,,,,,,,,,,,,,,,,,,"外れ12: ok 18/23、F20 の2件とも出る"
-2026-11-09,v84 (判定済み46件・F1〜F20),algo=v84（PARAMS_V84、form_min=12）,,,,,,,,,,,,,,,,,,,"外れ13: ok 16/23 ng残 0/20 迷う残 0/3 F期待 6/9 F出ない 18/21。探索期間の事象 1417→1175"
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.5 blank_min=0 approach_k=2 far_rule=forbid,,,,,,,,,,,,,,,,,,,外れ7（寄り付き2本）
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=2 blank_ratio=1.5 blank_min=0 approach_k=5 far_rule=forbid,,,,,,,,,,,,,,,,,,,外れ7（寄り付き5本：F8 4340 は消えるが i1-q05 も消える）
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_bars=3 （比・下限・寄り付きの格子）,,,,,,,,,,,,,,,,,,,外れ8以上
+2026-11-09,time (判定済み43件・F 11件),algo=v82 indep_x=1.0 far_f=3.0 far_rule=need3（幅で測る、同じ照合）,,,,,,,,,,,,,,,,,,,外れ7: ok 17/23 ng残 1/20 F 4/4+7/7
+2026-11-09,time+width (判定済み・F 56件、F18 を含む),algo=v83（比1.5、幅なし）,,,,,,,,,,,,,,,,,,,外れ8（F18 の2件を含む）
+2026-11-09,time+width (判定済み・F 56件、F18 を含む),algo=v83 blank_ratio=1.0,,,,,,,,,,,,,,,,,,,外れ6（v1-q21 が外れる）
+2026-11-09,time+width (判定済み・F 56件、F18 を含む),比1.0〜1.25 ＋ 離れ2〜4×ATR以上で上限を期間の0.5〜1.0倍（スクリプトで試作、tip_aoi には未実装）,,,,,,,,,,,,,,,,,,,外れ6（幅を足しても変わらない）
+2026-11-09,v84 (判定済み46件・F1〜F20),algo=v83（同じ照合）,,,,,,,,,,,,,,,,,,,外れ20: ok 19/23 ng残 1/20 F期待 4/9 F出ない 11/21
+2026-11-09,v84 (判定済み46件・F1〜F20),格子 576＋648 通り（contact・indep_x・blank_ratio・approach_k・count_open・blank_x・valid_only・eps・pierce・tol_body）,,,,,,,,,,,,,,,,,,,全件は results/aoi-v8/grid_v84.csv。外れ12〜14 に 31 通り
+2026-11-09,v84 (判定済み46件・F1〜F20),algo=v84 remnant=true（名残の除外）,,,,,,,,,,,,,,,,,,,外れ16: 前の事象の足を広く除くので ok が減る。採らない
+2026-11-09,v84 (判定済み46件・F1〜F20),algo=v84 form_min=10,,,,,,,,,,,,,,,,,,,外れ12: ok 18/23、F20 の2件とも出る
+2026-11-09,v84 (判定済み46件・F1〜F20),algo=v84（PARAMS_V84、form_min=12）,,,,,,,,,,,,,,,,,,,外れ13: ok 16/23 ng残 0/20 迷う残 0/3 F期待 6/9 F出ない 18/21。探索期間の事象 1417→1175
+2026-11-10,"diagnose_v84 (探索期間 1,175件)",algo=v84 成績：RR 1・1.5・2 × スプレッド 0・0.25・0.35・0.50 × 全体・買い・売り,,,,,,,,,,,,,,,,,,,RR 1:1 スプレッド 0.35 で Net R -0.065（-0.123〜-0.010）、コストなし +0.012。ランダムな足との差 +0.041（-0.027〜+0.103）。全件は results/aoi-v8/diagnose_v84/performance.csv
+2026-11-10,"diagnose_v84 (探索期間 1,175件)",特徴量 34個（AOI 16・文脈 18）× 成果2つ（枠 ±1ATR・Net R 1:1）,,,,,,,,,,,,,,,,,,,補正後に残る特徴量 0。AOI だけの AUC 0.488・0.465。全件は feature_scan.csv
+2026-11-10,"diagnose_v84 (探索期間 1,175件)",売買の形 175通り（入り方5 × SL 5 × TP 7）,,,,,,,,,,,,,,,,,,,Net R の平均がプラス 13通り、95%区間の下限がプラス 0通り。全件は structure_grid.csv
+2026-11-10,"diagnose_v84 (探索期間 1,175件)",事後の集計：動きの大きさ、上位の流れ・レンジの端、薄い時間、次の足を見てから、失敗後の逆張り、ほかの13銘柄,,,,,,,,,,,,,,,,,,,24本の値幅は事象がランダムより +0.80ATR（+0.47〜+1.13）。ほかはどれも区間が0を含むか、ほかの銘柄で再現しない。reports/2026-11-10-aoi-v84-diagnosis.md §6〜§8
