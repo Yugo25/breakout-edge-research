@@ -11,8 +11,9 @@
 
 ここで見つかる差は、多数の切り口を試した中の差であり、仮説の材料にとどまる。検定は事前登録して確認期間で行う。
 
-使い方: python3 pipelines/aoi_v8/diagnose_v84.py
-出力:   results/aoi-v8/diagnose_v84/（summary.out、*.csv、*.png）
+使い方: python3 pipelines/aoi_v8/diagnose_v84.py            （XAUUSD）
+        python3 pipelines/aoi_v8/diagnose_v84.py EURUSD     （data/ohlcv-1h-dukascopy/EURUSD.json。ほかの銘柄の節は出さない）
+出力:   results/aoi-v8/diagnose_v84/（XAUUSD）、results/aoi-v8/diagnose_v84_eurusd/（EURUSD）
 """
 import datetime as dt
 import json
@@ -36,14 +37,27 @@ from breakout.features import atr_level, session_of, weekday_ny  # noqa: E402
 from breakout.outcomes import hit_kr  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
+# 銘柄ごとの設定：スプレッド（価格の単位。最初が0、MAIN が主）、表示の単位
+SYMBOLS = {
+    "XAUUSD": dict(spreads=(0.0, 0.25, 0.35, 0.50), main=0.35, unit="ドル", scale=1.0, tag=""),
+    "EURUSD": dict(spreads=(0.0, 0.00005, 0.00008, 0.00012), main=0.00008, unit="pips", scale=1e4, tag="_eurusd"),
+}
+SYM = sys.argv[1].upper() if len(sys.argv) > 1 and sys.argv[1].upper() in SYMBOLS else "XAUUSD"
+CFG = SYMBOLS[SYM]
 WORK = ROOT / "work/aoi_v8"
-OUT = ROOT / "results/aoi-v8/diagnose_v84"
+OUT = ROOT / f"results/aoi-v8/diagnose_v84{CFG['tag']}"
 WORK.mkdir(parents=True, exist_ok=True)
 OUT.mkdir(parents=True, exist_ok=True)
 
 HORIZON = 24
-SPREADS = (0.0, 0.25, 0.35, 0.50)
-MAIN_SPREAD = 0.35
+SPREADS = CFG["spreads"]
+MAIN_SPREAD = CFG["main"]
+
+
+def px(v, nd=2):
+    """価格の幅を、銘柄の表示の単位で書く（XAUUSD はドル、EURUSD は pips）。"""
+    return f"{v * CFG['scale']:.{nd if CFG['scale'] == 1 else 1}f}{CFG['unit']}"
+
 SL_EXTRA = 0.05
 SEED = 20261110
 B = 2000
@@ -326,11 +340,11 @@ def trade(m, b, d, A, spread, entry_mode, sl_mode, tp_mode, Lline=None, horizon=
 
 def main():
     rng = np.random.default_rng(SEED)
-    bars = load_bars()
+    bars = load_bars(ROOT / f"data/ohlcv-1h-dukascopy/{SYM}.json")
     m = Market(bars)
     atr = m.atr
 
-    cache = WORK / "v84_events_xauusd.json"
+    cache = WORK / f"v84_events_{SYM.lower()}.json"
     if cache.exists():
         ev = json.loads(cache.read_text())
     else:
@@ -338,7 +352,7 @@ def main():
         cache.write_text(json.dumps(ev))
     ex = [e for e in ev if m.split[e["b"]] == "explore"]
     say("# AOI 第8.4版の候補：成績の検証と、判断基準を磨くための診断（探索期間のみ）")
-    say(f"データ: XAUUSD 1h（Dukascopy bid、{len(bars):,}本）。第8.4版の事象: 全期間 {len(ev):,}件、探索期間 {len(ex):,}件"
+    say(f"データ: {SYM} 1h（Dukascopy bid、{len(bars):,}本）。第8.4版の事象: 全期間 {len(ev):,}件、探索期間 {len(ex):,}件"
         f"（買い {sum(e['dir'] == 'long' for e in ex)}・売り {sum(e['dir'] == 'short' for e in ex)}）")
 
     # ── 事象の表
@@ -427,8 +441,8 @@ def main():
             rr.append(row)
     RNDR = pd.DataFrame(rr)
 
-    T.to_csv(WORK / "v84_diag_events.csv", index=False)
-    MOM.to_csv(WORK / "v84_diag_momentum.csv", index=False)
+    T.to_csv(WORK / f"v84_diag_events{CFG['tag']}.csv", index=False)
+    MOM.to_csv(WORK / f"v84_diag_momentum{CFG['tag']}.csv", index=False)
 
     # ═════════ 1. 成績
     say()
@@ -447,11 +461,11 @@ def main():
     S = pd.DataFrame(srows)
     S.to_csv(OUT / "performance.csv", index=False, float_format="%.6g")
     for sp in SPREADS:
-        say(f"### スプレッド {sp:.2f}ドル" + ("（主）" if sp == MAIN_SPREAD else "（コストなし）" if sp == 0 else ""))
+        say(f"### スプレッド {px(sp)}" + ("（主）" if sp == MAIN_SPREAD else "（コストなし）" if sp == 0 else ""))
         for r in S[S.spread == sp].itertuples():
             say(f"- RR 1:{r.k:g} {r.set}: {r.n:,}件 勝率 {r.win:.1%}（{r.win_lo:.1%}〜{r.win_hi:.1%}） "
                 f"Net R {r.net:+.3f}（{r.net_lo:+.3f}〜{r.net_hi:+.3f}） 合計 {r.total:+.1f}R PF {r.pf:.2f}")
-    say("### 条件をそろえたランダムな足（同じ年・時・向き、R ÷ ATR ±20%）との差（スプレッド 0.35）")
+    say(f"### 条件をそろえたランダムな足（同じ年・時・向き、R ÷ ATR ±20%）との差（スプレッド {px(MAIN_SPREAD)}）")
     for k in (1.0, 1.5):
         dd = T.merge(RNDR.groupby("event_b")[f"net{k:g}"].mean().rename("r").reset_index(), left_on="b", right_on="event_b")
         diff = dd[f"net{k:g}_s{MAIN_SPREAD:g}"] - dd["r"]
@@ -465,14 +479,14 @@ def main():
     say("### 年ごと（RR 1:1）とコストの重さ")
     yr = []
     for y, g in T.groupby("year"):
-        yr.append(dict(year=y, n=len(g), net_s035=g["net1_s0.35"].mean(), net_s0=g["net1_s0"].mean(),
+        yr.append(dict(year=y, n=len(g), net_s035=g[f"net1_s{MAIN_SPREAD:g}"].mean(), net_s0=g["net1_s0"].mean(),
                        atr_med=g["atr"].median(), risk_usd_med=(g["risk_atr"] * g["atr"]).median(),
                        cost_r=(2 * MAIN_SPREAD / (g["risk_atr"] * g["atr"])).mean() / 2))
         say(f"- {y}: {len(g)}件 Net R {yr[-1]['net_s035']:+.3f}（コストなし {yr[-1]['net_s0']:+.3f}） "
-            f"ATR の中央値 {yr[-1]['atr_med']:.2f}ドル  R の中央値 {yr[-1]['risk_usd_med']:.2f}ドル  スプレッド ÷ R {yr[-1]['cost_r']:.1%}")
+            f"ATR の中央値 {px(yr[-1]['atr_med'])}  R の中央値 {px(yr[-1]['risk_usd_med'])}  スプレッド ÷ R {yr[-1]['cost_r']:.1%}")
     Y = pd.DataFrame(yr)
     Y.to_csv(OUT / "by_year.csv", index=False, float_format="%.6g")
-    say(f"プラスの年: スプレッド 0.35 で {int((Y.net_s035 > 0).sum())}/{len(Y)}、コストなしで {int((Y.net_s0 > 0).sum())}/{len(Y)}")
+    say(f"プラスの年: スプレッド {px(MAIN_SPREAD)} で {int((Y.net_s035 > 0).sum())}/{len(Y)}、コストなしで {int((Y.net_s0 > 0).sum())}/{len(Y)}")
 
     # ═════════ 2. 値動きの経路
     say()
@@ -519,7 +533,7 @@ def main():
 
     # ═════════ 3. 特徴量ごとの成果
     say()
-    say("## 3. 特徴量ごとの成果（成果は ±1ATR の枠の損益 br_1_1＝スプレッドなし・SL と無関係、と Net R 1:1＝スプレッド 0.35）")
+    say(f"## 3. 特徴量ごとの成果（成果は ±1ATR の枠の損益 br_1_1＝スプレッドなし・SL と無関係、と Net R 1:1＝スプレッド {px(MAIN_SPREAD)}）")
     say("ρ はスピアマンの順位相関。p は日ごとのまとまりを考えない値で、甘い目安。q は試した特徴量の数で補正した値（Benjamini–Hochberg）。")
     say("「年」は、年ごとに上位半分 − 下位半分を見たとき、全体と同じ向きだった年の数。")
     from scipy import stats
@@ -607,7 +621,7 @@ def main():
 
     # ═════════ 4. 売買の形
     say()
-    say(f"## 4. 売買の形を変える（スプレッド {MAIN_SPREAD}、24本で期限。Net R は約定した取引の平均、合計は R の合計）")
+    say(f"## 4. 売買の形を変える（スプレッド {px(MAIN_SPREAD)}、24本で期限。Net R は約定した取引の平均、合計は R の合計）")
     grid = []
     entries = [("終値", ("close",)), ("次の足で値幅の25%戻り", ("pull", 0.25)), ("次の足で値幅の50%戻り", ("pull", 0.5)),
                ("6本以内に線へ戻り", ("retest", 6)), ("24本以内に線へ戻り", ("retest", 24))]
@@ -736,76 +750,78 @@ def main():
     say(f"- (b) 勢いだけの足: 薄い時間 {int(thin_m.sum()):,}本 枠 {MOM[thin_m][Y1].mean():+.3f} Net R {MOM[thin_m][Y2].mean():+.3f}、"
         f"それ以外 枠 {MOM[~thin_m][Y1].mean():+.3f} Net R {MOM[~thin_m][Y2].mean():+.3f}")
 
-    # ═════════ 7. ほかの銘柄
-    say()
-    say("## 7. ほかの銘柄（OANDA 1h、data/ohlcv-1h-oanda。同じ暦の区分で探索期間だけ。スプレッドなしの値動きだけを見る）")
-    orow, omom, oev, oall = [], [], [], []
-    for path in sorted((ROOT / "data/ohlcv-1h-oanda").glob("*.json")):
-        sym = path.stem
-        if sym == "XAUUSD":
-            continue
-        bs = load_bars(path)
-        mk = Market(bs)
-        evs, _ = v84.detect(bs, v84.PARAMS_V84)
-        evs = [e for e in evs if mk.split[e["b"]] == "explore" and e["b"] >= 500 and e["b"] + HORIZON < mk.n]
-        keys = {e["b"] * (1 if e["dir"] == "long" else -1) for e in evs}
-        for e in evs:
-            d = 1 if e["dir"] == "long" else -1
-            r = dict(sym=sym, d=d, date=sym + mk.date[e["b"]], grp="事象")
-            r.update(path_measures(mk, e["b"], d, e["atr"]))
-            r.update(ctx_features(mk, e["b"], d, e["atr"]))
-            r.update(retest_measures(mk, e["b"], d, e["atr"], e["L"]))
-            r.update(follow_measures(mk, e["b"], d, e["atr"], e["L"]))
-            oev.append(r)
-        for d in (1, -1):
-            H, L_, C, O = mk.al(d)
-            M = pd.Series(np.maximum(C, O)).rolling(FORM_MIN).max().shift(1).to_numpy()
-            for b in range(500, mk.n - HORIZON):
-                if mk.split[b] != "explore" or not mk.atr[b - 1] or not C[b] > M[b] or (b * d) in keys:
-                    continue
-                r = dict(sym=sym, d=d, date=sym + mk.date[b], grp="勢いだけ")
-                r.update(path_measures(mk, b, d, mk.atr[b - 1]))
-                r.update(ctx_features(mk, b, d, mk.atr[b - 1]))
-                omom.append(r)
-        ra = random.Random(SEED)
-        okb = [b for b in range(500, mk.n - HORIZON) if mk.split[b] == "explore" and mk.atr[b - 1]]
-        for b in ra.sample(okb, min(600, len(okb))):       # 全部の足から無作為（買い・売りの両方）。枠の計算そのものの偏りの目安
+    OE = None
+    if SYM == "XAUUSD":
+        # ═════════ 7. ほかの銘柄
+        say()
+        say("## 7. ほかの銘柄（OANDA 1h、data/ohlcv-1h-oanda。同じ暦の区分で探索期間だけ。スプレッドなしの値動きだけを見る）")
+        orow, omom, oev, oall = [], [], [], []
+        for path in sorted((ROOT / "data/ohlcv-1h-oanda").glob("*.json")):
+            sym = path.stem
+            if sym == "XAUUSD":
+                continue
+            bs = load_bars(path)
+            mk = Market(bs)
+            evs, _ = v84.detect(bs, v84.PARAMS_V84)
+            evs = [e for e in evs if mk.split[e["b"]] == "explore" and e["b"] >= 500 and e["b"] + HORIZON < mk.n]
+            keys = {e["b"] * (1 if e["dir"] == "long" else -1) for e in evs}
+            for e in evs:
+                d = 1 if e["dir"] == "long" else -1
+                r = dict(sym=sym, d=d, date=sym + mk.date[e["b"]], grp="事象")
+                r.update(path_measures(mk, e["b"], d, e["atr"]))
+                r.update(ctx_features(mk, e["b"], d, e["atr"]))
+                r.update(retest_measures(mk, e["b"], d, e["atr"], e["L"]))
+                r.update(follow_measures(mk, e["b"], d, e["atr"], e["L"]))
+                oev.append(r)
             for d in (1, -1):
-                r = dict(sym=sym, d=d, date=sym + mk.date[b])
-                r.update(path_measures(mk, b, d, mk.atr[b - 1]))
-                oall.append(r)
-        orow.append(dict(sym=sym, bars=mk.n, events=len(evs)))
-    OE, OM, OA = pd.DataFrame(oev), pd.DataFrame(omom), pd.DataFrame(oall)
-    OE.to_csv(WORK / "v84_diag_other_events.csv", index=False)
-    say("銘柄と事象の数: " + "、".join(f"{r['sym']} {r['events']}" for r in orow) + f"  計 {len(OE)}件。勢いだけの足 {len(OM):,}本")
-    for lab, g in (("事象", OE), ("勢いだけの足", OM), ("無作為な足（買い・売りの両方。枠の偏りの目安）", OA)):
-        lo, hi = boot_ci(g["br_1_1"], g["date"], rng, b=1000)
-        say(f"- {lab}（{len(g):,}）: ±1ATR の枠 {g.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}） 24本後 {g.ret_24.mean():+.3f} "
-            f"−1ATR 損切り・24本後 {g.run_1.mean():+.3f} 24本の値幅 {g.range_24.mean():.2f}")
-    lo, hi = boot_diff(OE["br_1_1"], OE["date"], OM["br_1_1"], OM["date"], rng)
-    say(f"- 事象 − 勢いだけ（枠）: {OE.br_1_1.mean() - OM.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
-    lo, hi = boot_diff(OE["br_1_1"], OE["date"], OA["br_1_1"], OA["date"], rng)
-    say(f"- 事象 − 無作為な足（枠）: {OE.br_1_1.mean() - OA.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
-    lo, hi = boot_diff(OM["br_1_1"], OM["date"], OA["br_1_1"], OA["date"], rng)
-    say(f"- 勢いだけ − 無作為な足（枠）: {OM.br_1_1.mean() - OA.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
-    say("- 銘柄の種類ごと（事象の枠 ／ 勢いだけ ／ 無作為）: " + "  ".join(
-        f"{nm} {OE[OE.sym.isin(ss)].br_1_1.mean():+.3f}（{OE.sym.isin(ss).sum()}）／{OM[OM.sym.isin(ss)].br_1_1.mean():+.3f}／{OA[OA.sym.isin(ss)].br_1_1.mean():+.3f}"
-        for nm, ss in (("指数", ["JP225USD", "NAS100USD", "SPX500USD", "US30USD"]),
-                       ("FX・BTC", ["AUDJPY", "AUDUSD", "BTCUSD", "EURAUD", "GBPAUD", "GBPJPY", "NZDUSD", "USDCHF", "USDJPY"]))))
-    say(f"- 事象: 24本以内に線まで戻る {OE.retest.mean():.1%}、終値で線の内側に戻る {OE.fail_close.mean():.1%}、ブレイク足の否定 {OE.negate.mean():.1%}")
-    for lab, g in (("事象", OE), ("勢いだけの足", OM)):
-        for f, nm in (("room_480", "20日の高値・安値を終値で更新"), ("ema200_dist", "200EMA の順方向側")):
-            gg = g.dropna(subset=[f])
-            a = gg[gg[f] <= 0] if f == "room_480" else gg[gg[f] > 0]
-            o_ = gg.drop(a.index)
-            lo, hi = boot_diff(a["br_1_1"], a["date"], o_["br_1_1"], o_["date"], rng, b=1000)
-            say(f"- {lab} ／ {nm}: 該当 {len(a):,} 枠 {a.br_1_1.mean():+.3f}、非該当 {len(o_):,} 枠 {o_.br_1_1.mean():+.3f}  "
-                f"差 {a.br_1_1.mean() - o_.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
+                H, L_, C, O = mk.al(d)
+                M = pd.Series(np.maximum(C, O)).rolling(FORM_MIN).max().shift(1).to_numpy()
+                for b in range(500, mk.n - HORIZON):
+                    if mk.split[b] != "explore" or not mk.atr[b - 1] or not C[b] > M[b] or (b * d) in keys:
+                        continue
+                    r = dict(sym=sym, d=d, date=sym + mk.date[b], grp="勢いだけ")
+                    r.update(path_measures(mk, b, d, mk.atr[b - 1]))
+                    r.update(ctx_features(mk, b, d, mk.atr[b - 1]))
+                    omom.append(r)
+            ra = random.Random(SEED)
+            okb = [b for b in range(500, mk.n - HORIZON) if mk.split[b] == "explore" and mk.atr[b - 1]]
+            for b in ra.sample(okb, min(600, len(okb))):       # 全部の足から無作為（買い・売りの両方）。枠の計算そのものの偏りの目安
+                for d in (1, -1):
+                    r = dict(sym=sym, d=d, date=sym + mk.date[b])
+                    r.update(path_measures(mk, b, d, mk.atr[b - 1]))
+                    oall.append(r)
+            orow.append(dict(sym=sym, bars=mk.n, events=len(evs)))
+        OE, OM, OA = pd.DataFrame(oev), pd.DataFrame(omom), pd.DataFrame(oall)
+        OE.to_csv(WORK / "v84_diag_other_events.csv", index=False)
+        say("銘柄と事象の数: " + "、".join(f"{r['sym']} {r['events']}" for r in orow) + f"  計 {len(OE)}件。勢いだけの足 {len(OM):,}本")
+        for lab, g in (("事象", OE), ("勢いだけの足", OM), ("無作為な足（買い・売りの両方。枠の偏りの目安）", OA)):
+            lo, hi = boot_ci(g["br_1_1"], g["date"], rng, b=1000)
+            say(f"- {lab}（{len(g):,}）: ±1ATR の枠 {g.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}） 24本後 {g.ret_24.mean():+.3f} "
+                f"−1ATR 損切り・24本後 {g.run_1.mean():+.3f} 24本の値幅 {g.range_24.mean():.2f}")
+        lo, hi = boot_diff(OE["br_1_1"], OE["date"], OM["br_1_1"], OM["date"], rng)
+        say(f"- 事象 − 勢いだけ（枠）: {OE.br_1_1.mean() - OM.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
+        lo, hi = boot_diff(OE["br_1_1"], OE["date"], OA["br_1_1"], OA["date"], rng)
+        say(f"- 事象 − 無作為な足（枠）: {OE.br_1_1.mean() - OA.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
+        lo, hi = boot_diff(OM["br_1_1"], OM["date"], OA["br_1_1"], OA["date"], rng)
+        say(f"- 勢いだけ − 無作為な足（枠）: {OM.br_1_1.mean() - OA.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
+        say("- 銘柄の種類ごと（事象の枠 ／ 勢いだけ ／ 無作為）: " + "  ".join(
+            f"{nm} {OE[OE.sym.isin(ss)].br_1_1.mean():+.3f}（{OE.sym.isin(ss).sum()}）／{OM[OM.sym.isin(ss)].br_1_1.mean():+.3f}／{OA[OA.sym.isin(ss)].br_1_1.mean():+.3f}"
+            for nm, ss in (("指数", ["JP225USD", "NAS100USD", "SPX500USD", "US30USD"]),
+                           ("FX・BTC", ["AUDJPY", "AUDUSD", "BTCUSD", "EURAUD", "GBPAUD", "GBPJPY", "NZDUSD", "USDCHF", "USDJPY"]))))
+        say(f"- 事象: 24本以内に線まで戻る {OE.retest.mean():.1%}、終値で線の内側に戻る {OE.fail_close.mean():.1%}、ブレイク足の否定 {OE.negate.mean():.1%}")
+        for lab, g in (("事象", OE), ("勢いだけの足", OM)):
+            for f, nm in (("room_480", "20日の高値・安値を終値で更新"), ("ema200_dist", "200EMA の順方向側")):
+                gg = g.dropna(subset=[f])
+                a = gg[gg[f] <= 0] if f == "room_480" else gg[gg[f] > 0]
+                o_ = gg.drop(a.index)
+                lo, hi = boot_diff(a["br_1_1"], a["date"], o_["br_1_1"], o_["date"], rng, b=1000)
+                say(f"- {lab} ／ {nm}: 該当 {len(a):,} 枠 {a.br_1_1.mean():+.3f}、非該当 {len(o_):,} 枠 {o_.br_1_1.mean():+.3f}  "
+                    f"差 {a.br_1_1.mean() - o_.br_1_1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
 
     # ═════════ 8. 次の足を見てから・失敗したあと
     say()
     say("## 8. ブレイク足の次の足を見てから入る場合と、ブレイクが失敗したあと（±1ATR の枠、スプレッドなし。事後に足した集計）")
-    for lab, G in (("XAUUSD", T), ("ほかの13銘柄", OE)):
+    for lab, G in ((SYM, T),) + ((("ほかの13銘柄", OE),) if OE is not None else ()):
         say(f"### {lab}（事象 {len(G):,}件）")
         lo, hi = boot_ci(G["br_n1"].dropna(), G.loc[G.br_n1.notna(), "date"], rng, b=1000)
         say(f"- 次の足の終値から（条件なし）: {G.br_n1.mean():+.3f}（{lo:+.3f}〜{hi:+.3f}）")
@@ -848,7 +864,7 @@ def plot(T, RND, MOM, SC, Y):
     ax[0].set_title("ブレイク後の平均の値動き（スプレッドなし）", fontsize=10)
     ax[0].legend(frameon=False, fontsize=8)
     ax[1].bar(Y["year"].astype(str), Y["net_s0"], color="#2a78d6", width=0.38, align="edge", label="コストなし")
-    ax[1].bar(Y["year"].astype(str), Y["net_s035"], color="#eb6834", width=-0.38, align="edge", label="スプレッド 0.35ドル")
+    ax[1].bar(Y["year"].astype(str), Y["net_s035"], color="#eb6834", width=-0.38, align="edge", label=f"スプレッド {px(MAIN_SPREAD)}")
     ax[1].axhline(0, color="#bbb", lw=0.8)
     ax[1].set_ylabel("Net R（RR 1:1、1件あたり）")
     ax[1].set_title("年ごとの成績：コストの有無", fontsize=10)

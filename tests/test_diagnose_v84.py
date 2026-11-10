@@ -37,3 +37,24 @@ def test_trade_matches_hit_kr(d, k):
         t = D.trade(m, b, d, A, 0.35, ("close",), ("bar",), ("r", k))
         assert t["net"] == pytest.approx(o["net"])
         assert t["risk_atr"] == pytest.approx(o["risk_atr"])
+
+
+def test_level_outcome():
+    """level_test.outcome：届いた足の高値は数え、安値は数えない。次の足からは同じ足で両方なら −1。"""
+    import numpy as np
+    saved = sys.argv
+    sys.argv = sys.argv[:1]
+    import level_test as LT
+    sys.argv = saved
+    H = np.array([10.0, 10.5, 10.2, 11.2] + [10.0] * 30)
+    Lo = np.array([9.0, 8.0, 9.5, 9.6] + [9.9] * 30)
+    C = np.array([9.5, 10.1, 10.0, 11.0] + [10.0] * 30)
+    r = LT.outcome(H, Lo, C, 1, 10.0, 1.0)            # 届いた足の安値 8.0 は数えない。3本目で線 + 1ATR
+    assert r["br"] == 1.0 and r["amb"] == 1.0 and r["br_cons"] == -1.0
+    assert r["close_pos"] == pytest.approx(0.1) and r["brk"] == 0.0 and r["reject"] == 0.0
+    Lo2 = Lo.copy()
+    Lo2[3] = 8.9                                       # 同じ足で線 − 1ATR と + 1ATR の両方 → −1
+    assert LT.outcome(H, Lo2, C, 1, 10.0, 1.0)["br"] == -1.0
+    H3 = H.copy()
+    H3[1] = 11.0                                       # 届いた足の高値が線 + 1ATR → +1
+    assert LT.outcome(H3, Lo2, C, 1, 10.0, 1.0)["br"] == 1.0
