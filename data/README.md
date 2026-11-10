@@ -7,7 +7,7 @@
 | `ohlcv-1h-dukascopy/` | Dukascopy | bid | XAUUSD：2015-01-01〜2026-10-30（70,062本） | RP-001 の標準データ |
 | 同上 | Dukascopy | bid | EURUSD：2015-01-01〜2026-10-30（73,758本）。2026-11-10 追加。OANDA（2026-07〜11 の2,109本）と時刻が一致し、終値の差は中央値 0.2pips・95パーセンタイル 1.0pips | 第8.4版の候補の検証（`pipelines/aoi_v8/diagnose_v84.py EURUSD`・`level_test.py EURUSD`） |
 | `ohlcv-1h-oanda/` | TradingView（OANDAフィード） | — | 14銘柄。指数4銘柄・金は 2025-01〜、FX8銘柄・BTCは 2026-01〜、いずれも 2026-10-28 まで | 第1回探索分析・箱の2要素モデル。RP-001 では照合用 |
-| `ohlcv-5m-dukascopy/` | Dukascopy | bid | 5分足。XAUUSD：2015-01-01〜2026-10-30（838,710本）、EURUSD：同期間（884,887本）。gzip した列形式のJSON。2026-11-10 に受け取り、**まだ分析していない**（保管のみ） | 「線で入る」形の再現（約定の順序・スプレッド・SL/TP を5分足で測る）に使う予定 |
+| `ohlcv-5m-dukascopy/` | Dukascopy | bid | 5分足。XAUUSD：2015-01-01〜2026-10-30（838,710本）、EURUSD：同期間（884,887本）。gzip した列形式のJSON。2026-11-10 追加 | 執行足としての検証（`pipelines/aoi_v8/exec_5m.py`） |
 | `ohlcv-1h/` | TradingView（フィード混在） | — | 14銘柄、2026-07-15〜10-23 | 初期の分析用 |
 | `ohlcv-oanda-2026-11/` | TradingView（OANDAフィード） | — | 17銘柄。1h は 2026-07-01〜11-06、5分足は 2026-10-11〜11-06（取得できる最も古い日）。gzip した列形式のJSON | 実トレード記録の分析（`pipelines/journal/`） |
 | `trades-2026-10.csv` | 手動記録 | — | 実トレード23件 | トレード分析 |
