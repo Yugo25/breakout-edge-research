@@ -181,13 +181,14 @@ def main():
             ("中抜けでない", ~A.blank_mid), ("中抜け（離れて戻って6本未満でブレイク）", A.blank_mid),
             ("箱の型", ~A.away), ("離れて戻った型", A.away),
             ("離れて戻った型・戻ってから12本以上", A.away & (A.late_span >= 12)),
-            ("第8.6版の候補：tip_brk・刈り取りなし・中抜けでない", A.tip_brk & ~A.sweep & ~A.blank_mid),
-            ("第8.6版の候補から外れた事象", ~(A.tip_brk & ~A.sweep & ~A.blank_mid))]
+            ("第8.6版の候補：刈り取りなし・中抜けでない", ~A.sweep & ~A.blank_mid),
+            ("第8.6版の候補から外れた事象", A.sweep | A.blank_mid),
+            ("参考（削除した見送り）：刈り取りなし・中抜けでない・ヒゲ先の線も越えた", A.tip_brk & ~A.sweep & ~A.blank_mid)]
     for name, m in cuts:
         say(stat(name, A[m], rng))
     say(f"- ヒゲ先の線：検出の線からの差の中央値 {A.tip_shift.abs().median():.2f}ATR、0.1ATR 以上動いた事象 {(A.tip_shift.abs() >= 0.1).mean():.0%}、"
         f"ヒゲ先が2本以上そろった事象 {(A.tip_n >= 2).mean():.0%}")
-    K = A[A.tip_brk & ~A.sweep & ~A.blank_mid]
+    K = A[~A.sweep & ~A.blank_mid]
     for sym in SPREADS:
         say(stat(f"第8.6版の候補・{sym}", K[K.sym == sym], rng))
     yy = K[K.skip == ""].groupby(["sym", "year"]).net.agg(["size", "mean"])
@@ -197,7 +198,7 @@ def main():
     vrow = []
     for vname, X in allv.items():
         Xa = aoi(X)
-        Xk = Xa[Xa.tip_brk & ~Xa.sweep & ~Xa.blank_mid]
+        Xk = Xa[~Xa.sweep & ~Xa.blank_mid]
         say(stat(vname + "｜すべて", Xa, rng))
         say(stat(vname + "｜候補", Xk, rng))
         for nm, Z in (("all", Xa), ("v86", Xk), ("plain", X[X.grp == "ただの高値"])):

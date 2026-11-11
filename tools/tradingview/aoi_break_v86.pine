@@ -4,11 +4,12 @@
 // pipelines/aoi_v8/v84.py（検出）・v85.py（形の型）・v86.py（第8.6版の属性と執行）を TradingView に移したもの。仕様は docs/algorithms/aoi-v86.md。
 // 研究の数値は Python の実装で作り、この indicator は表示用。
 // 第8.5版（aoi_break_v85_mtf.pine）との違い（本人の「v8.5feedback」10事例から）：
-//   1. AOI の線を「ヒゲ先がそろう価格」に引く（検出の線から 0.25×ATR 以内で、±0.1×ATR にいちばん多くのヒゲ先が集まる価格）。
-//   2. 見送りの印を3つ足した（設定でそれぞれ切れる）：
-//        ヒゲ先未抜け：ブレイク足の終値が、ヒゲ先の線 + 0.32×ATR を越えていない
-//        刈り取り　　：ブレイク足の直前6本の中に、ヒゲが線を 1×ATR 以上越えた足がある
-//        中抜け　　　：離れて戻った型で、戻ってからの最初の反応からブレイク足までが6本未満（中間に反応がない）
+//   1. AOI の線を「ヒゲ先がそろう価格」に引く（太い線。検出の線から 0.25×ATR 以内で、±0.1×ATR にいちばん多くのヒゲ先が集まる価格）。
+//      ブレイクの判定は、これまでどおり検出の線（細い線）で行う。ヒゲ先の線は表示だけ。
+//   2. 見送りの印を2つ足した（設定でそれぞれ切れる）：
+//        刈り取り：ブレイク足の直前6本の中に、ヒゲが線を 1×ATR 以上越えた足がある
+//        中抜け　：離れて戻った型で、戻ってからの最初の反応からブレイク足までが6本未満（中間に反応がない）
+//      （「ヒゲ先未抜け」の見送りは 2026-11-11 に削除した：本人の指摘にない条件で、検証でも差がなかったため）
 //   3. 5分足の執行シグナル（チャートが判定する足より短いとき）：
 //        1h ブレイク足が閉じてから2時間、5分足の終値が 1h ブレイク足の高値（売りは安値）を越えるのを待つ → 越えた足の終値でエントリー。
 //        その前に 1h ブレイク足の安値（売りは高値）を割ったら見送り（否定）。2時間で越えなければ見送り（タイムアウト）。
@@ -32,7 +33,6 @@ showCand   = input.bool(true, "まだブレイクされていない AOI の線�
 colL       = color.teal      // 買い（上抜け）
 colS       = color.red       // 売り（下抜け）
 showInfo   = input.bool(true, "形の型・ヒゲ先・見送りの理由をラベルに表示")
-useTip     = input.bool(true, "見送り：ヒゲ先の線を終値で越えていない", group = "第8.6版の見送り")
 useSweep   = input.bool(true, "見送り：ブレイク直前に刈り取りのヒゲがある", group = "第8.6版の見送り")
 useBlank   = input.bool(true, "見送り：中抜け（離れて戻って6本未満でブレイク）", group = "第8.6版の見送り")
 showSkip   = input.bool(true, "見送った事象も灰色で表示", group = "第8.6版の見送り")
@@ -564,10 +564,9 @@ bool onHtf = chartMs == htfMs
 [eD, ePx, eThr, eFT, eTB, eHi, eLo, eNT, eNP, eForm, eAway, eGF, eGD, eLate, eTip, eTipN, eTipBrk, eSweep, eA, eRX] =
      request.security(syminfo.tickerid, tfAoi, htfEvent(), lookahead = barmerge.lookahead_on)
 bool newEv = eD != 0 and (na(eTB[1]) or eTB != eTB[1])
-bool skTip = useTip and not eTipBrk
 bool skSweep = useSweep and eSweep >= SWEEP_X
 bool skBlank = useBlank and eAway and eLate < LATE_MIN
-bool keep = not (skTip or skSweep or skBlank)
+bool keep = not (skSweep or skBlank)
 bool evLong = newEv and keep and eD == 1
 bool evShort = newEv and keep and eD == -1
 
@@ -575,10 +574,10 @@ if newEv and showBreaks and (keep or showSkip)
     int d = eD
     color col = keep ? (d == 1 ? colL : colS) : color.gray
     int tLast = eTB + htfMs - chartMs          // ブレイク足（1時間足）の中の、チャートの最後の足
-    line.new(eFT, eTip, tLast, eTip, xloc = xloc.bar_time, color = col, width = 2)                    // ヒゲ先の線
+    line.new(eFT, eTip, tLast, eTip, xloc = xloc.bar_time, color = col, width = 2)                    // ヒゲ先の線（太い線、表示用）
     if math.abs(eTip - ePx) > syminfo.mintick
-        line.new(eFT, ePx, tLast, ePx, xloc = xloc.bar_time, color = color.new(col, 55), width = 1)    // 検出の線（細い線）
-    line.new(eFT, eThr, tLast, eThr, xloc = xloc.bar_time, color = color.new(col, 60), width = 1, style = line.style_dotted)
+        line.new(eFT, ePx, tLast, ePx, xloc = xloc.bar_time, color = color.new(col, 55), width = 1)    // 検出の線（細い線。ブレイクはこの線で判定）
+    line.new(eFT, eThr, tLast, eThr, xloc = xloc.bar_time, color = color.new(col, 60), width = 1, style = line.style_dotted)   // ブレイクの線（検出の線 + 0.32×ATR）
     if showBarBox and not onHtf
         box.new(eTB, eHi, tLast, eLo, xloc = xloc.bar_time, border_color = color.new(col, 50), border_width = 1, bgcolor = color.new(col, 88))
     string txt = "1h 反発" + str.tostring(eNT) + "回 点" + str.tostring(eNP) + " 形成" + str.tostring(eForm) + "本"
@@ -586,7 +585,7 @@ if newEv and showBreaks and (keep or showSkip)
         txt += "\n" + (eAway ? "離れて戻った型（空白" + str.tostring(eGF * 100, "#") + "%・戻って" + str.tostring(eLate) + "本）" : "箱の型")
         txt += "・ヒゲ先 " + str.tostring(eTip, format.mintick) + "（" + str.tostring(eTipN) + "本）"
         if not keep
-            txt += "\n見送り：" + (skTip ? "ヒゲ先未抜け " : "") + (skSweep ? "刈り取り（" + str.tostring(eSweep, "#.0") + "ATR） " : "") + (skBlank ? "中抜け" : "")
+            txt += "\n見送り：" + (skSweep ? "刈り取り（" + str.tostring(eSweep, "#.0") + "ATR） " : "") + (skBlank ? "中抜け" : "")
     label.new(tLast, d == 1 ? eLo : eHi, txt, xloc = xloc.bar_time,
          style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(col, keep ? 0 : 30), textcolor = color.white, size = size.small)
     if showReact and str.length(eRX) > 0
