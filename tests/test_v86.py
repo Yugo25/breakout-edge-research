@@ -38,8 +38,11 @@ def test_exec_trigger_sl_floor_and_tp_default():
     after = [109, 109.5, 111] + [112, 114, 118, 124, 130]
     r = _run(brk + after, Hb=110.2, Lb=99.8)
     assert r["skip"] == "" and r["entry"] == 111
-    # 起点（最高値 110.2 の足のあとの最安値 106.8）は 0.6ATR より近いので、SL は入値 − 6
-    assert abs(r["sl"] - 105.0) < 1e-9 and abs(r["tp"] - 123.0) < 1e-9 and r["res"] == "TP"
+    # 起点（1h の高値 110.2 の足のあとの最安値 106.8）は 0.6ATR より近いので、SL は 1h ブレイク足の安値 99.8
+    assert abs(r["sl"] - 99.8) < 1e-9 and abs(r["tp"] - (111 + 2 * 11.2)) < 1e-9
+    # 旧（floor="widen"）：入値 − 0.6ATR まで広げる
+    r2 = _run(brk + after, Hb=110.2, Lb=99.8, floor="widen")
+    assert abs(r2["sl"] - 105.0) < 1e-9 and abs(r2["tp"] - 123.0) < 1e-9 and r2["res"] == "TP"
 
 
 def test_exec_skips_on_negation_and_timeout():

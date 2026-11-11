@@ -127,8 +127,11 @@ def main():
         data[sym] = (bars, E, m5)
     variants = {
         "主の形（本人の執行）": {},
-        "SL の下限 0.25ATR（第1案）": dict(min_r=0.25),
-        "SL の下限 1.0ATR": dict(min_r=1.0),
+        "起点が近いとき 0.6ATR まで広げる（旧）": dict(floor="widen"),
+        "起点が近いとき 0.25ATR まで広げる（第1案）": dict(floor="widen", min_r=0.25),
+        "起点が近いとき 1.0ATR まで広げる": dict(floor="widen", min_r=1.0),
+        "起点が 0.3ATR より近いとき 1h ブレイク足の端": dict(min_r=0.3),
+        "起点が 1.0ATR より近いとき 1h ブレイク足の端": dict(min_r=1.0),
         "SL 5分足の谷（0.5ATR 以上離れたもの）": dict(sl_mode="pivot", min_r=0.5),
         "SL 1h ブレイク足の安値（上限）に固定": dict(min_r=99.0),
         "戻り待ち：きっかけのあと 1h ブレイク足の高値に指値（1時間）": dict(trigger="retest"),

@@ -22,8 +22,9 @@
   見送り  ：きっかけの前に、5分足の安値が 1h ブレイク足の安値を割った（ブレイク足の否定）／2時間でタイムアウト
   きっかけ：5分足の終値が、1h ブレイク足の高値を上回った最初の足。その終値で成行（買いは ask）
   SL      ：その抜けの起点＝1h ブレイク足の高値を付けた5分足の、次の足から、きっかけの足までの最安値（1h の高値から押して、
-             そこから高値を抜けた動きの始まり）。入値からの距離が MIN_R×A 未満なら MIN_R×A に広げ、1h ブレイク足の安値より
-             下にはしない（SL の上限）。MIN_R＝0.6：本人の7件の SL は 0.6〜1.0×A。
+             そこから高値を抜けた動きの始まり）。入値からの距離が MIN_R×A 未満なら、SL を 1h ブレイク足の安値に置く
+             （floor="bar_end"、2026-11-11 の本人の決定）。MIN_R＝0.6：本人の7件の SL は 0.6〜1.0×A。
+             旧（floor="widen"）：入値 − MIN_R×A まで広げる（1h ブレイク足の安値より下にはしない）。
              旧（origin="max_before"、2026-11-11 の最初の版）：きっかけの前のいちばん高い高値のあとの最安値。確定後に 1h の高値を
              ヒゲで少し越えた足があると、その足が基準になり、起点がきっかけの直前の小さい押しになってしまった（本人の指摘：
              XAUUSD 2026-11-09 14:00 トロント、起点は 4125 の安値のはず）。
@@ -37,7 +38,7 @@ import numpy as np
 import v85
 
 P86 = dict(tip_w=0.1, tip_max=0.25, sweep_n=6, sweep_x=1.0, late_min=6,
-           wait=24, sl_mode="extreme", origin="hour_high", sl_piv=3, min_r=0.6, tp_piv=12, tp_look=1440, tp_min=1.0, tp_far=3.0, tp_default=2.0, horizon_h=24,
+           wait=24, sl_mode="extreme", origin="hour_high", floor="bar_end", sl_piv=3, min_r=0.6, tp_piv=12, tp_look=1440, tp_min=1.0, tp_far=3.0, tp_default=2.0, horizon_h=24,
            tp_mode="swing", be=None, trigger="hb", retest=12)
 
 
@@ -131,7 +132,10 @@ def exec_trade(t, X, piv, pivo, d, tb, Hb, Lb, A, spread, p=P86):
             sl = min(sl, L_[jt])
         R = entry - sl
         if R < p["min_r"] * A and p["trigger"] != "now":
-            sl = max(Lb, entry - p["min_r"] * A) if p["trigger"] == "hb" else entry - p["min_r"] * A
+            if p["floor"] == "bar_end":           # 起点が近すぎたら、SL を 1h ブレイク足の端に置く（2026-11-11、決定 No.34）
+                sl = Lb
+            else:                                 # 旧：入値 − MIN_R×A まで広げる（1h ブレイク足の端より先にはしない）
+                sl = max(Lb, entry - p["min_r"] * A) if p["trigger"] == "hb" else entry - p["min_r"] * A
             R = entry - sl
         tp = entry + p["tp_default"] * R
         if p["tp_mode"] == "swing":
