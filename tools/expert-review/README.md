@@ -11,6 +11,7 @@
 | `make_v81_round.py` | AOI 第8.1版・第8.2版の候補（`--version`）（`pipelines/aoi_v8/tip_aoi.py`）の探索の判定。これまでの判定で見た足の前後24本を除いた探索期間の事象から、買い・売り半数ずつ。`template.html` の文言と理由のタグを差し替える。出力は `results/aoi-v8/v81_review/` |
 | `make_poke_round.py` | AOI 第8.2版の探索：線を少し越えて引けた足で、AOI が終わったと見るか。出力は `results/aoi-v8/poke_review/` |
 | `make_return_round.py` | AOI 第8.2版の探索：久しぶりに戻ってそのまま抜けた形を、AOI のブレイクと見るか。出力は `results/aoi-v8/return_review/` |
+| `make_entry_round.py` | 1h の確定ブレイクのあと、5分足のスイング抜け（k=3）で入る場面を、1件ずつ検討する。上に1時間足、下に5分足（ブレイク足の前1時間〜入る足）。入った後は伏せる。勝ちと負けを条件の近いものどうしで対にして出す。テンプレートは `template_entry.html`。出力は `results/aoi-v8/entry_review/` |
 | `make_v85_round.py` | AOI 第8.5版の準備：第8.4版の確定ブレイク（XAUUSD・EURUSD）を、はみ出し × 離れた深さの 2×2 から同じ数ずつ選び、区分を伏せて「強い・中くらい・弱い」で評価する。出力は `results/aoi-v8/v85_review/` |
 | `make_break_round.py` | ブレイク判断のすり合わせ（RP-003 §5b）の出題。AOIを初めて終値で越えた足を、抜け幅の5段階から同じ数ずつ選ぶ |
 
