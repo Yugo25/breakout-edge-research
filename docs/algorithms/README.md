@@ -7,6 +7,7 @@
 | [aoi-detection.md](./aoi-detection.md) | AOI（反応が集まっている価格帯）の検出と、そのブレイク事象。規則、パラメータ、版の経緯、限界 | `src/breakout/aoi.py` |
 | [features.md](./features.md) | ブレイク足の指標と共変量 | `src/breakout/features.py` |
 | [outcome-rules.md](./outcome-rules.md) | 売買の成果（エントリー・SL・+1R/+2R到達・Net R） | `src/breakout/outcomes.py` |
+| [aoi-v86.md](./aoi-v86.md) | AOI 第8.6版の候補（探索中）：ヒゲ先の線、見送りの印（刈り取り・中抜け）、5分足の執行（1h ブレイク足の高値の実体抜け） | `pipelines/aoi_v8/v86.py` |
 | [journal-5m-entry.md](./journal-5m-entry.md) | 実トレード記録の分析用：ブレイク足の形（髭の割合など）と、5分足の確認エントリー（探索のための規則） | `pipelines/journal/common.py` |
 | [validation-methods.md](./validation-methods.md) | 検証の方法（先読みの検査、専門家による判定、ランダムとの比較、ブートストラップ、期間の分割、回帰テスト） | `tools/`、`tests/`、`pipelines/` |
 
