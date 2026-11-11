@@ -48,3 +48,18 @@ def test_exec_skips_on_negation_and_timeout():
     assert neg["skip"] == "否定"
     out = _run(brk + [109] * 40, Hb=110.2, Lb=99.8)
     assert out["skip"] == "タイムアウト"
+
+
+def test_exec_origin_is_low_after_the_hour_high():
+    # 1h ブレイク足：8本目で高値 110.2、そのあと 104 まで押して確定。確定後の1本目は高値 110.5 までヒゲで越えるが終値は下、
+    # 2本目の終値で抜ける。起点は「1h の高値の足のあとの最安値」103.8 で、確定後のヒゲの足（110.5）のあとの押しではない
+    brk = [100, 102, 104, 106, 108, 109, 109.5, 110, 107, 105, 104, 106]
+    highs = [c + 0.2 for c in brk] + [110.5, 112.2]
+    lows = [c - 0.2 for c in brk] + [108.5, 109.5]
+    closes = brk + [109, 112]
+    t = 1_000_000_800 + 300 * np.arange(len(closes))
+    c = np.array(closes, float)
+    X = (np.array(highs), np.array(lows), np.r_[c[0], c[:-1]], c)
+    piv = np.zeros(len(c), bool)
+    r = v86.exec_trade(t, X, piv, piv, 1, int(t[0]), 110.2, 99.8, 10.0, 0.0, v86.P86)
+    assert r["entry"] == 112 and abs(r["sl"] - 103.8) < 1e-9

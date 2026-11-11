@@ -13,7 +13,7 @@
 //   3. 5分足の執行シグナル（チャートが判定する足より短いとき）：
 //        1h ブレイク足が閉じてから2時間、5分足の終値が 1h ブレイク足の高値（売りは安値）を越えるのを待つ → 越えた足の終値でエントリー。
 //        その前に 1h ブレイク足の安値（売りは高値）を割ったら見送り（否定）。2時間で越えなければ見送り（タイムアウト）。
-//        SL：抜けの起点（いちばん高い高値を付けた足のあとの最安値）。入値から 0.6×ATR 未満なら 0.6×ATR に広げ、1h ブレイク足の安値より先には置かない。
+//        SL：抜けの起点（1h ブレイク足の高値を付けた5分足のあとの最安値）。入値から 0.6×ATR 未満なら 0.6×ATR に広げ、1h ブレイク足の安値より先には置かない。
 //        TP：左に見えるいちばん近い5分足の山（左右12本、直近1440本）で、入値から 1R 以上・3R 以内のもの。なければ 2R。
 //   4. 「先に控えている水準」の表示は外した（本人の目を写せておらず、成果とも関係がなかったため）。
 // 判定は request.security で1時間足の確定した足だけを使う（リペイントしない）。執行シグナルは5分足の確定した足で出す。
@@ -673,15 +673,16 @@ if execOn and barstate.isconfirmed and stState == 1 and time >= stConf
         stState := 0
         label.new(bar_index, stD * stLb, "否定：見送り", style = stD == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.gray, 20), textcolor = color.white, size = size.tiny)
     else if cc > stHb
-        // 起点：1h ブレイク足の始まり以降で、きっかけの前にいちばん高い高値を付けた足のあとの最安値
+        // 起点：1h ブレイク足の高値（売りは安値）を付けた5分足の、次の足から、きっかけの足までの最安値
         float mx = na
         int pk = 0
         int k = 1
         while k < 480 and time[k] >= stT0
-            float hk = stD == 1 ? high[k] : -low[k]
-            if na(mx) or hk > mx
-                mx := hk
-                pk := k
+            if time[k] < stConf
+                float hk = stD == 1 ? high[k] : -low[k]
+                if na(mx) or hk > mx
+                    mx := hk
+                    pk := k
             k += 1
         float sl = ll
         if pk > 1
@@ -713,7 +714,7 @@ if execOn and barstate.isconfirmed and stState == 1 and time >= stConf
         sigShort := stD == -1
         trRisk := box.new(bar_index, stD * entry, bar_index + 1, stD * sl, border_color = color.new(color.red, 40), bgcolor = color.new(color.red, 82))
         trRew := box.new(bar_index, stD * tp, bar_index + 1, stD * entry, border_color = color.new(color.teal, 40), bgcolor = color.new(color.teal, 82))
-        string t2 = (stD == 1 ? "買い " : "売り ") + str.tostring(close, format.mintick) + "\nSL " + str.tostring(stD * sl, format.mintick) + "（" + str.tostring(R / stA, "#.00") + "ATR）\nTP " + str.tostring(stD * tp, format.mintick) + "（" + str.tostring((tp - entry) / R, "#.0") + "R・" + (tpSwing ? "左の山" : "既定") + "）"
+        string t2 = (stD == 1 ? "買い " : "売り ") + str.tostring(close, format.mintick) + "\nSL " + str.tostring(stD * sl, format.mintick) + "（" + str.tostring(R / stA, "0.00") + "ATR）\nTP " + str.tostring(stD * tp, format.mintick) + "（" + str.tostring((tp - entry) / R, "#.0") + "R・" + (tpSwing ? "左の山" : "既定") + "）"
         label.new(bar_index, stD == 1 ? low : high, t2, style = stD == 1 ? label.style_label_up : label.style_label_down, color = stD == 1 ? colL : colS, textcolor = color.white, size = size.small)
 
 alertcondition(sigLong, "5分足 買いのきっかけ（v8.6）", "1h ブレイク足の高値を5分足の終値で越えた（第8.6版の候補）：{{ticker}} {{close}}")
