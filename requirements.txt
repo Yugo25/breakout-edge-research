@@ -1,0 +1,7 @@
+# Python 3.11 以上
+numpy>=1.26
+pandas>=2.1
+pytest>=8.0
+statsmodels>=0.14
+# R も使う：RP-001 段階2 は R 4.3・lavaan 0.6-17（Ubuntu なら apt install r-base-core r-cran-lavaan）。
+# 旧い分析（stats/ 直下）は lme4 も使う

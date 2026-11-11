@@ -1,0 +1,14 @@
+trial,stage,setting,data,result,status
+jn-1,journal_describe,"actual win (result>0) by break-bar wick_dir >= 0.25 (cut set after one look at the values)",41 journal trades (OANDA bars),2/9 (22%) vs 16/32 (50%); Fisher p=0.25,descriptive; small n
+jn-2,journal_describe,actual win by break-bar size >= 1 ATR,41 journal trades,12/29 (41%) vs 6/12 (50%); p=0.73,null
+jn-3,journal_describe,actual win by body >= 60% of range,41 journal trades,14/30 (47%) vs 4/11 (36%); p=0.73,null
+jn-4,journal_describe,actual win by size >= 1 ATR and wick_dir < 0.25,41 journal trades,11/24 (46%) vs 7/17 (41%); p=1.00,null
+jn-5,journal_describe,actual win by user's AOI grade S/A vs B/C,34 graded journal trades,15/28 vs 0/6; Fisher p=0.024,descriptive; grade is subjective; 1 of 6 B/C was a rule violation
+jn-6,journal_5m,"1R (SL beyond break bar +0.05ATR, 24h, no spread): enter at break close vs at first 5m close beyond break-bar extreme vs limit back to close after that",33 journal trades with 5m bars,base +0.20R/trade (30 resolved); confirm +0.00R (26); limit -0.04R (27),confirm not better
+jn-7,mech_5m,same three entries on v7 events,"227 events, 17 OANDA symbols, 2026-10-12..11-05",base 53.8% +0.077R (221); confirm 53.7% +0.074R (162); limit 31.1% +0.006R (167),confirm not better; gross of spread
+jn-8,mech_5m,base 1R by wick_dir >= 0.25 / size >= 1 ATR / body >= 60% / combined,227 events,wick 50.6% vs 55.7%; size 54.8% vs 50.9%; body 55.1% vs 51.8%; combined 55.7% vs 52.2%,all CIs overlap; null
+jn-9,xau_shape,1R hit (spread 0.35) by wick_dir >= 0.25,"XAUUSD v7 explore, 1571 events, 2015-2026",42.7% vs 39.2%; diff +3.5% (-1.6..+8.4),null; sign opposite to hypothesis
+jn-10,xau_shape,1R hit by size >= 1 ATR,XAUUSD v7 explore 1571,40.0% vs 42.5%; diff -2.6% (-8.6..+3.8),null
+jn-11,xau_shape,1R hit by body >= 60%,XAUUSD v7 explore 1571,41.1% vs 39.2%; diff +1.9% (-3.4..+6.9),null
+jn-12,xau_shape,1R hit by size >= 1 ATR and wick_dir < 0.25,XAUUSD v7 explore 1571,38.5% vs 42.7%; diff -4.2% (-8.9..+0.6),null; sign opposite to hypothesis
+jn-13,journal_describe,"early manual closes (CLOSE=Y) vs simulated 1R with SL beyond break bar on the same trades",11 journal trades with 5m bars,actual -2.74% vs simulated +1R total (different SL/TP from the actual trades),descriptive; not like-for-like

@@ -1,0 +1,23 @@
+{
+ "n": 140,
+ "n_ng": 50,
+ "coef": {
+  "const": -0.56,
+  "log_ratio": 1.516,
+  "log_body_atr": -0.524
+ },
+ "se": {
+  "const": 0.254,
+  "lr": 0.301,
+  "lb": 0.222
+ },
+ "p": {
+  "const": 0.0277,
+  "lr": 0.0,
+  "lb": 0.0184
+ },
+ "auc_in_sample": 0.834,
+ "auc_leave_one_round_out": 0.799,
+ "auc_ratio_only": 0.821,
+ "floor": 0.02
+}

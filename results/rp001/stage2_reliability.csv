@@ -1,0 +1,8 @@
+analysis,setting,role,n,r,r_lo,r_hi,sb,passed
+aoi_2ind_spearman_brown,pearson_r,主,1735,-0.5778,-0.6068,-0.5497,,0.0000
+aoi_2ind_spearman_brown,spearman_r,感度分析(a),1735,-0.6343,-0.6597,-0.6076,,0.0000
+aoi_2ind_spearman_brown,pearson_r_long,感度分析(d),841,-0.5782,,,,0.0000
+aoi_2ind_spearman_brown,pearson_r_short,感度分析(d),894,-0.5793,,,,0.0000
+aoi_2ind_mechanical_corr,permute_reaction_offsets,確認,1735,-0.2331,-0.2765,-0.1916,,
+aoi_2ind_diagnostic,no_overshoot_events,探索的,932,-0.1784,,,,
+aoi_2ind_diagnostic,core_only_density,探索的,1735,-0.1334,,,,

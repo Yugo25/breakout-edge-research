@@ -3,3 +3,10 @@ stats/explore_oof_predictions.csv
 __pycache__/
 stats/box_events.csv
 stats/box_baseline.csv
+stats/rp001/aoi_events.json
+stats/rp001/events_table.csv
+stats/rp001/baseline_table.csv
+work/
+__pycache__/
+.pytest_cache/
+paper/rp001/.paper_print.html

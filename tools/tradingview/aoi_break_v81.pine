@@ -1,0 +1,342 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// 1hブレイク手法：AOI の検出とブレイクの判定（第8.1版の候補：ヒゲ先の線。探索中・未固定）
+//
+// pipelines/aoi_v8/tip_aoi.py を TradingView に移したもの。研究の数値は Python の実装で作り、この indicator は表示用。
+// 規則の説明は reports/2026-11-09-aoi-v8-prototype.md §7、対応の確かめ方は tools/tradingview/README.md。
+// 1時間足で使う（パラメータは1時間足で決めた）。
+//
+// 判定時点 t はブレイク足 b の1本前。t までの足だけで線を作り、b の終値でブレイクを判定する。
+// 売り（下抜け）は、値動きを上下反転して買いと同じ処理を通す（d = -1）。
+//@version=6
+indicator("1hブレイク AOI（第8.1版の候補）", shorttitle = "AOI v8.1", overlay = true, max_bars_back = 500,
+     max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ───── 入力
+calcBars   = input.int(2000, "ブレイクを判定する本数（直近）", minval = 200, maxval = 10000)
+showBreaks = input.bool(true, "ブレイクされた AOI を表示")
+showReact  = input.bool(true, "AOI の反応に印をつける")
+showCand   = input.bool(true, "まだブレイクされていない AOI の線を表示（最新の足）")
+maxCand    = input.int(2, "線の数（向きごと）", minval = 1, maxval = 6)
+colL       = input.color(color.teal, "買い（上抜け）")
+colS       = input.color(color.red, "売り（下抜け）")
+
+// ───── パラメータ（tip_aoi.py の PARAMS。変えると研究の候補と別物になる）
+TOLT      = 0.1    // 反応：高値が 線 − TOLT×ATR 以上に届く
+TOLB      = 0.1    // 反応：実体の上端が 線 + TOLB×ATR 以下で止まる（越えたら、はみ出し）
+SWW       = 0.4    // 第7版の反応（左3本より高い高値から1×ATR 下がった足）は、線 − SWW×ATR 以上なら数える
+AWAY      = 0.5    // 線から離れた足：高値 < 線 − AWAY×ATR
+TIP       = 0.2    // ヒゲ先・実体の端：線 ± TIP×ATR
+BRK       = 0.32   // 越えた足・ブレイク：終値か実体が 線 + BRK×ATR を越える
+WPOKE     = 1.0    // 線の良さ = ヒゲ先の数 − WPOKE × はみ出しの数
+MIN_REACT = 3
+MIN_TIPS  = 2
+FORM_MIN  = 10
+FORM_MAX  = 50
+LOOKBACK  = 150
+NEAR      = 1.0    // ブレイク足の終値の上 NEAR×ATR 以内に、まだ越えられていない同じくらい良い線があれば事象にしない
+K         = 3      // 第7版の反応：左側 K 本より高い高値
+THETA     = 1.0    // 第7版の反応：その高値を越える前に THETA×ATR 下がる
+REACT_LOOK = 30
+
+// ATR(14)：真の値幅の単純平均（data.py の atr_series と同じ）
+atr = ta.sma(ta.tr(true), 14)
+hh3 = ta.highest(high, K)[1]
+ll3 = ta.lowest(low, K)[1]
+
+// ───── 第7版の反応（確定したものだけ）。aoi.py の find_reactions を足ごとに進める
+var pBar  = array.new<int>()
+var pPrice = array.new<float>()
+var pKind = array.new<int>()     // 1 = 高値、-1 = 安値
+var pAtr  = array.new<float>()
+var rConf = array.new<int>()     // 確定した足
+var rBar  = array.new<int>()     // 高値（安値）の足
+var rKind = array.new<int>()
+
+for i = array.size(pBar) - 1 to 0
+    if i < 0
+        break
+    int pb = array.get(pBar, i)
+    float pp = array.get(pPrice, i)
+    int pk = array.get(pKind, i)
+    float pa = array.get(pAtr, i)
+    bool drop = false
+    if bar_index - pb > REACT_LOOK
+        drop := true
+    else if pk == 1
+        if high > pp
+            drop := true
+        else if low <= pp - THETA * pa
+            array.push(rConf, bar_index), array.push(rBar, pb), array.push(rKind, 1)
+            drop := true
+    else
+        if low < pp
+            drop := true
+        else if high >= pp + THETA * pa
+            array.push(rConf, bar_index), array.push(rBar, pb), array.push(rKind, -1)
+            drop := true
+    if drop
+        array.remove(pBar, i), array.remove(pPrice, i), array.remove(pKind, i), array.remove(pAtr, i)
+if bar_index >= K and not na(atr)
+    if high > hh3
+        array.push(pBar, bar_index), array.push(pPrice, high), array.push(pKind, 1), array.push(pAtr, atr)
+    if low < ll3
+        array.push(pBar, bar_index), array.push(pPrice, low), array.push(pKind, -1), array.push(pAtr, atr)
+if array.size(rBar) > 0
+    for i = array.size(rBar) - 1 to 0
+        if array.get(rBar, i) < bar_index - LOOKBACK - 2
+            array.remove(rConf, i), array.remove(rBar, i), array.remove(rKind, i)
+
+// ───── 補助：足 q（bar_index の値）の値を、向き d で上下反転して読む
+hiQ(int q, int d) =>
+    int off = bar_index - q
+    d == 1 ? high[off] : -low[off]
+bodyQ(int q, int d) =>
+    int off = bar_index - q
+    d == 1 ? math.max(open[off], close[off]) : -math.min(open[off], close[off])
+closeQ(int q, int d) =>
+    d * close[bar_index - q]
+
+// 足 b の判定時点（t = b−1）で確定している、向き d の第7版の反応の足に印（swf[b − q] = true）
+swingFlags(int b, int d) =>
+    swf = array.new<bool>(LOOKBACK + 2, false)
+    int n = array.size(rBar)
+    if n > 0
+        for i = 0 to n - 1
+            int rb = array.get(rBar, i)
+            if array.get(rKind, i) == d and array.get(rConf, i) <= b - 1 and rb >= b - LOOKBACK - 1
+                array.set(swf, b - rb, true)
+    swf
+
+// 線 L（反転後の価格）の状態。[有効か, 反応, ヒゲ先, 実体の端, はみ出し, 最初の反応]
+lineState(float L, int d, float A, int b, array<bool> swf) =>
+    int lo = math.max(0, b - LOOKBACK)
+    int r = lo - 1
+    for q = b - 1 to lo
+        if closeQ(q, d) > L + BRK * A or bodyQ(q, d) > L + BRK * A
+            r := q
+            break
+    int q0 = b
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        if hiQ(q, d) < L - AWAY * A
+            q0 := q
+            break
+    int nr = 0
+    int nt = 0
+    int nb = 0
+    int np = 0
+    int first = na
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        float bh = bodyQ(q, d)
+        if bh > L + TOLB * A
+            np += 1
+            continue
+        float h = hiQ(q, d)
+        bool touch = q > q0 and h >= L - TOLT * A
+        bool swing = array.get(swf, b - q) and h >= L - SWW * A
+        if touch or swing
+            nr += 1
+            first := na(first) ? q : first
+            if math.abs(h - L) <= TIP * A
+                nt += 1
+            if math.abs(bh - L) <= TIP * A
+                nb += 1
+    bool ok = nr >= MIN_REACT and nt >= MIN_TIPS
+    [ok, nr, nt, nb, np, first]
+
+// 足 b の判定時点で、向き d の有効な線を調べ、近い線を間引いた一覧を返す（良い順）。
+// [線, 反応, ヒゲ先, 実体の端, はみ出し, 最初の反応, 良さ]。候補は価格 lo_L〜hi_L の高値・実体の上端
+keptLines(int b, int d, float A, float lo_L, float hi_L) =>
+    swf = swingFlags(b, d)
+    cands = array.new<float>()
+    for q = b - FORM_MAX to b - 1
+        float v1 = hiQ(q, d)
+        float v2 = bodyQ(q, d)
+        if v1 >= lo_L and v1 <= hi_L and not array.includes(cands, v1)
+            array.push(cands, v1)
+        if v2 >= lo_L and v2 <= hi_L and not array.includes(cands, v2)
+            array.push(cands, v2)
+    array.sort(cands, order.ascending)
+    sL = array.new<float>()
+    sR = array.new<int>()
+    sT = array.new<int>()
+    sB = array.new<int>()
+    sP = array.new<int>()
+    sF = array.new<int>()
+    sK = array.new<float>()
+    int nc = array.size(cands)
+    if nc > 0
+        for i = 0 to nc - 1
+            float L = array.get(cands, i)
+            [ok, nr, nt, nb, np, first] = lineState(L, d, A, b, swf)
+            if ok and b - first <= FORM_MAX
+                array.push(sL, L), array.push(sR, nr), array.push(sT, nt), array.push(sB, nb)
+                array.push(sP, np), array.push(sF, first), array.push(sK, nt - WPOKE * np)
+    // 良い順（良さ、実体の端の数。同じなら低い線から）に並べ、近い線（2×TIP×ATR 以内）は良いほうだけ残す
+    kL = array.new<float>()
+    kR = array.new<int>()
+    kT = array.new<int>()
+    kB = array.new<int>()
+    kP = array.new<int>()
+    kF = array.new<int>()
+    kK = array.new<float>()
+    used = array.new<bool>(array.size(sL), false)
+    int ns = array.size(sL)
+    if ns > 0
+        for k = 0 to ns - 1
+            int bi = -1
+            for j = 0 to ns - 1
+                if not array.get(used, j)
+                    if bi < 0
+                        bi := j
+                    else if array.get(sK, j) > array.get(sK, bi) or (array.get(sK, j) == array.get(sK, bi) and array.get(sB, j) > array.get(sB, bi))
+                        bi := j
+            array.set(used, bi, true)
+            float L = array.get(sL, bi)
+            bool far = true
+            int nk = array.size(kL)
+            if nk > 0
+                for j = 0 to nk - 1
+                    if math.abs(L - array.get(kL, j)) <= 2 * TIP * A
+                        far := false
+                        break
+            if far
+                array.push(kL, L), array.push(kR, array.get(sR, bi)), array.push(kT, array.get(sT, bi))
+                array.push(kB, array.get(sB, bi)), array.push(kP, array.get(sP, bi)), array.push(kF, array.get(sF, bi))
+                array.push(kK, array.get(sK, bi))
+    [kL, kR, kT, kB, kP, kF, kK]
+
+// 足 b（確定した足）で、向き d のブレイク。[ブレイクしたか, 線（反転後）, 反応, ヒゲ先, 形成, 最初の反応, 良さ, 実体の端]
+evalBreak(int d, float A) =>
+    int b = bar_index
+    float c = closeQ(b, d)
+    float M = bodyQ(b - 1, d)
+    for q = b - FORM_MIN to b - 1
+        M := math.max(M, bodyQ(q, d))
+    bool hit = false
+    float bL = na
+    int bR = na
+    int bT = na
+    int bF = na
+    float bK = na
+    int bB = na
+    if c > M
+        [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, M - (BRK + 2 * TIP) * A, c + (NEAR + 2 * TIP) * A)
+        int nk = array.size(kL)
+        int bi = -1
+        if nk > 0
+            for j = 0 to nk - 1
+                float L = array.get(kL, j)
+                if c > L + BRK * A and b - array.get(kF, j) >= FORM_MIN
+                    if bi < 0 or L < array.get(kL, bi)
+                        bi := j
+        if bi >= 0
+            float L = array.get(kL, bi)
+            bool blocked = false
+            for j = 0 to nk - 1
+                float L2 = array.get(kL, j)
+                if L2 > L and c <= L2 + BRK * A and L2 - c <= NEAR * A
+                    if array.get(kK, j) > array.get(kK, bi) or (array.get(kK, j) == array.get(kK, bi) and array.get(kB, j) >= array.get(kB, bi))
+                        blocked := true
+                        break
+            if not blocked
+                hit := true
+                bL := L, bR := array.get(kR, bi), bT := array.get(kT, bi), bF := array.get(kF, bi)
+                bK := array.get(kK, bi), bB := array.get(kB, bi)
+    [hit, bL, bR, bT, bF, bK, bB]
+
+// 線 L（反転後）の反応の足に印をつける
+markReacts(float L, int d, float A, int b, color col) =>
+    swf = swingFlags(b, d)
+    int lo = math.max(0, b - LOOKBACK)
+    int r = lo - 1
+    for q = b - 1 to lo
+        if closeQ(q, d) > L + BRK * A or bodyQ(q, d) > L + BRK * A
+            r := q
+            break
+    int q0 = b
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        if hiQ(q, d) < L - AWAY * A
+            q0 := q
+            break
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        float bh = bodyQ(q, d)
+        if bh <= L + TOLB * A
+            float h = hiQ(q, d)
+            if (q > q0 and h >= L - TOLT * A) or (array.get(swf, b - q) and h >= L - SWW * A)
+                label.new(q, d * h, "", style = label.style_circle, color = col, size = size.tiny)
+
+// ───── ブレイクの判定（確定した足だけ）
+bool evLong = false
+bool evShort = false
+if barstate.isconfirmed and bar_index >= last_bar_index - calcBars and bar_index > LOOKBACK + FORM_MAX and not na(atr[1])
+    float A = atr[1]
+    [hL, LL, RL, TL, FL, KL, BL] = evalBreak(1, A)
+    [hS, LS, RS, TS, FS, KS, BS] = evalBreak(-1, A)
+    int d = 0
+    if hL and hS
+        d := (KS > KL or (KS == KL and BS > BL)) ? -1 : 1     // 同じ足で両方なら、良いほう
+    else if hL
+        d := 1
+    else if hS
+        d := -1
+    if d != 0
+        float L = d == 1 ? LL : LS
+        int nr = d == 1 ? RL : RS
+        int nt = d == 1 ? TL : TS
+        int f = d == 1 ? FL : FS
+        color col = d == 1 ? colL : colS
+        float px = d * L
+        evLong := d == 1
+        evShort := d == -1
+        if showBreaks
+            line.new(f, px, bar_index, px, color = col, width = 2)
+            line.new(f, px + d * BRK * A, bar_index, px + d * BRK * A, color = color.new(col, 60), width = 1, style = line.style_dotted)
+            label.new(bar_index, d == 1 ? low : high, "反応" + str.tostring(nr) + " ヒゲ先" + str.tostring(nt) + "\n形成" + str.tostring(bar_index - f) + "本",
+                 style = d == 1 ? label.style_label_up : label.style_label_down, color = col, textcolor = color.white, size = size.small)
+            if showReact
+                markReacts(L, d, A, bar_index, col)
+
+alertcondition(evLong, "AOI 上抜け（v8.1）", "AOI を上抜けた（第8.1版の候補）：{{ticker}} {{close}}")
+alertcondition(evShort, "AOI 下抜け（v8.1）", "AOI を下抜けた（第8.1版の候補）：{{ticker}} {{close}}")
+
+// ───── まだブレイクされていない線（最新の足）
+// 最新の足が形成中なら、その足の終値が点線（ブレイクの線）を越えればブレイク。足が閉じていれば、次の足について見る。
+var candLines = array.new<line>()
+var candLabels = array.new<label>()
+if barstate.islast and showCand
+    for x in candLines
+        line.delete(x)
+    for x in candLabels
+        label.delete(x)
+    array.clear(candLines)
+    array.clear(candLabels)
+    int b = barstate.isconfirmed ? bar_index + 1 : bar_index
+    float A = barstate.isconfirmed ? atr : atr[1]
+    if not na(A)
+        for dd = 0 to 1
+            int d = dd == 0 ? 1 : -1
+            float c = closeQ(bar_index, d)
+            [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, c - 2 * A, c + 3 * A)
+            int shown = 0
+            int nk = array.size(kL)
+            if nk > 0
+                for j = 0 to nk - 1
+                    float L = array.get(kL, j)
+                    if shown < maxCand and L > c - BRK * A    // まだ越えられていない線（現在値より上、または少し下）
+                        color col = d == 1 ? colL : colS
+                        int f = array.get(kF, j)
+                        float px = d * L
+                        float brk = d * (L + BRK * A)
+                        array.push(candLines, line.new(f, px, bar_index + 8, px, color = col, width = 2, style = line.style_dashed))
+                        array.push(candLines, line.new(bar_index - 3, brk, bar_index + 8, brk, color = color.new(col, 40), width = 1, style = line.style_dotted))
+                        array.push(candLabels, label.new(bar_index + 8, px, (d == 1 ? "上抜けの線 " : "下抜けの線 ") + str.tostring(brk, format.mintick) + "\n反応" + str.tostring(array.get(kR, j)) + " ヒゲ先" + str.tostring(array.get(kT, j)) + " 形成" + str.tostring(b - f) + "本",
+                             style = label.style_label_left, color = color.new(col, 20), textcolor = color.white, size = size.small))
+                        shown += 1

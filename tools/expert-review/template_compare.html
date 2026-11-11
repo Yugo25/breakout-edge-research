@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AOI 線の比較 第1回</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* 判定ツール：上に進み具合、中央にチャート、下に判定。1件ずつ順に判定して自動保存する */
+:root {
+  --bg: #f4f3ef;
+  --panel: #ffffff;
+  --ink: #1d2126;
+  --muted: #646a72;
+  --line: #d9d6cd;
+  --accent: #a2741f;          /* AOI（金） */
+  --up: #2f7a63;
+  --down: #b4483c;
+  --breakbar: rgba(120, 120, 120, .14);
+  --la: #2f62b0;              /* 線A（青） */
+  --lb: #c46a1c;              /* 線B（橙） */
+  --ok: #2f7a63; --ng: #b4483c; --maybe: #a2741f;
+  --font-body: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9aa0a8; --line: #33373d;
+    --accent: #d6a548; --up: #4fb08f; --down: #e06b5c; --breakbar: rgba(200, 200, 200, .12);
+    --ok: #4fb08f; --ng: #e06b5c; --maybe: #d6a548; --la: #6b9be6; --lb: #e8954a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9aa0a8; --line: #33373d;
+  --accent: #d6a548; --up: #4fb08f; --down: #e06b5c; --breakbar: rgba(200, 200, 200, .12);
+  --ok: #4fb08f; --ng: #e06b5c; --maybe: #d6a548; --la: #6b9be6; --lb: #e8954a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--font-body); }
+.wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 16px; }
+header { display: grid; gap: 10px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; margin: 0; }
+.dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.dot { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel);
+  font: 500 11px var(--font-num); color: var(--muted); cursor: pointer; padding: 0; }
+.dot.cur { outline: 2px solid var(--ink); outline-offset: 1px; }
+.dot.v-a { background: var(--la); color: #fff; border-color: transparent; }
+.dot.v-b { background: var(--lb); color: #fff; border-color: transparent; }
+.dot.v-same { background: var(--muted); color: #fff; border-color: transparent; }
+.dot.v-neither { background: var(--ink); color: var(--panel); border-color: transparent; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
+.qhead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.qid { font: 500 14px var(--font-num); }
+.qtime { color: var(--muted); font: 12px var(--font-num); }
+svg.chart { width: 100%; height: auto; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 12px; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.lg-a::before { background: var(--la); opacity: .45; }
+.lg-b::before { background: var(--lb); opacity: .45; }
+.lg-ma::before { width: 10px !important; border-radius: 50%; border: 2px solid var(--la); background: transparent; }
+.lg-mb::before { width: 8px !important; height: 8px !important; border-radius: 50%; background: var(--lb); vertical-align: 0 !important; }
+.lg-break::before { background: var(--breakbar); border: 1px solid var(--line); }
+.q { font-weight: 500; margin: 0; }
+.verdicts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 560px) { .verdicts { grid-template-columns: repeat(2, 1fr); } }
+.verdicts button { font: 500 15px var(--font-body); padding: 12px 8px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+.verdicts button[aria-pressed="true"][data-v="a"] { background: var(--la); color: #fff; border-color: transparent; }
+.verdicts button[aria-pressed="true"][data-v="b"] { background: var(--lb); color: #fff; border-color: transparent; }
+.verdicts button[aria-pressed="true"][data-v="same"] { background: var(--muted); color: #fff; border-color: transparent; }
+.verdicts button[aria-pressed="true"][data-v="neither"] { background: var(--ink); color: var(--panel); border-color: transparent; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags button { font: 13px var(--font-body); padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: transparent; color: var(--ink); cursor: pointer; }
+.tags button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+label.lbl { font-size: 13px; color: var(--muted); }
+textarea { width: 100%; min-height: 64px; font: 14px/1.5 var(--font-body); color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+.nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nav button { font: 500 14px var(--font-body); padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+.nav button:disabled { opacity: .4; cursor: default; }
+#status { font-size: 13px; color: var(--muted); }
+#status.err { color: var(--ng); }
+#offline { background: var(--panel); border: 1px solid var(--ng); color: var(--ng); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.done { font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AOI 線の比較 第1回</h1>
+    <p class="sub">同じ場面で、2つの方法が引いたAOI（線A：青、線B：橙）を並べています。この場面のAOIとして、どちらの線（価格）がふさわしいかを答えてください。丸はそれぞれの方法が反応として数えた足です。灰色の背景の足が、以前の判定でブレイク足とした足で、これより後の値動きは見せていません。XAUUSD 1h足・時刻はUTC。</p>
+    <div class="dots" id="dots" aria-label="出題の一覧"></div>
+    <p class="sub done" id="progress"></p>
+  </header>
+
+  <div id="offline" hidden>保存できない状態です。claude.ai にサインインした状態でこのページを開いてください。</div>
+
+  <section class="card" aria-live="polite">
+    <div class="qhead"><span class="qid" id="qid"></span><span class="qtime" id="qtime"></span></div>
+    <svg class="chart" id="chart" viewBox="0 0 900 400" role="img" aria-label="ローソク足チャート"></svg>
+    <div class="legend">
+      <span class="lg-a">線A</span>
+      <span class="lg-ma">線Aの反応</span>
+      <span class="lg-b">線B</span>
+      <span class="lg-mb">線Bの反応</span>
+      <span class="lg-break">以前の判定のブレイク足</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <p class="q">この場面のAOIとして、どちらの線がふさわしいですか</p>
+    <div class="verdicts" id="verdicts">
+      <button type="button" id="v-a" data-v="a" aria-pressed="false">線A</button>
+      <button type="button" id="v-b" data-v="b" aria-pressed="false">線B</button>
+      <button type="button" id="v-same" data-v="same" aria-pressed="false">同じくらい</button>
+      <button type="button" id="v-neither" data-v="neither" aria-pressed="false">どちらも違う</button>
+    </div>
+    <label class="lbl">理由（複数選べます）</label>
+    <div class="tags" id="tags"></div>
+    <label class="lbl" for="note">メモ（自分ならどの価格をAOIにするか、なぜそちらを選んだか、など）</label>
+    <textarea id="note" placeholder="例：線Bの価格がよいが、左端の2本は別のAOIの反応だと思う"></textarea>
+    <div class="nav">
+      <button type="button" id="prev">前へ</button>
+      <span id="status"></span>
+      <button type="button" id="next">次へ</button>
+    </div>
+  </section>
+</div>
+
+<script>
+const ITEMS = /*ITEMS*/null;
+const COL = 'aoi_v8_compare_r1';
+const TAGS = ['選んだ線の価格がよい', '選んだ線の反応の数え方がよい', 'もう一方は反応が少ない', 'もう一方は古い足まで数えている', 'もう一方は帯が広すぎる', 'すぐ上（下）に別のAOIがある', 'この足はまだブレイクしていない', 'もっと長い期間のAOIを見る', 'その他'];
+const $ = id => document.getElementById(id);
+let idx = 0, db = null, me = null, answers = {}, noteTimer = null;
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmtTime = s => new Date(s * 1000).toISOString().slice(0, 16).replace('T', ' ');
+
+function drawChart(it) {
+  const W = 900, H = 400, L = 10, R = 70, T = 12, B = 30;
+  const n = it.t.length, cw = (W - L - R) / n;
+  const lines = [['A', it.A, css('--la')], ['B', it.B, css('--lb')]];
+  const bandVals = lines.flatMap(([, x]) => x ? x.band : []);
+  const lo = Math.min(...it.l, ...bandVals), hi = Math.max(...it.h, ...bandVals);
+  const pad = (hi - lo) * 0.06, y0 = lo - pad, y1 = hi + pad;
+  const Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
+  const X = i => L + (i + 0.5) * cw;
+  const muted = css('--muted'), line = css('--line');
+  const up = css('--up'), dn = css('--down'), brk = css('--breakbar');
+  let s = '';
+  const step = niceStep((y1 - y0) / 6);
+  const labelYs = lines.filter(([, x]) => x).map(([, x]) => Y((x.band[0] + x.band[1]) / 2));
+  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${line}" stroke-width="1"/>`;
+    if (labelYs.some(y => Math.abs(Y(v) - y) < 14)) continue;
+    s += `<text x="${W - R + 6}" y="${Y(v) + 4}" font-size="11" font-family="IBM Plex Mono, monospace" fill="${muted}">${v.toFixed(step < 1 ? 2 : 1)}</text>`;
+  }
+  for (let i = 0; i < n; i += Math.max(1, Math.round(n / 6))) {
+    s += `<text x="${X(i)}" y="${H - 10}" font-size="11" text-anchor="middle" font-family="IBM Plex Mono, monospace" fill="${muted}">${fmtTime(it.t[i]).slice(5)}</text>`;
+  }
+  s += `<rect x="${X(n - 1) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="${brk}"/>`;
+  lines.forEach(([, x, col]) => {
+    if (!x) return;
+    const zt = Y(x.band[1]), zb = Y(x.band[0]), zh = Math.max(3, zb - zt);
+    s += `<rect x="${L}" y="${zt - (zh === 3 ? 1.5 : 0)}" width="${W - L - R}" height="${zh}" fill="${col}" opacity=".22"/>`;
+    s += `<line x1="${L}" x2="${W - R}" y1="${zt}" y2="${zt}" stroke="${col}" stroke-width="1"/>`;
+    s += `<line x1="${L}" x2="${W - R}" y1="${zb}" y2="${zb}" stroke="${col}" stroke-width="1"/>`;
+  });
+  for (let i = 0; i < n; i++) {
+    const o = it.o[i], c = it.c[i], col = c >= o ? up : dn;
+    s += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(it.h[i])}" y2="${Y(it.l[i])}" stroke="${col}" stroke-width="1"/>`;
+    const top = Y(Math.max(o, c)), h = Math.max(1, Math.abs(Y(o) - Y(c)));
+    s += `<rect x="${X(i) - cw * 0.35}" y="${top}" width="${cw * 0.7}" height="${h}" fill="${col}"/>`;
+  }
+  const ext = i => it.side === 1 ? it.h[i] : it.l[i];
+  if (it.A) it.A.marks.forEach(i => { s += `<circle cx="${X(i)}" cy="${Y(ext(i)) - it.side * 8}" r="4.5" fill="none" stroke="${css('--la')}" stroke-width="2"/>`; });
+  if (it.B) it.B.marks.forEach(i => { s += `<circle cx="${X(i)}" cy="${Y(ext(i)) - it.side * 18}" r="3.5" fill="${css('--lb')}"/>`; });
+  const lab = lines.filter(([, x]) => x).map(([name, x, col]) => {
+    const v = (x.band[0] + x.band[1]) / 2;
+    return {name, v, col, y: Y(v) + 4};
+  }).sort((a, b) => a.y - b.y);
+  if (lab.length === 2 && lab[1].y - lab[0].y < 13) {      // 近い2本のラベルを上下に離す
+    const mid = (lab[0].y + lab[1].y) / 2;
+    lab[0].y = mid - 7; lab[1].y = mid + 7;
+  }
+  lab.forEach(o => {
+    s += `<text x="${W - R + 6}" y="${o.y}" font-size="11" font-weight="600" font-family="IBM Plex Mono, monospace" fill="${o.col}">${o.name} ${o.v.toFixed(1)}</text>`;
+  });
+  $('chart').innerHTML = s;
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+  return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p;
+}
+
+const cur = () => ITEMS[idx];
+const state = id => Object.assign({verdict: null, tags: [], note: ''}, answers[id]);
+
+function render() {
+  const it = cur(), st = state(it.id);
+  $('qid').textContent = `${idx + 1} / ${ITEMS.length}`;
+  $('qtime').textContent = `判定した足 ${fmtTime(it.t[it.t.length - 1])} UTC` + (it.A && it.B ? '' : '（一方の線なし）');
+  drawChart(it);
+  document.querySelectorAll('#verdicts button').forEach(b => b.setAttribute('aria-pressed', String(st.verdict === b.dataset.v)));
+  document.querySelectorAll('#tags button').forEach(b => b.setAttribute('aria-pressed', String(st.tags.includes(b.dataset.t))));
+  if (document.activeElement !== $('note')) $('note').value = st.note;
+  $('prev').disabled = idx === 0;
+  $('next').textContent = idx === ITEMS.length - 1 ? '最初の未回答へ' : '次へ';
+  const dots = $('dots').children;
+  ITEMS.forEach((x, i) => {
+    const v = (answers[x.id] || {}).verdict;
+    dots[i].className = 'dot' + (i === idx ? ' cur' : '') + (v ? ' v-' + v : '');
+  });
+  const done = ITEMS.filter(x => (answers[x.id] || {}).verdict).length;
+  $('progress').textContent = done === ITEMS.length
+    ? `全${ITEMS.length}件の判定が終わりました。終わったことをチャットで伝えてください。`
+    : `判定済み ${done} / ${ITEMS.length}件`;
+}
+
+function setStatus(msg, err) { $('status').textContent = msg; $('status').classList.toggle('err', !!err); }
+
+async function save(id, patch) {
+  answers[id] = Object.assign(state(id), patch);
+  render();
+  if (!db) { setStatus('保存できません（サインインが必要です）', true); return; }
+  try {
+    await db.collection(COL).doc(id).set(Object.assign({}, answers[id], {by: me, at: new Date().toISOString()}));
+    setStatus('保存しました');
+  } catch (e) { setStatus('保存できませんでした。通信を確認して、もう一度選んでください', true); }
+}
+
+function go(i) { idx = Math.max(0, Math.min(ITEMS.length - 1, i)); setStatus(''); render(); window.scrollTo({top: 0}); }
+const firstOpen = () => { const k = ITEMS.findIndex(x => !(answers[x.id] || {}).verdict); return k < 0 ? 0 : k; };
+
+ITEMS.forEach((x, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'dot'; b.textContent = i + 1; b.id = 'dot-' + (i + 1);
+  b.setAttribute('aria-label', `${i + 1}件目へ`);
+  b.onclick = () => go(i);
+  $('dots').appendChild(b);
+});
+TAGS.forEach((t, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.t = t; b.textContent = t; b.id = 'tag-' + i;
+  b.setAttribute('aria-pressed', 'false');
+  b.onclick = () => {
+    const s = state(cur().id);
+    const tags = s.tags.includes(t) ? s.tags.filter(x => x !== t) : s.tags.concat([t]);
+    save(cur().id, {tags});
+  };
+  $('tags').appendChild(b);
+});
+document.querySelectorAll('#verdicts button').forEach(b => b.onclick = () => save(cur().id, {verdict: b.dataset.v}));
+$('note').addEventListener('input', () => {
+  const id = cur().id, v = $('note').value;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => save(id, {note: v}), 800);
+});
+$('prev').onclick = () => go(idx - 1);
+$('next').onclick = () => go(idx === ITEMS.length - 1 ? firstOpen() : idx + 1);
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'ArrowRight') go(idx + 1);
+  if (e.key === 'ArrowLeft') go(idx - 1);
+  if (e.key === '1') save(cur().id, {verdict: 'a'});
+  if (e.key === '2') save(cur().id, {verdict: 'b'});
+  if (e.key === '3') save(cur().id, {verdict: 'same'});
+  if (e.key === '4') save(cur().id, {verdict: 'neither'});
+});
+render();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
+new MutationObserver(render).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+
+(async () => {
+  try {
+    const [d, u] = await Promise.all([window.claude?.use('db'), window.claude?.use('user')]);
+    db = d || null;
+    if (u) { try { me = await u.id(); } catch (_) { me = null; } }
+    if (!db) { $('offline').hidden = false; return; }
+    let first = true;
+    db.collection(COL).onSnapshot(snap => {
+      snap.docs.forEach(doc => { answers[doc.id] = Object.assign({}, doc.data()); });
+      if (first) { first = false; idx = firstOpen(); }
+      render();
+    }, () => setStatus('保存済みの回答を読み込めませんでした', true));
+  } catch (_) { $('offline').hidden = false; }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>続伸するブレイクの形（RP-004）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 方針：RP-001 のページと同じ配色（金＝AOI、緑・赤＝上昇・下降、青＝指標）。研究ノートとして読む1列のページ */
+:root {
+  --bg: #f4f3ef; --panel: #ffffff; --ink: #1d2126; --muted: #646a72; --line: #d9d6cd;
+  --accent: #a2741f; --up: #14896a; --down: #c4453a; --blue: #3a6fb0; --soft: rgba(64, 110, 170, .10);
+  --font-body: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9aa0a8; --line: #33373d;
+    --accent: #d6a548; --up: #4fb08f; --down: #e06b5c; --blue: #79a3d9; --soft: rgba(110, 150, 210, .14); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9aa0a8; --line: #33373d;
+  --accent: #d6a548; --up: #4fb08f; --down: #e06b5c; --blue: #79a3d9; --soft: rgba(110, 150, 210, .14); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.7 var(--font-body); }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 40px; }
+h1 { font-size: 26px; line-height: 1.35; margin: 0; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0; display: flex; gap: 10px; align-items: baseline; text-wrap: balance; }
+h2 .no { font: 500 14px var(--font-num); color: var(--accent); }
+h3 { font-size: 16px; margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+section { display: grid; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+svg { display: block; width: 100%; height: auto; }
+.scroll { overflow-x: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button, .nav button { font: 500 13px var(--font-body); padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nav button { border-radius: 8px; }
+button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.chartwrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; }
+@media (max-width: 760px) { .chartwrap { grid-template-columns: 1fr; } }
+.facts { display: grid; gap: 4px; font-size: 13px; align-content: start; }
+.facts .row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted var(--line); padding: 2px 0; }
+.facts .row span:last-child { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.facts .head { font-weight: 700; margin-top: 8px; }
+.result { font-weight: 700; font-size: 16px; padding: 6px 10px; border-radius: 8px; text-align: center; }
+.result.win { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+.result.lose { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down); }
+.result.none { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 12px; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.lg-zone::before { background: var(--accent); opacity: .3; }
+.lg-brk::before { background: var(--soft); border: 1px solid var(--line); }
+.lg-entry::before { border-top: 2px solid var(--ink); height: 0 !important; vertical-align: 3px !important; }
+.lg-up::before { border-top: 2px dashed var(--up); height: 0 !important; vertical-align: 3px !important; }
+.lg-dn::before { border-top: 2px dashed var(--down); height: 0 !important; vertical-align: 3px !important; }
+.lg-deny::before { border-top: 2px solid var(--down); opacity: .45; height: 0 !important; vertical-align: 3px !important; }
+.verdict { justify-self: start; font-size: 13px; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--down); color: var(--down); font-weight: 700; }
+ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+td { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+td.txt { font-family: var(--font-body); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; background: currentColor; }
+.lg-zone { color: var(--accent); } .lg-entry { color: var(--ink); } .lg-sl { color: var(--down); } .lg-tp { color: var(--up); } .lg-price { color: var(--accent); }
+table { border-collapse: collapse; font-size: 14px; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+img.fig { width: 100%; height: auto; border-radius: 6px; background: #fff; }
+ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.badges { display: grid; gap: 4px; }
+.badge { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 8px; border-radius: 6px; }
+.badge.win { background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); }
+.badge.lose { background: color-mix(in srgb, var(--down) 14%, transparent); color: var(--down); }
+.badge.none { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header style="display:grid;gap:10px">
+    <p class="muted small num">RP-004（段階2・探索期間）・ XAUUSD 1h（Dukascopy bid）・ AOI検出 第7版 ・ 2026-11-08</p>
+    <h1>あなたが「続伸しない形」と見るブレイク足は、その後伸びないか</h1>
+    <p>ブレイク足の形（ブレイク方向のヒゲ ÷ AOIの価格からの抜け幅、実体の大きさ）を、あなたの判断140件から点数にしました（0〜1、大きいほど「続伸しない形」）。その点数ごとに、ブレイク後の値動きをチャートで見られるようにしたページです。確認期間（2023〜2024年）と保留期間は使っていません。</p>
+  </header>
+
+  <section aria-labelledby="s1">
+    <h2 id="s1"><span class="no">1</span>結論</h2>
+    <div class="card" style="border-left:4px solid var(--accent)"><ul class="tight" id="summary"></ul></div>
+  </section>
+
+  <section aria-labelledby="s2">
+    <h2 id="s2"><span class="no">2</span>全体の図</h2>
+    <div class="card"><img class="fig" id="img1" alt="形の点数の5分位ごとの、+1×ATR(形成期間) に先に届いた割合"></div>
+    <div class="card"><img class="fig" id="img2" alt="形の点数の5分位ごとの、+1R・+1.5R・+5R に SL より先に届いた割合"></div>
+  </section>
+
+  <section aria-labelledby="s3">
+    <h2 id="s3"><span class="no">3</span>チャートで見る</h2>
+    <p>点数の5分位ごとに買い2件・売り2件、あなたが判定で答えた足からそれぞれ8件を選びました（乱数シード固定）。表示は「R」（SL はブレイク足の外、TP は +1R・+1.5R・+5R）と「±1×ATR(形成期間)」を切り替えられます。</p>
+    <div class="tabs" id="tabs" role="group" aria-label="グループ"></div>
+    <div class="tabs" id="modes" role="group" aria-label="成果の測り方"></div>
+    <div class="card">
+      <div class="nav">
+        <button type="button" id="prev">前へ</button>
+        <button type="button" id="next">次へ</button>
+        <span class="num small muted" id="pos"></span>
+        <span class="small" id="when"></span>
+      </div>
+      <div class="chartwrap">
+        <div class="scroll"><svg id="chart" viewBox="0 0 760 420" role="img" aria-label="事象のローソク足チャート"></svg></div>
+        <div class="facts" id="facts"></div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <p class="small muted">金の帯はAOI、金の点線はAOIの価格（反応の中央値）、○は反応です。● は先に触れた線と、その足。線は bid のチャート上で判定される位置です（買いは ask で入り、売りは ask で決済するため）。</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="s4">
+    <h2 id="s4"><span class="no">4</span>あなたが判断した足のその後</h2>
+    <div class="card">
+      <p>すり合わせ（第1〜6回）で、あなたが初めて見て答えた足のその後です（探索期間、±1×ATR(形成期間) の先着、24本）。出題は境目の足を多めに選んでいるので、全体の代表ではありません。</p>
+      <div class="scroll"><table id="judged"><thead><tr><th>あなたの判断</th><th>件数</th><th>+1 が先に届いた割合</th><th>95%信頼区間</th><th>ランダムな目安</th></tr></thead><tbody></tbody></table></div>
+      <p class="small muted" id="jnote"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="s5">
+    <h2 id="s5"><span class="no">5</span>読み方の注意</h2>
+    <ul class="tight">
+      <li>SL をブレイク足の外に置くと、R の大きさはブレイク足の形で決まります。点数が高い足（実体が小さい・ヒゲが長い）ほど R が小さく、+5R までの値幅が ATR で見て近くなるので、24本で届きやすくなります。+5R で点数が高いほどよく届くのは、この機械的な依存で説明できます。</li>
+      <li>ランダムな目安は期限を考えない式なので、決着しない事象が多い +5R では高めに出ます。</li>
+      <li>R を使った成果（§5.2）は、段階2の結果を見た後に加えた探索的な記述です。</li>
+    </ul>
+  </section>
+</main>
+<script>
+const DATA = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = (v, d = 2) => Number(v).toFixed(d);
+const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; }
+function axis(x, y, t, a = 'middle', s = 11) { return `<text x="${x}" y="${y}" font-size="${s}" text-anchor="${a}" font-family="IBM Plex Mono, monospace" fill="${css('--muted')}">${t}</text>`; }
+
+function drawSummary() {
+  const d = DATA.desc, q = DATA.quint, rr = DATA.rr, j = DATA.jstat;
+  const r = k => rr.filter(x => x.k === k);
+  $('summary').innerHTML = [
+    `探索期間の第7版のブレイク ${DATA.n.toLocaleString()}件で、形の点数とブレイク後の伸びに関係は見られない。+1×ATR(形成期間) に先に届いた割合は、点数のいちばん低い5分の1で ${pct(q[0].fx_win)}、いちばん高い5分の1で ${pct(q[4].fx_win)}（傾き ${fmt(d.slope_lscore.est, 3)}、95%区間 ${fmt(d.slope_lscore.ci[0], 3)}〜${fmt(d.slope_lscore.ci[1], 3)}）。`,
+    `SL をブレイク足の外に置いた R で見ても同じ。+1R は ${pct(r(1)[0].hit)} → ${pct(r(1)[4].hit)}、+1.5R は ${pct(r(1.5)[0].hit)} → ${pct(r(1.5)[4].hit)}。+5R は ${pct(r(5)[0].hit)} → ${pct(r(5)[4].hit)} と点数が高いほど届くが、R の大きさで説明できる（§5）。`,
+    `あなたが判定で「続伸しない形」とした足（${j.ng.n}件）は +1 が先に ${pct(j.ng.fx)}、「続伸する形」とした足（${j.ok.n}件）は ${pct(j.ok.fx)}。判断そのものも、仮説の向きには分けていない（§4）。`,
+  ].map(x => `<li>${x}</li>`).join('');
+  $('img1').src = DATA.img1; $('img2').src = DATA.img2;
+}
+
+let group = Object.keys(DATA.groups)[0], idx = 0, mode = 'r';
+const MODES = {r: 'R（SL はブレイク足の外）', fx: '±1×ATR(形成期間)'};
+const list = () => DATA.items.filter(x => x.group === group);
+function drawChart(it) {
+  const W = 760, H = 420, L = 8, Rr = 120, T = 14, B = 28;
+  const n = it.t.length, cw = (W - L - Rr) / n;
+  const keys = mode === 'r' ? ['entry', 'sl', 'tp1', 'tp1.5'] : ['entry', 'fxup', 'fxdn'];
+  const lvs = keys.map(k => it.lv[k]);
+  let lo = Math.min(...it.l, it.zone[0], ...lvs), hi = Math.max(...it.h, it.zone[1], ...lvs);
+  const t5 = it.lv['tp5'], in5 = mode === 'r' && t5 >= lo - (hi - lo) * .6 && t5 <= hi + (hi - lo) * .6;
+  if (in5) { lo = Math.min(lo, t5); hi = Math.max(hi, t5); }
+  const pad = (hi - lo) * .05, y0 = lo - pad, y1 = hi + pad;
+  const Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B), X = i => L + (i + .5) * cw;
+  const line = css('--line'), acc = css('--accent'), up = css('--up'), dn = css('--down'), ink = css('--ink'), soft = css('--soft');
+  let s = '';
+  const step = niceStep((y1 - y0) / 6);
+  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) s += `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${line}" opacity=".6"/>`;
+  [0, it.brk, n - 1].forEach(i => { const d = new Date(it.t[i] * 1000).toISOString(); s += axis(Math.min(Math.max(X(i), 40), W - Rr - 40), H - 8, `${d.slice(5, 10)} ${d.slice(11, 16)}`); });
+  s += `<rect x="${X(it.brk + 1) - cw / 2}" y="${T}" width="${(n - it.brk - 1) * cw}" height="${H - T - B}" fill="${soft}" opacity=".5"/>`;
+  s += `<rect x="${X(it.brk) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="${soft}" stroke="${line}"/>`;
+  s += `<rect x="${L}" y="${Y(it.zone[1])}" width="${X(it.brk) - L}" height="${Math.max(3, Y(it.zone[0]) - Y(it.zone[1]))}" fill="${acc}" opacity=".28"/>`;
+  s += `<line x1="${L}" x2="${X(it.brk) + cw / 2}" y1="${Y(it.price)}" y2="${Y(it.price)}" stroke="${acc}" stroke-dasharray="4 3" stroke-width="1.5"/>`;
+  for (let i = 0; i < n; i++) {
+    const o = it.o[i], c = it.c[i], col = c >= o ? up : dn, wide = i === it.brk ? .5 : .35;
+    s += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(it.h[i])}" y2="${Y(it.l[i])}" stroke="${col}" stroke-width="${i === it.brk ? 2 : 1}"/>`;
+    s += `<rect x="${X(i) - cw * wide}" y="${Y(Math.max(o, c))}" width="${cw * wide * 2}" height="${Math.max(1, Math.abs(Y(o) - Y(c)))}" fill="${col}"/>`;
+  }
+  it.reacts.forEach(r => s += `<circle cx="${X(r.i)}" cy="${Y(r.p)}" r="5" fill="none" stroke="${acc}" stroke-width="2"/>`);
+  const x0 = X(it.brk) - cw / 2, x1 = W - Rr;
+  const hl = (v, col, dash, label, op = 1) => {
+    s += `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.8" opacity="${op}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
+    s += `<text x="${x1 + 4}" y="${Y(v) + 4}" font-size="11" font-family="IBM Plex Mono, monospace" fill="${col}" opacity="${op}">${label}</text>`;
+  };
+  const mark = (o, v, col) => { if (o.i === null) return;
+    s += `<line x1="${X(o.i)}" x2="${X(o.i)}" y1="${T}" y2="${H - B}" stroke="${col}" stroke-dasharray="3 3" opacity=".6"/>`;
+    s += `<circle cx="${X(o.i)}" cy="${Y(v)}" r="5" fill="${col}" stroke="${css('--panel')}" stroke-width="1.5"/>`; };
+  if (mode === 'r') {
+    hl(it.lv.sl, dn, '', 'SL'); hl(it.lv.tp1, up, '6 4', '+1R'); hl(it.lv['tp1.5'], up, '3 3', '+1.5R', .8);
+    if (in5) hl(t5, up, '1 3', '+5R', .7); else s += `<text x="${x1 + 4}" y="${t5 > y1 ? T + 10 : H - B - 4}" font-size="11" font-family="IBM Plex Mono, monospace" fill="${up}" opacity=".7">+5R は枠外</text>`;
+    hl(it.lv.entry, ink, '', 'エントリー');
+    const o = it.out.r1; mark(o, o.kind === 'win' ? it.lv.tp1 : it.lv.sl, o.kind === 'win' ? up : dn);
+  } else {
+    hl(it.lv.fxup, up, '6 4', '+1×ATR'); hl(it.lv.fxdn, dn, '6 4', '−1×ATR'); hl(it.lv.entry, ink, '', 'エントリー');
+    const o = it.out.fx; mark(o, o.kind === 'win' ? it.lv.fxup : it.lv.fxdn, o.kind === 'win' ? up : dn);
+  }
+  $('chart').innerHTML = s;
+  $('legend').innerHTML = '<span class="lg-zone">AOIの価格帯</span><span class="lg-price">AOIの価格</span><span class="lg-entry">エントリー</span>' +
+    (mode === 'r' ? '<span class="lg-sl">SL（ブレイク足の外）</span><span class="lg-tp">TP（+1R・+1.5R・+5R）</span>' : '<span class="lg-tp">+1×ATR(形成期間)</span><span class="lg-sl">−1×ATR(形成期間)</span>');
+}
+function drawFacts(it) {
+  const f = it.f, row = (k, v) => `<div class="row"><span>${k}</span><span>${v}</span></div>`;
+  const b = (lab, o) => `<div class="badge ${o.kind}"><span>${lab}</span><span>${{win: '届いた', lose: '先に SL・−1', none: '24本で決着せず'}[o.kind]}</span></div>`;
+  const v = it.verdict ? `<div class="head">あなたの判断</div><div>${it.verdict === 'ng' ? '続伸しない形' : '続伸する形'}</div>` : '';
+  $('facts').innerHTML = `<div class="badges">${b('+1R', it.out.r1)}${b('+1.5R', it.out['r1.5'])}${b('+5R', it.out.r5)}${b('±1×ATR', it.out.fx)}</div>` + v +
+    `<div class="head">形の点数</div>` + row('点数', fmt(f.score, 3)) + row('ヒゲ ÷ 抜け幅', fmt(f.ratio)) + row('実体 ÷ ATR', fmt(f.body)) + row('抜け幅 ÷ ATR', fmt(f.pen)) +
+    `<div class="head">物差し</div>` + row('R ÷ ATR', fmt(f.risk)) + row('ATR(形成期間)', fmt(f.a_f));
+}
+function render() {
+  const Ls = list(), it = Ls[idx];
+  drawChart(it); drawFacts(it);
+  $('pos').textContent = `${idx + 1} / ${Ls.length}`;
+  $('when').textContent = `${it.time} UTC ・ ${it.dir === 'long' ? '買い（上抜け）' : '売り（下抜け）'}`;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === group)));
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === mode)));
+}
+Object.entries(DATA.groups).forEach(([k, v]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.g = k; b.textContent = v;
+  b.onclick = () => { group = k; idx = 0; render(); }; $('tabs').appendChild(b);
+});
+Object.entries(MODES).forEach(([k, v]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.m = k; b.textContent = v;
+  b.onclick = () => { mode = k; render(); }; $('modes').appendChild(b);
+});
+$('prev').onclick = () => { idx = (idx - 1 + list().length) % list().length; render(); };
+$('next').onclick = () => { idx = (idx + 1) % list().length; render(); };
+document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
+
+function drawJudged() {
+  const j = DATA.jstat, name = {ok: '続伸する形', maybe: '迷う', ng: '続伸しない形'};
+  $('judged').querySelector('tbody').innerHTML = ['ok', 'maybe', 'ng'].map(k =>
+    `<tr><td>${name[k]}</td><td class="num">${j[k].n}</td><td class="num">${pct(j[k].fx)}</td><td class="num">${pct(j[k].ci[0])}〜${pct(j[k].ci[1])}</td><td class="num">${pct(j[k].rw)}</td></tr>`).join('');
+  $('jnote').textContent = '「続伸しない形」には、形以外の理由（AOIそのものに違和感、ブレイクはもっと前の足）で答えた足も含みます。これは成果を見た後の記述で、仮説の検定ではありません。';
+}
+drawSummary(); render(); drawJudged();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+</script>
+</body>
+</html>
