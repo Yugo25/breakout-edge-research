@@ -54,9 +54,9 @@ def test_exec_origin_is_low_after_the_hour_high():
     # 1h ブレイク足：8本目で高値 110.2、そのあと 104 まで押して確定。確定後の1本目は高値 110.5 までヒゲで越えるが終値は下、
     # 2本目の終値で抜ける。起点は「1h の高値の足のあとの最安値」103.8 で、確定後のヒゲの足（110.5）のあとの押しではない
     brk = [100, 102, 104, 106, 108, 109, 109.5, 110, 107, 105, 104, 106]
-    highs = [c + 0.2 for c in brk] + [110.5, 112.2]
-    lows = [c - 0.2 for c in brk] + [108.5, 109.5]
-    closes = brk + [109, 112]
+    highs = [c + 0.2 for c in brk] + [110.5, 112.2, 112.5, 113]
+    lows = [c - 0.2 for c in brk] + [108.5, 109.5, 111.5, 112]
+    closes = brk + [109, 112, 112.3, 112.8]
     t = 1_000_000_800 + 300 * np.arange(len(closes))
     c = np.array(closes, float)
     X = (np.array(highs), np.array(lows), np.r_[c[0], c[:-1]], c)
