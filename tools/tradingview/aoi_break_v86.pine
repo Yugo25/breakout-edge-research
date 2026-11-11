@@ -1,0 +1,763 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// 1hブレイク手法：AOI の検出・ブレイクの判定（1時間足）と、5分足の執行シグナル ── 第8.6版の候補（探索中・未固定、2026-11-11）
+//
+// pipelines/aoi_v8/v84.py（検出）・v85.py（形の型）・v86.py（第8.6版の属性と執行）を TradingView に移したもの。仕様は docs/algorithms/aoi-v86.md。
+// 研究の数値は Python の実装で作り、この indicator は表示用。
+// 第8.5版（aoi_break_v85_mtf.pine）との違い（本人の「v8.5feedback」10事例から）：
+//   1. AOI の線を「ヒゲ先がそろう価格」に引く（検出の線から 0.25×ATR 以内で、±0.1×ATR にいちばん多くのヒゲ先が集まる価格）。
+//   2. 見送りの印を3つ足した（設定でそれぞれ切れる）：
+//        ヒゲ先未抜け：ブレイク足の終値が、ヒゲ先の線 + 0.32×ATR を越えていない
+//        刈り取り　　：ブレイク足の直前6本の中に、ヒゲが線を 1×ATR 以上越えた足がある
+//        中抜け　　　：離れて戻った型で、戻ってからの最初の反応からブレイク足までが6本未満（中間に反応がない）
+//   3. 5分足の執行シグナル（チャートが判定する足より短いとき）：
+//        1h ブレイク足が閉じてから2時間、5分足の終値が 1h ブレイク足の高値（売りは安値）を越えるのを待つ → 越えた足の終値でエントリー。
+//        その前に 1h ブレイク足の安値（売りは高値）を割ったら見送り（否定）。2時間で越えなければ見送り（タイムアウト）。
+//        SL：抜けの起点（いちばん高い高値を付けた足のあとの最安値）。入値から 0.6×ATR 未満なら 0.6×ATR に広げ、1h ブレイク足の安値より先には置かない。
+//        TP：左に見えるいちばん近い5分足の山（左右12本、直近1440本）で、入値から 1R 以上・3R 以内のもの。なければ 2R。
+//   4. 「先に控えている水準」の表示は外した（本人の目を写せておらず、成果とも関係がなかったため）。
+// 判定は request.security で1時間足の確定した足だけを使う（リペイントしない）。執行シグナルは5分足の確定した足で出す。
+// 注意：探索期間（2015〜2022年、2025-01〜2026-04、2026-09〜）の検証で、この執行の形はコスト込みで平均がマイナスだった
+//       （results/aoi-v8/v86_test/summary.out）。シグナルは、手順をそろえて検証するための表示で、優位性を示すものではない。
+//@version=6
+indicator("1hブレイク AOI + 5分足の執行（第8.6版の候補）", shorttitle = "AOI v8.6", overlay = true, max_bars_back = 500,
+     max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ───── 入力
+tfAoi      = input.timeframe("60", "AOI とブレイクを判定する足（研究は1時間足）")
+calcDays   = input.int(120, "ブレイクを判定する日数（直近）", minval = 5, maxval = 3000)
+showBreaks = input.bool(true, "ブレイクされた AOI を表示")
+showReact  = input.bool(true, "AOI の反応に印をつける")
+showBarBox = input.bool(true, "下位足のチャートで、1時間足のブレイク足を薄い箱で示す")
+showCand   = input.bool(true, "まだブレイクされていない AOI の線を表示（最新の足）")
+colL       = color.teal      // 買い（上抜け）
+colS       = color.red       // 売り（下抜け）
+showInfo   = input.bool(true, "形の型・ヒゲ先・見送りの理由をラベルに表示")
+useTip     = input.bool(true, "見送り：ヒゲ先の線を終値で越えていない", group = "第8.6版の見送り")
+useSweep   = input.bool(true, "見送り：ブレイク直前に刈り取りのヒゲがある", group = "第8.6版の見送り")
+useBlank   = input.bool(true, "見送り：中抜け（離れて戻って6本未満でブレイク）", group = "第8.6版の見送り")
+showSkip   = input.bool(true, "見送った事象も灰色で表示", group = "第8.6版の見送り")
+showExec   = input.bool(true, "5分足の執行シグナルを表示（下位足のチャート）", group = "5分足の執行")
+waitMin    = input.int(120, "1h 確定から待つ時間（分）", minval = 5, group = "5分足の執行")
+minR       = input.float(0.6, "SL の下限（×1h ATR）", minval = 0.0, step = 0.05, group = "5分足の執行")
+tpDef      = input.float(2.0, "左に山がないときの TP（R）", minval = 0.5, step = 0.25, group = "5分足の執行")
+slMode     = input.string("抜けの起点", "SL の置き方", options = ["抜けの起点", "1h ブレイク足の端"], group = "5分足の執行",
+     tooltip = "抜けの起点：本人の形（2026-11-11）。1h ブレイク足の端：買いなら 1h ブレイク足の安値。探索期間の検証では、SL が遠いほど成績がましだった")
+
+// ───── パラメータ（v84.py の PARAMS_V84。変えると研究の候補と別物になる）
+EPS       = 0.05   // 反応：高値が 線 − EPS×ATR 以上に届く（線に接触する）
+TOLB      = 0.1    // 反応：実体の上端が 線 + TOLB×ATR 以下で止まる（越えたら、はみ出し）
+PIERCE    = 0.6    // ヒゲが 線 + PIERCE×ATR を越えた足も、はみ出しとして線の良さから引く
+INDEP_X   = 1.25   // 独立した点：続く反発の間に、線から INDEP_X×ATR 以上離れる
+AWAY      = 0.5    // 線から離れた足：高値 < 線 − AWAY×ATR
+TIP       = 0.15   // 実体の端：線 ± TIP×ATR（線の良さの2番目の基準）。近い線の間引きは 2×TIP×ATR 以内
+BRK       = 0.32   // ブレイク：終値が 線 + BRK×ATR を越える
+RESET_K   = 0.1    // AOI が終わる（リセット）：終値か実体が 線 + RESET_K×ATR を越える
+THETA_RB  = 0.5    // 反発：反応の足のあと、線から THETA_RB×ATR 離れるまでを1回とする
+MIN_REBOUND = 2    // 線に届いた反発が MIN_REBOUND 回以上
+INDEP_BARS  = 2    // 独立した反応点：続く反発の始まりが、前の反発の終わりから INDEP_BARS 本以上あと
+BLANK_RATIO = 1.5  // 空白：反応していた期間の BLANK_RATIO 倍（下限 BLANK_MIN 本）以上、反応がないままブレイク足まで来たら事象にしない
+BLANK_MIN   = 6
+APPROACH_K  = 5    // 空白のあと、ブレイク足の APPROACH_K 本前以内に触れただけの足は点に数えない
+WPOKE     = 1.0    // 線の良さ = 反発の数 − WPOKE × はみ出しの数
+FORM_MIN  = 12
+FORM_MAX  = 50
+LOOKBACK  = 150
+NEAR      = 1.0    // ブレイク足の終値の上 NEAR×ATR 以内に、まだ越えられていない同じくらい良い線があれば事象にしない
+CAND_HI   = 4.0    // 線の候補の上限：直近 FORM_MIN 本の実体の最高 + CAND_HI×ATR（点線と実線で同じ候補を使うため）
+
+// 形の型（v85.py の P85）
+AWAY_FRAC = 0.5    // 離れて戻った型：いちばん長い空白が形成の本数の AWAY_FRAC 以上
+AWAY_DEP  = 2.0    // 　　　　　　　　その空白の間に線から AWAY_DEP×ATR 以上離れる
+
+// ATR(14)：真の値幅の単純平均（data.py の atr_series と同じ）
+
+// 第8.6版の候補で足したパラメータ（v86.py の P86）
+TIP_W     = 0.1    // ヒゲ先の線：±TIP_W×ATR の中に集まるヒゲ先を数える
+TIP_MAX   = 0.25   // 　　　　　　検出の線から TIP_MAX×ATR 以内のヒゲ先だけを使う
+SWEEP_N   = 6      // 刈り取り：ブレイク足の直前 SWEEP_N 本
+SWEEP_X   = 1.0    // 　　　　　ヒゲが線を SWEEP_X×ATR 以上越えた
+LATE_MIN  = 6      // 中抜け：離れて戻った型で、戻ってからの最初の反応からブレイク足までが LATE_MIN 本未満
+TP_PIV    = 12     // TP：5分足の山（左右 TP_PIV 本）
+TP_LOOK   = 1440   // 　　直近 TP_LOOK 本
+TP_MIN    = 1.0    // 　　入値から TP_MIN×R 以上
+TP_FAR    = 3.0    // 　　TP_FAR×R より遠ければ使わない
+
+// ───── 補助：足 q（bar_index の値）の値を、向き d で上下反転して読む
+hiQ(int q, int d) =>
+    int off = bar_index - q
+    d == 1 ? high[off] : -low[off]
+bodyQ(int q, int d) =>
+    int off = bar_index - q
+    d == 1 ? math.max(open[off], close[off]) : -math.min(open[off], close[off])
+closeQ(int q, int d) =>
+    d * close[bar_index - q]
+loQ(int q, int d) =>
+    int off = bar_index - q
+    d == 1 ? low[off] : -high[off]
+
+// 足 a と c の間（両端を除く）で、線 L から離れた最大の幅（ATR）
+depQ(float L, int d, float A, int a, int c) =>
+    float m = 0.0
+    for q = a + 1 to c - 1
+        if q > c - 1
+            break
+        m := math.max(m, L - loQ(q, d))
+    m / A
+
+// 線 L（反転後の価格）の状態。[有効か（独立した点の規則を満たす）, 反発, 実体の端, はみ出し, 最初の反発, 反応の足の数, 独立した点]
+// 反応：線に接触し（高値 ≥ 線 − EPS×ATR）、実体は線の内側（線 + TOLB×ATR 以下）、ヒゲも 線 + PIERCE×ATR 以下で止まった足。
+// 反発：反応の足から、線から THETA_RB×ATR 離れるまでのまとまり（ブレイク直前でまだ離れていないまとまりも数える）。
+lineState(float L, int d, float A, int b) =>
+    int lo = math.max(0, b - LOOKBACK)
+    int r = lo - 1
+    for q = b - 1 to lo
+        if closeQ(q, d) > L + RESET_K * A or bodyQ(q, d) > L + RESET_K * A
+            r := q
+            break
+    int q0 = b
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        if hiQ(q, d) < L - AWAY * A
+            q0 := q
+            break
+    int nr = 0
+    int nb = 0
+    int np = 0
+    eS = array.new<int>()
+    eE = array.new<int>()
+    bool inEp = false
+    int epFirst = na
+    int epLast = na
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        float bh = bodyQ(q, d)
+        float h = hiQ(q, d)
+        bool poke = bh > L + TOLB * A or h > L + PIERCE * A
+        bool react = not poke and q > q0 and h >= L - EPS * A
+        if poke
+            np += 1
+        if react
+            nr += 1
+            if math.abs(bh - L) <= TIP * A
+                nb += 1
+            if not inEp
+                inEp := true
+                epFirst := q
+            epLast := q
+            if closeQ(q, d) <= L - THETA_RB * A
+                array.push(eS, epFirst), array.push(eE, epLast)
+                inEp := false
+        else if inEp and loQ(q, d) <= L - THETA_RB * A
+            array.push(eS, epFirst), array.push(eE, epLast)
+            inEp := false
+    if inEp
+        array.push(eS, epFirst), array.push(eE, epLast)
+    int nreb = array.size(eS)
+    bool ok = false
+    int first = na
+    int npts = 0
+    if nreb >= MIN_REBOUND
+        first := array.get(eS, 0)
+        pS = array.new<int>()
+        pE = array.new<int>()
+        array.push(pS, array.get(eS, 0)), array.push(pE, array.get(eE, 0))
+        for i = 1 to nreb - 1
+            int pend = array.get(pE, array.size(pE) - 1)
+            if array.get(eS, i) - pend >= INDEP_BARS and depQ(L, d, A, pend, array.get(eS, i)) >= INDEP_X
+                array.push(pS, array.get(eS, i)), array.push(pE, array.get(eE, i))
+            else
+                array.set(pE, array.size(pE) - 1, array.get(eE, i))
+        npts := array.size(pS)
+        if npts >= 2
+            float lim0 = math.max(BLANK_MIN, BLANK_RATIO * (array.get(pE, npts - 2) - array.get(pS, 0) + 1))
+            if array.get(pS, npts - 1) - array.get(pE, npts - 2) >= lim0 and b - array.get(pE, npts - 1) <= APPROACH_K
+                array.pop(pS)
+                array.pop(pE)
+                npts -= 1
+        float lim = math.max(BLANK_MIN, BLANK_RATIO * (array.get(pE, npts - 1) - array.get(pS, 0) + 1))
+        ok := npts >= 2 and b - array.get(pE, npts - 1) < lim
+    [ok, nreb, nb, np, first, nr, npts]
+
+// 第8.5版：線 L（反転後）の形の型。[離れて戻った型か, いちばん長い空白 ÷ 形成, その間に離れた幅（ATR）, 反発の深さの中央値（ATR）]
+// 反発の作り方は lineState と同じ。空白は、反発の終わりから次の反発の始まり（最後はブレイク足 b）までの本数。
+formInfo(float L, int d, float A, int b) =>
+    int lo = math.max(0, b - LOOKBACK)
+    int r = lo - 1
+    for q = b - 1 to lo
+        if closeQ(q, d) > L + RESET_K * A or bodyQ(q, d) > L + RESET_K * A
+            r := q
+            break
+    int q0 = b
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        if hiQ(q, d) < L - AWAY * A
+            q0 := q
+            break
+    eS = array.new<int>()
+    eE = array.new<int>()
+    bool inEp = false
+    int epFirst = na
+    int epLast = na
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        float bh = bodyQ(q, d)
+        float h = hiQ(q, d)
+        bool poke = bh > L + TOLB * A or h > L + PIERCE * A
+        bool react = not poke and q > q0 and h >= L - EPS * A
+        if react
+            if not inEp
+                inEp := true
+                epFirst := q
+            epLast := q
+            if closeQ(q, d) <= L - THETA_RB * A
+                array.push(eS, epFirst), array.push(eE, epLast)
+                inEp := false
+        else if inEp and loQ(q, d) <= L - THETA_RB * A
+            array.push(eS, epFirst), array.push(eE, epLast)
+            inEp := false
+    if inEp
+        array.push(eS, epFirst), array.push(eE, epLast)
+    int n = array.size(eS)
+    bool away = false
+    float gfrac = na
+    float gdep = na
+    float rdep = na
+    int lateSpan = 0
+    if n >= 1
+        int formation = math.max(1, b - array.get(eS, 0))
+        deps = array.new<float>()
+        int bestLen = -1
+        int bestS = b
+        float bestDep = -1.0
+        for i = 0 to n - 1
+            int t = array.get(eE, i)
+            int s = i < n - 1 ? array.get(eS, i + 1) : b
+            float dp = depQ(L, d, A, t, s)
+            array.push(deps, dp)
+            if s - t > bestLen or (s - t == bestLen and dp >= bestDep)      // 同じ長さなら、離れた幅が大きいほう・後ろのほう
+                bestLen := s - t
+                bestDep := dp
+                bestS := s
+        gfrac := bestLen * 1.0 / formation
+        gdep := bestDep
+        rdep := array.median(deps)
+        away := bestLen >= AWAY_FRAC * formation and bestDep >= AWAY_DEP
+        lateSpan := b - bestS
+    [away, gfrac, gdep, rdep, lateSpan]
+
+
+// 第8.6版：ヒゲ先の線と刈り取り。[ヒゲ先の線（反転後）, そろったヒゲ先の数, 直前 SWEEP_N 本でヒゲが線を越えた最大の幅（ATR）]
+// 反応の決め方は lineState と同じ。ヒゲ先＝反応の足の高値。同数なら、集まったヒゲ先との距離の合計が小さいもの、さらに同じなら低いほう
+tipInfo(float L, int d, float A, int b) =>
+    int lo = math.max(0, b - LOOKBACK)
+    int r = lo - 1
+    for q = b - 1 to lo
+        if closeQ(q, d) > L + RESET_K * A or bodyQ(q, d) > L + RESET_K * A
+            r := q
+            break
+    int q0 = b
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        if hiQ(q, d) < L - AWAY * A
+            q0 := q
+            break
+    tips = array.new<float>()
+    int firstR = na
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        float bh = bodyQ(q, d)
+        float h = hiQ(q, d)
+        if bh <= L + TOLB * A and h <= L + PIERCE * A and q > q0 and h >= L - EPS * A
+            if na(firstR)
+                firstR := q
+            if math.abs(h - L) <= TIP_MAX * A
+                array.push(tips, h)
+    float T = L
+    int tn = 1
+    int n = array.size(tips)
+    if n >= 2
+        int bestC = 0
+        float bestSum = na
+        float bestV = na
+        for i = 0 to n - 1
+            float v = array.get(tips, i)
+            int c = 0
+            float sm = 0.0
+            for j = 0 to n - 1
+                float u = array.get(tips, j)
+                if math.abs(u - v) <= TIP_W * A
+                    c += 1
+                    sm += math.abs(u - v)
+            if c > bestC or (c == bestC and (sm < bestSum or (sm == bestSum and v < bestV)))
+                bestC := c
+                bestSum := sm
+                bestV := v
+        if bestC >= 2
+            T := bestV
+            tn := bestC
+    float sw = 0.0
+    if not na(firstR)
+        for q = math.max(firstR, b - SWEEP_N) to b - 1
+            if q > b - 1
+                break
+            sw := math.max(sw, (hiQ(q, d) - T) / A)
+    [T, tn, sw]
+
+// 足 b の判定時点で、向き d の有効な線を調べ、近い線を間引いた一覧を返す（良い順）。
+// [線, 反応, 反発, 実体の端, 独立した点, 最初の反発, 良さ]。候補は価格 lo_L〜hi_L の高値・実体の上端。独立した点の規則を満たす線だけ
+keptLines(int b, int d, float A, float lo_L, float hi_L) =>
+    cands = array.new<float>()
+    for q = b - FORM_MAX to b - 1
+        float v1 = hiQ(q, d)
+        float v2 = bodyQ(q, d)
+        if v1 >= lo_L and v1 <= hi_L and not array.includes(cands, v1)
+            array.push(cands, v1)
+        if v2 >= lo_L and v2 <= hi_L and not array.includes(cands, v2)
+            array.push(cands, v2)
+    array.sort(cands, order.ascending)
+    sL = array.new<float>()
+    sR = array.new<int>()
+    sT = array.new<int>()
+    sB = array.new<int>()
+    sP = array.new<int>()
+    sF = array.new<int>()
+    sK = array.new<float>()
+    int nc = array.size(cands)
+    if nc > 0
+        for i = 0 to nc - 1
+            float L = array.get(cands, i)
+            [ok, nt, nb, np, first, nr, npts] = lineState(L, d, A, b)
+            if ok and b - first <= FORM_MAX
+                array.push(sL, L), array.push(sR, nr), array.push(sT, nt), array.push(sB, nb)
+                array.push(sP, npts), array.push(sF, first), array.push(sK, nt - WPOKE * np)
+    // 良い順（良さ、実体の端の数。同じなら低い線から）に並べ、近い線（2×TIP×ATR 以内）は良いほうだけ残す
+    kL = array.new<float>()
+    kR = array.new<int>()
+    kT = array.new<int>()
+    kB = array.new<int>()
+    kP = array.new<int>()
+    kF = array.new<int>()
+    kK = array.new<float>()
+    used = array.new<bool>(array.size(sL), false)
+    int ns = array.size(sL)
+    if ns > 0
+        for k = 0 to ns - 1
+            int bi = -1
+            for j = 0 to ns - 1
+                if not array.get(used, j)
+                    if bi < 0
+                        bi := j
+                    else if array.get(sK, j) > array.get(sK, bi) or (array.get(sK, j) == array.get(sK, bi) and array.get(sB, j) > array.get(sB, bi))
+                        bi := j
+            array.set(used, bi, true)
+            float L = array.get(sL, bi)
+            bool far = true
+            int nk = array.size(kL)
+            if nk > 0
+                for j = 0 to nk - 1
+                    if math.abs(L - array.get(kL, j)) <= 2 * TIP * A
+                        far := false
+                        break
+            if far
+                array.push(kL, L), array.push(kR, array.get(sR, bi)), array.push(kT, array.get(sT, bi))
+                array.push(kB, array.get(sB, bi)), array.push(kP, array.get(sP, bi)), array.push(kF, array.get(sF, bi))
+                array.push(kK, array.get(sK, bi))
+    [kL, kR, kT, kB, kP, kF, kK]
+
+// 足 b（確定した足）で、向き d のブレイク。[ブレイクしたか, 線（反転後）, 反応, ヒゲ先, 形成, 最初の反応, 良さ, 実体の端, 独立した点]
+evalBreak(int d, float A) =>
+    int b = bar_index
+    float c = closeQ(b, d)
+    float M = bodyQ(b - 1, d)
+    for q = b - FORM_MIN to b - 1
+        M := math.max(M, bodyQ(q, d))
+    bool hit = false
+    float bL = na
+    int bR = na
+    int bT = na
+    int bF = na
+    float bK = na
+    int bB = na
+    int bP = na
+    if c > M
+        [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, M - (RESET_K + 2 * TIP) * A, M + CAND_HI * A)
+        int nk = array.size(kL)
+        int bi = -1
+        if nk > 0
+            for j = 0 to nk - 1
+                float L = array.get(kL, j)
+                if c > L + BRK * A and b - array.get(kF, j) >= FORM_MIN
+                    if bi < 0 or L < array.get(kL, bi)
+                        bi := j
+        if bi >= 0
+            float L = array.get(kL, bi)
+            bool blocked = false
+            for j = 0 to nk - 1
+                float L2 = array.get(kL, j)
+                if L2 > L and c <= L2 + BRK * A and L2 - c <= NEAR * A
+                    if array.get(kK, j) > array.get(kK, bi) or (array.get(kK, j) == array.get(kK, bi) and array.get(kB, j) >= array.get(kB, bi))
+                        blocked := true
+                        break
+            if not blocked
+                hit := true
+                bL := L, bR := array.get(kR, bi), bT := array.get(kT, bi), bF := array.get(kF, bi)
+                bK := array.get(kK, bi), bB := array.get(kB, bi), bP := array.get(kP, bi)
+    [hit, bL, bR, bT, bF, bK, bB, bP]
+
+// ───── 判定する足（1時間足）の上で動かす関数
+// 反応の足の「時刻:価格」をカンマでつないだ文字列（最大 40 個）。反応の決め方は aoi_break_v85.pine の markReacts と同じ
+reactStr(float L, int d, float A, int b) =>
+    int lo = math.max(0, b - LOOKBACK)
+    int r = lo - 1
+    for q = b - 1 to lo
+        if closeQ(q, d) > L + RESET_K * A or bodyQ(q, d) > L + RESET_K * A
+            r := q
+            break
+    int q0 = b
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        if hiQ(q, d) < L - AWAY * A
+            q0 := q
+            break
+    string s = ""
+    int n = 0
+    for q = r + 1 to b - 1
+        if q > b - 1
+            break
+        float bh = bodyQ(q, d)
+        float h = hiQ(q, d)
+        if bh <= L + TOLB * A and h <= L + PIERCE * A and q > q0 and h >= L - EPS * A and n < 40
+            s := s + (n > 0 ? "," : "") + str.tostring(time[bar_index - q]) + ":" + str.tostring(d * h, "#.######")
+            n += 1
+    s
+
+
+// 1時間足の各足でブレイクを判定し、1本前の足の結果を返す（lookahead_on と組み合わせて、確定した足の結果だけを使う）。
+// 返り値：[向き(1/-1/0), 検出の線, ブレイクの線, 最初の反応の足の時刻, ブレイク足の時刻, ブレイク足の高値, 安値, 反発, 独立した点, 形成,
+//          離れて戻った型か, 空白の割合, 離れた幅, 戻ってからの本数, ヒゲ先の線, そろったヒゲ先の数, ヒゲ先の線を終値で越えたか, 刈り取りの幅, ATR, 反応の足]
+htfEvent() =>
+    float atrH = ta.sma(ta.tr(true), 14)
+    float A = atrH[1]
+    bool live = time >= timenow - calcDays * 86400000 and bar_index > LOOKBACK + FORM_MAX and not na(A)
+    int d = 0
+    float px = na
+    float pthr = na
+    int fT = na
+    int nt = na
+    int npts = na
+    int form = na
+    bool isAway = false
+    float gfrac = na
+    float gdep = na
+    int late = na
+    float tipPx = na
+    int tipN = na
+    bool tipBrk = false
+    float sweep = na
+    string rx = ""
+    if live
+        [hL, LL, RL, TL, FL, KL, BL, PL] = evalBreak(1, A)
+        [hS, LS, RS, TS, FS, KS, BS, PS] = evalBreak(-1, A)
+        if hL and hS
+            d := (KS > KL or (KS == KL and BS > BL)) ? -1 : 1     // 同じ足で両方なら、良いほう
+        else if hL
+            d := 1
+        else if hS
+            d := -1
+        if d != 0
+            float L = d == 1 ? LL : LS
+            int f = d == 1 ? FL : FS
+            nt := d == 1 ? TL : TS
+            npts := d == 1 ? PL : PS
+            form := bar_index - f
+            px := d * L
+            pthr := d * (L + BRK * A)
+            fT := time[bar_index - f]
+            [a1, a2, a3, a4, a5] = formInfo(L, d, A, bar_index)
+            isAway := a1
+            gfrac := a2
+            gdep := a3
+            late := a5
+            [t1, t2, t3] = tipInfo(L, d, A, bar_index)
+            tipPx := d * t1
+            tipN := t2
+            sweep := t3
+            tipBrk := closeQ(bar_index, d) > t1 + BRK * A
+            rx := reactStr(L, d, A, bar_index)
+    [d[1], px[1], pthr[1], fT[1], time[1], high[1], low[1], nt[1], npts[1], form[1],
+     isAway[1], gfrac[1], gdep[1], late[1], tipPx[1], tipN[1], tipBrk[1], sweep[1], A[1], rx[1]]
+
+// 最新の1時間足で、まだブレイクされていない線（向き d）。検出の線で示す（ヒゲ先の線は、ブレイクが確定してから引く）。
+// 返り値：[線, ブレイクの線, 外側の線, 最初の反応の足の時刻, 反発, 独立した点, 形成, 形成中の足が越えているか]
+htfCand(int d) =>
+    float atrH = ta.sma(ta.tr(true), 14)
+    float px = na
+    float pthr = na
+    float pw = na
+    int fT = na
+    int nt = na
+    int npts = na
+    int form = na
+    bool over = false
+    if barstate.islast
+        int b = barstate.isconfirmed ? bar_index + 1 : bar_index
+        float A = barstate.isconfirmed ? atrH : atrH[1]
+        if not na(A) and b > LOOKBACK + FORM_MAX
+            float M = bodyQ(b - 1, d)
+            for q = b - FORM_MIN to b - 1
+                M := math.max(M, bodyQ(q, d))
+            [kL, kR, kT, kB, kP, kF, kK] = keptLines(b, d, A, M - (RESET_K + 2 * TIP) * A, M + CAND_HI * A)
+            int nk = array.size(kL)
+            int si = -1
+            if nk > 0
+                for j = 0 to nk - 1
+                    int f = array.get(kF, j)
+                    if b - f >= FORM_MIN and b - f <= FORM_MAX and (si < 0 or array.get(kL, j) < array.get(kL, si))
+                        si := j
+            if si >= 0
+                float L = array.get(kL, si)
+                float thr = L + BRK * A
+                for it = 0 to 19
+                    float nthr = thr
+                    for j = 0 to nk - 1
+                        float L2 = array.get(kL, j)
+                        bool better = array.get(kK, j) > array.get(kK, si) or (array.get(kK, j) == array.get(kK, si) and array.get(kB, j) >= array.get(kB, si))
+                        if L2 > L and thr <= L2 + BRK * A and L2 - thr <= NEAR * A and better
+                            nthr := math.max(nthr, L2 + BRK * A)
+                    if nthr == thr
+                        break
+                    thr := nthr
+                float wall = na
+                for j = 0 to nk - 1
+                    float L2 = array.get(kL, j)
+                    bool better = array.get(kK, j) > array.get(kK, si) or (array.get(kK, j) == array.get(kK, si) and array.get(kB, j) >= array.get(kB, si))
+                    if L2 > L and L2 + BRK * A >= thr and better and (na(wall) or L2 < wall)
+                        wall := L2
+                int f = array.get(kF, si)
+                float cNow = closeQ(bar_index, d)
+                over := not barstate.isconfirmed and cNow > thr and (na(wall) or cNow < wall - NEAR * A or cNow > wall + BRK * A)
+                px := d * L
+                pthr := d * thr
+                pw := na(wall) ? na : d * wall
+                fT := time[bar_index - f]
+                nt := array.get(kT, si)
+                npts := array.get(kP, si)
+                form := b - f
+    [px, pthr, pw, fT, nt, npts, form, over]
+
+
+// ───── チャートの足
+int chartMs = timeframe.in_seconds() * 1000
+int htfMs = timeframe.in_seconds(tfAoi) * 1000
+if chartMs > htfMs
+    runtime.error("チャートの足を、判定する足（" + tfAoi + "）以下にしてください")
+bool onHtf = chartMs == htfMs
+
+// ───── ブレイク（1時間足の確定した足の結果。lookahead_on と1本前の値で、リペイントしない）
+[eD, ePx, eThr, eFT, eTB, eHi, eLo, eNT, eNP, eForm, eAway, eGF, eGD, eLate, eTip, eTipN, eTipBrk, eSweep, eA, eRX] =
+     request.security(syminfo.tickerid, tfAoi, htfEvent(), lookahead = barmerge.lookahead_on)
+bool newEv = eD != 0 and (na(eTB[1]) or eTB != eTB[1])
+bool skTip = useTip and not eTipBrk
+bool skSweep = useSweep and eSweep >= SWEEP_X
+bool skBlank = useBlank and eAway and eLate < LATE_MIN
+bool keep = not (skTip or skSweep or skBlank)
+bool evLong = newEv and keep and eD == 1
+bool evShort = newEv and keep and eD == -1
+
+if newEv and showBreaks and (keep or showSkip)
+    int d = eD
+    color col = keep ? (d == 1 ? colL : colS) : color.gray
+    int tLast = eTB + htfMs - chartMs          // ブレイク足（1時間足）の中の、チャートの最後の足
+    line.new(eFT, eTip, tLast, eTip, xloc = xloc.bar_time, color = col, width = 2)                    // ヒゲ先の線
+    if math.abs(eTip - ePx) > syminfo.mintick
+        line.new(eFT, ePx, tLast, ePx, xloc = xloc.bar_time, color = color.new(col, 55), width = 1)    // 検出の線（細い線）
+    line.new(eFT, eThr, tLast, eThr, xloc = xloc.bar_time, color = color.new(col, 60), width = 1, style = line.style_dotted)
+    if showBarBox and not onHtf
+        box.new(eTB, eHi, tLast, eLo, xloc = xloc.bar_time, border_color = color.new(col, 50), border_width = 1, bgcolor = color.new(col, 88))
+    string txt = "1h 反発" + str.tostring(eNT) + "回 点" + str.tostring(eNP) + " 形成" + str.tostring(eForm) + "本"
+    if showInfo
+        txt += "\n" + (eAway ? "離れて戻った型（空白" + str.tostring(eGF * 100, "#") + "%・戻って" + str.tostring(eLate) + "本）" : "箱の型")
+        txt += "・ヒゲ先 " + str.tostring(eTip, format.mintick) + "（" + str.tostring(eTipN) + "本）"
+        if not keep
+            txt += "\n見送り：" + (skTip ? "ヒゲ先未抜け " : "") + (skSweep ? "刈り取り（" + str.tostring(eSweep, "#.0") + "ATR） " : "") + (skBlank ? "中抜け" : "")
+    label.new(tLast, d == 1 ? eLo : eHi, txt, xloc = xloc.bar_time,
+         style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(col, keep ? 0 : 30), textcolor = color.white, size = size.small)
+    if showReact and str.length(eRX) > 0
+        for s in str.split(eRX, ",")
+            kv = str.split(s, ":")
+            if array.size(kv) == 2
+                int t = int(str.tonumber(array.get(kv, 0)))
+                float p = str.tonumber(array.get(kv, 1))
+                if onHtf
+                    label.new(t, p, "", xloc = xloc.bar_time, style = label.style_circle, color = col, size = size.tiny)
+                else
+                    line.new(t, p, t + htfMs - chartMs, p, xloc = xloc.bar_time, color = col, width = 3)     // その1時間の高値（売りは安値）
+
+alertcondition(evLong, "AOI 上抜け（v8.6・1h判定）", "1時間足で AOI を上抜けて確定した（第8.6版の候補）：{{ticker}} {{close}}")
+alertcondition(evShort, "AOI 下抜け（v8.6・1h判定）", "1時間足で AOI を下抜けて確定した（第8.6版の候補）：{{ticker}} {{close}}")
+
+// ───── 5分足の執行シグナル（v86.py の exec_trade。チャートが判定する足より短いときだけ）
+// 状態：0＝なし、1＝きっかけ待ち、2＝取引中（結果の印をつけるためだけに追う）
+float pvH = ta.pivothigh(high, TP_PIV, TP_PIV)
+float pvL = ta.pivotlow(low, TP_PIV, TP_PIV)
+var phP = array.new<float>()
+var phI = array.new<int>()
+var plP = array.new<float>()
+var plI = array.new<int>()
+if not na(pvH)
+    array.push(phP, pvH), array.push(phI, bar_index - TP_PIV)
+if not na(pvL)
+    array.push(plP, pvL), array.push(plI, bar_index - TP_PIV)
+while array.size(phI) > 0 and array.get(phI, 0) < bar_index - TP_LOOK
+    array.shift(phP), array.shift(phI)
+while array.size(plI) > 0 and array.get(plI, 0) < bar_index - TP_LOOK
+    array.shift(plP), array.shift(plI)
+
+var int stState = 0
+var int stD = 0
+var float stHb = na      // 向きをそろえた 1h ブレイク足の高値（越えたらきっかけ）
+var float stLb = na      // 向きをそろえた 1h ブレイク足の安値（割ったら否定）
+var float stA = na
+var int stT0 = na
+var int stConf = na
+var int stDead = na
+var float trEntry = na
+var float trSL = na
+var float trTP = na
+var box trRisk = na
+var box trRew = na
+bool sigLong = false
+bool sigShort = false
+bool execOn = showExec and not onHtf
+
+if execOn and newEv and keep
+    stState := 1
+    stD := eD
+    stHb := eD == 1 ? eHi : -eLo
+    stLb := eD == 1 ? eLo : -eHi
+    stA := eA
+    stT0 := eTB
+    stConf := eTB + htfMs
+    stDead := eTB + htfMs + waitMin * 60000
+    if showBreaks
+        color c1 = eD == 1 ? colL : colS
+        line.new(stConf, eD * stHb, stDead, eD * stHb, xloc = xloc.bar_time, color = c1, width = 1)                              // きっかけの線
+        line.new(stConf, eD * stLb, stDead, eD * stLb, xloc = xloc.bar_time, color = color.new(color.gray, 20), width = 1, style = line.style_dashed)   // 否定の線
+
+if execOn and barstate.isconfirmed and stState == 2
+    float h2 = stD == 1 ? high : -low
+    float l2 = stD == 1 ? low : -high
+    box.set_right(trRisk, bar_index)
+    box.set_right(trRew, bar_index)
+    if l2 <= trSL
+        label.new(bar_index, stD * trSL, "SL", style = stD == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.red, 20), textcolor = color.white, size = size.tiny)
+        stState := 0
+    else if h2 >= trTP
+        label.new(bar_index, stD * trTP, "TP", style = stD == 1 ? label.style_label_down : label.style_label_up, color = color.new(color.teal, 20), textcolor = color.white, size = size.tiny)
+        stState := 0
+
+if execOn and barstate.isconfirmed and stState == 1 and time >= stConf
+    float hh = stD == 1 ? high : -low
+    float ll = stD == 1 ? low : -high
+    float cc = stD * close
+    if time >= stDead
+        stState := 0
+        label.new(bar_index, close, "タイムアウト", style = label.style_label_left, color = color.new(color.gray, 40), textcolor = color.white, size = size.tiny)
+    else if ll < stLb
+        stState := 0
+        label.new(bar_index, stD * stLb, "否定：見送り", style = stD == 1 ? label.style_label_up : label.style_label_down, color = color.new(color.gray, 20), textcolor = color.white, size = size.tiny)
+    else if cc > stHb
+        // 起点：1h ブレイク足の始まり以降で、きっかけの前にいちばん高い高値を付けた足のあとの最安値
+        float mx = na
+        int pk = 0
+        int k = 1
+        while k < 480 and time[k] >= stT0
+            float hk = stD == 1 ? high[k] : -low[k]
+            if na(mx) or hk > mx
+                mx := hk
+                pk := k
+            k += 1
+        float sl = ll
+        if pk > 1
+            for i = 1 to pk - 1
+                sl := math.min(sl, stD == 1 ? low[i] : -high[i])
+        float entry = cc
+        float R = entry - sl
+        if R < minR * stA
+            sl := math.max(stLb, entry - minR * stA)
+            R := entry - sl
+        if slMode == "1h ブレイク足の端"
+            sl := stLb
+            R := entry - sl
+        float tp = na
+        int np = stD == 1 ? array.size(phP) : array.size(plP)
+        if np > 0
+            for i = 0 to np - 1
+                float v = stD == 1 ? array.get(phP, i) : -array.get(plP, i)
+                if v >= entry + TP_MIN * R and v <= entry + TP_FAR * R and (na(tp) or v < tp)
+                    tp := v
+        bool tpSwing = not na(tp)
+        if na(tp)
+            tp := entry + tpDef * R
+        trEntry := entry
+        trSL := sl
+        trTP := tp
+        stState := 2
+        sigLong := stD == 1
+        sigShort := stD == -1
+        trRisk := box.new(bar_index, stD * entry, bar_index + 1, stD * sl, border_color = color.new(color.red, 40), bgcolor = color.new(color.red, 82))
+        trRew := box.new(bar_index, stD * tp, bar_index + 1, stD * entry, border_color = color.new(color.teal, 40), bgcolor = color.new(color.teal, 82))
+        string t2 = (stD == 1 ? "買い " : "売り ") + str.tostring(close, format.mintick) + "\nSL " + str.tostring(stD * sl, format.mintick) + "（" + str.tostring(R / stA, "#.00") + "ATR）\nTP " + str.tostring(stD * tp, format.mintick) + "（" + str.tostring((tp - entry) / R, "#.0") + "R・" + (tpSwing ? "左の山" : "既定") + "）"
+        label.new(bar_index, stD == 1 ? low : high, t2, style = stD == 1 ? label.style_label_up : label.style_label_down, color = stD == 1 ? colL : colS, textcolor = color.white, size = size.small)
+
+alertcondition(sigLong, "5分足 買いのきっかけ（v8.6）", "1h ブレイク足の高値を5分足の終値で越えた（第8.6版の候補）：{{ticker}} {{close}}")
+alertcondition(sigShort, "5分足 売りのきっかけ（v8.6）", "1h ブレイク足の安値を5分足の終値で割った（第8.6版の候補）：{{ticker}} {{close}}")
+
+// ───── まだブレイクされていない線（最新の1時間足）
+// 点線は「いまの1時間足の終値がブレイクの線（細い点線）を越えて確定したら、そのまま実線（ブレイク）になる線」。
+// 灰色の破線（外側の線）の手前 NEAR×ATR〜その線で引けた場合は、ブレイクにならない。5分足の値動きが点線を越えていても、判定は1時間足の終値で行う。
+[cP1, cT1, cW1, cF1, cN1, cPt1, cFm1, cO1] = request.security(syminfo.tickerid, tfAoi, htfCand(1), lookahead = barmerge.lookahead_off)
+[cP2, cT2, cW2, cF2, cN2, cPt2, cFm2, cO2] = request.security(syminfo.tickerid, tfAoi, htfCand(-1), lookahead = barmerge.lookahead_off)
+var candLines = array.new<line>()
+var candLabels = array.new<label>()
+if barstate.islast and showCand
+    for x in candLines
+        line.delete(x)
+    for x in candLabels
+        label.delete(x)
+    array.clear(candLines)
+    array.clear(candLabels)
+    int xr = time + 12 * chartMs
+    for dd = 0 to 1
+        int d = dd == 0 ? 1 : -1
+        float px = d == 1 ? cP1 : cP2
+        if not na(px)
+            float pthr = d == 1 ? cT1 : cT2
+            float pw = d == 1 ? cW1 : cW2
+            int fT = d == 1 ? cF1 : cF2
+            int nt = d == 1 ? cN1 : cN2
+            int npts = d == 1 ? cPt1 : cPt2
+            int form = d == 1 ? cFm1 : cFm2
+            bool over = d == 1 ? cO1 : cO2
+            color col = d == 1 ? colL : colS
+            array.push(candLines, line.new(fT, px, xr, px, xloc = xloc.bar_time, color = col, width = 2, style = line.style_dashed))
+            array.push(candLines, line.new(time - 3 * htfMs, pthr, xr, pthr, xloc = xloc.bar_time, color = color.new(col, 40), width = 1, style = line.style_dotted))
+            string txt = (d == 1 ? "1h 上抜けの線 " : "1h 下抜けの線 ") + str.tostring(pthr, format.mintick) + "\n反発" + str.tostring(nt) + "回 形成" + str.tostring(form) + "本 点" + str.tostring(npts) + (over ? "\n形成中の1時間足が越えている（1時間足の確定でブレイク）" : "")
+            array.push(candLabels, label.new(xr, px, txt, xloc = xloc.bar_time, style = label.style_label_left, color = color.new(col, over ? 0 : 20), textcolor = color.white, size = size.small))
+            if not na(pw)
+                array.push(candLines, line.new(time - 3 * htfMs, pw, xr, pw, xloc = xloc.bar_time, color = color.new(color.gray, 30), width = 1, style = line.style_dashed))
+                array.push(candLabels, label.new(xr, pw, "外側の線：この手前で1時間足が引けたらブレイクにならない", xloc = xloc.bar_time, style = label.style_label_left, color = color.new(color.gray, 40), textcolor = color.white, size = size.tiny))
+
+// ───── 確かめ用の値（チャートには描かない。データウィンドウと、Python の実装との照合用）
+plot(newEv ? (keep ? eD : 2 * eD) : 0, "1h の事象（±1＝対象、±2＝見送り）", display = display.data_window)
+plot(sigLong ? 1 : sigShort ? -1 : 0, "5分足のきっかけ（±1）", display = display.data_window)
+plot(stState, "執行の状態（0・1・2）", display = display.data_window)
+plot(stState == 2 ? stD * trSL : na, "SL", display = display.data_window)
+plot(stState == 2 ? stD * trTP : na, "TP", display = display.data_window)
