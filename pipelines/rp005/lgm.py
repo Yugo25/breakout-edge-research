@@ -27,49 +27,52 @@ class LGM:
         self.free_lam = free_lam       # True：λ_2..λ_5 を自由に推定する（感度分析）
         self.n_lam = P - 2 if free_lam else 0
 
-    # ── パラメータの並び：α(2)、Γ(2×q)、ψ（コレスキー 3）、λ(4)、log θ(6)
-    def _unpack(self, th, q):
-        i = 0
-        a = th[i:i + 2]; i += 2
-        G = th[i:i + 2 * q].reshape(2, q); i += 2 * q
-        c = th[i:i + 3]; i += 3
-        lam = th[i:i + self.n_lam]; i += self.n_lam
-        lt = th[i:i + P]
-        if self.free_var:
-            Lc = np.array([[c[0], 0.0], [c[1], c[2]]])
-        else:
-            Lc = np.array([[0.0, 0.0], [0.0, c[2]]])
+    # ── 数値で最適化するのは共分散の側だけ：ψ（コレスキー 3）、λ（自由にする場合 4）、log θ(6)。
+    #    α と Γ は、Σ を与えれば閉じた形で決まる（成長曲線モデルの一般化最小二乗。Potthoff & Roy, 1964）：
+    #    C = (X̃'X̃)⁻¹ X̃'Y Σ⁻¹ Λ (Λ'Σ⁻¹Λ)⁻¹、X̃ = [1, X]、C の1行目が α'、残りが Γ'。
+    def _cov(self, th):
+        c = th[0:3]
+        lam = th[3:3 + self.n_lam]
+        lt = th[3 + self.n_lam:3 + self.n_lam + P]
+        Lc = np.array([[c[0], 0.0], [c[1], c[2]]]) if self.free_var else np.array([[0.0, 0.0], [0.0, c[2]]])
         Psi = Lc @ Lc.T
         Lam = np.column_stack([np.ones(P), np.r_[0.0, lam, 1.0] if self.free_lam else LAM_LOG])
-        return a, G, Psi, Lam, np.exp(lt)
+        return Psi, Lam, np.exp(lt)
 
-    def _nll(self, th, Y, X):
-        q = 0 if X is None else X.shape[1]
-        a, G, Psi, Lam, theta = self._unpack(th, q)
+    def _coef(self, Sig, Lam):
+        SiL = np.linalg.solve(Sig, Lam)
+        return self._Pols @ SiL @ np.linalg.inv(Lam.T @ SiL)
+
+    def _nll(self, th):
+        Psi, Lam, theta = self._cov(th)
         Sig = Lam @ Psi @ Lam.T + np.diag(theta)
-        eta = a if X is None else a + X @ G.T
-        R = Y - eta @ Lam.T if X is not None else Y - Lam @ a
-        S = R.T @ R / len(Y)
         sign, ld = np.linalg.slogdet(Sig)
         if sign <= 0:
             return 1e10
+        C = self._coef(Sig, Lam)
+        R = self._Y - self._Xt @ C @ Lam.T
+        S = R.T @ R / len(R)
         return ld + np.trace(np.linalg.solve(Sig, S))
 
     def fit(self, Y, X=None, th0=None):
         Y = np.asarray(Y, float)
-        X = None if X is None else np.asarray(X, float)
-        q = 0 if X is None else X.shape[1]
+        N = len(Y)
+        Xt = np.ones((N, 1)) if X is None else np.column_stack([np.ones(N), np.asarray(X, float)])
+        self._Y, self._Xt = Y, Xt
+        self._Pols = np.linalg.lstsq(Xt, Y, rcond=None)[0]
+        q = Xt.shape[1] - 1
         if th0 is None:
             v = Y.var(0)
-            th0 = np.r_[Y.mean(0)[[0, -1]].mean(), 0.0, np.zeros(2 * q), np.sqrt(0.1 * v.mean()), 0.0,
-                        np.sqrt(0.1 * v.mean()), np.linspace(0.2, 0.8, self.n_lam), np.log(0.8 * v)]
-        r = optimize.minimize(self._nll, th0, args=(Y, X), method="L-BFGS-B", options=dict(maxiter=5000))
-        self.th, self.q, self.N = r.x, q, len(Y)
-        self.f = r.fun
-        self.ok = r.success
-        self.a, self.G, self.Psi, self.Lam, self.theta = self._unpack(r.x, q)
+            th0 = np.r_[np.sqrt(0.1 * v.mean()), 0.0, np.sqrt(0.1 * v.mean()), np.linspace(0.2, 0.8, self.n_lam),
+                        np.log(0.8 * v)]
+        r = optimize.minimize(self._nll, th0, method="L-BFGS-B", options=dict(maxiter=5000))
+        self.th, self.q, self.N, self.f, self.ok = r.x, q, N, r.fun, r.success
+        self.Psi, self.Lam, self.theta = self._cov(r.x)
         self.Sigma = self.Lam @ self.Psi @ self.Lam.T + np.diag(self.theta)
-        self.nll = 0.5 * self.N * (self.f + P * np.log(2 * np.pi))
+        C = self._coef(self.Sigma, self.Lam)
+        self.a, self.G = C[0], C[1:].T
+        self.nll = 0.5 * N * (self.f + P * np.log(2 * np.pi))
+        del self._Y, self._Xt, self._Pols
         return self
 
     def n_par(self):
