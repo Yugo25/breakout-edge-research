@@ -1,0 +1,2 @@
+date,stage,setting,reason,result_seen
+2026-11-12,design,change loadings free -> fixed log-time (0.5..18h midpoints),free loadings weakly identified in simulation when change variance small,no
