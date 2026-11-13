@@ -3,3 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python3 pipelines/rp006/analyze.py
+python3 pipelines/rp006/figure.py

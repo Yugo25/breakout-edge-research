@@ -165,6 +165,8 @@ def load(split, with_plain):
     parts = []
     for sym in SPREADS:
         bars, E = build(sym, split)
+        if E.empty:                      # 前向き期間のデータがまだない
+            continue
         if not with_plain:
             E = E[E.grp == "AOI"]
         m5 = M5(sym)
@@ -174,6 +176,8 @@ def load(split, with_plain):
         X["date"] = pd.to_datetime(X.t, unit="s", utc=True).dt.strftime("%Y-%m-%d")
         X["year"] = X.date.str[:4].astype(int)
         parts.append(X)
+    if not parts:
+        return pd.DataFrame(columns=["grp", "skip", "wait", "net", "cand86", "dir0.5"])
     return pd.concat(parts, ignore_index=True)
 
 
