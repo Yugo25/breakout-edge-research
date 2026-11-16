@@ -1,31 +1,35 @@
 //@version=6
-// 1h EQ ブレイク手法 v1（候補）：1h の Equal Highs/Lows の確定ブレイク → 下位足（1分足）の Equal Highs/Lows の実体抜けで入る。
-// 規則は docs/method/1h-eq-break-method.md、Python の実装は src/breakout/eqlevel.py・exec_ltf.py と同じ。1分足のチャートで使う。
+// 1h EQ ブレイク手法 v1.2（候補）：1h の Equal Highs/Lows の確定ブレイク → 下位足（1分足）の Equal Highs/Lows の実体抜けで入る。
+// 規則は docs/method/1h-eq-break-method.md、Python の実装は src/breakout/eqlevel.py・exec_ltf.py と同じ。1分足のチャートで使う（1h のチャートでは 1h の水準だけを見る）。
 // 表示用。研究の数値は Python の実装で作る。
-indicator("1h EQ Break Method v1", "EQ Break v1", overlay = true, max_bars_back = 600, max_lines_count = 400, max_boxes_count = 300, max_labels_count = 300)
+indicator("1h EQ Break Method v1", "EQ Break v1.2", overlay = true, max_bars_back = 600, max_lines_count = 400, max_boxes_count = 300, max_labels_count = 300)
 
 g1 = "1h：EQ 水準とブレイク"
 i_line  = input.string("both", "山に使う値", options = ["both", "wick", "body"], group = g1, tooltip = "wick＝高値・安値、body＝実体の端、both＝両方")
 i_k     = input.int(2, "山の左右の本数", 1, 5, group = g1)
 i_n     = input.int(160, "さかのぼる本数", 20, 300, group = g1)
 i_tol   = input.float(0.15, "そろう幅 ×ATR", 0.01, 1.0, 0.01, group = g1)
-i_sep   = input.int(3, "最初と最後のタッチの最小間隔（本）", 1, 20, group = g1)
-i_dep   = input.float(0.5, "タッチの間の押しの深さ ×ATR", 0.0, 3.0, 0.05, group = g1)
-i_brk   = input.float(0.1, "ブレイクの余白 ×ATR", 0.0, 1.0, 0.01, group = g1)
+i_sep   = input.int(2, "最初と最後のタッチの最小間隔（本）", 1, 20, group = g1)
+i_recent = input.int(24, "最後のタッチからブレイクまでの最大の本数", 1, 300, group = g1)
+i_mark  = input.bool(true, "最初と最後のタッチに印を付ける", group = g1)
+i_dep   = input.float(0.2, "タッチを確定させる押し（終値）の深さ ×ATR", 0.0, 3.0, 0.05, group = g1)
 g2 = "下位足：エントリー"
 i_win   = input.int(30, "きっかけを待つ時間（分）", 5, 120, group = g2)
 i_look  = input.int(60, "構造を探す範囲（確定の何分前から）", 10, 180, group = g2)
 i_sw    = input.int(2, "下位足の山の左右（分）", 1, 10, group = g2)
-i_sepm  = input.int(3, "2つの山の最小間隔（分）", 1, 30, group = g2)
-i_eqtol = input.float(0.05, "そろう幅 ×ATR(1h)", 0.0, 1.0, 0.01, group = g2)
+i_sepm  = input.int(2, "2つの足の最小間隔（分）", 1, 30, group = g2)
+i_eqtol = input.float(0.07, "そろう幅 ×ATR(1h)", 0.0, 1.0, 0.01, group = g2)
+i_eqdep = input.float(0.15, "構造の中の押しの最小の深さ ×ATR(1h)", 0.0, 2.0, 0.01, group = g2)
 g3 = "SL・TP・管理"
 i_spread = input.float(0.0, "スプレッド（価格。0 なら 0.05×ATR で代用）", 0.0, group = g3)
+i_slorg = input.string("structure", "SL の起点", options = ["leg", "structure"], group = g3, tooltip = "leg＝構造を作った上げの起点（1つ目の足より前の谷）、structure＝構造の1つ目の足から")
 i_buf   = input.float(1.0, "SL・TP の余白（スプレッドの何倍）", 0.0, 5.0, 0.1, group = g3)
 i_rminc = input.float(4.0, "SL の最小の幅（スプレッドの何倍）", 0.0, 20.0, 0.5, group = g3)
 i_rmina = input.float(0.0, "SL の最小の幅 ×ATR", 0.0, 3.0, 0.05, group = g3)
 i_rrmin = input.float(1.0, "RR の下限", 0.1, 5.0, 0.1, group = g3)
 i_tpmode = input.string("nearest", "TP", options = ["nearest", "next"], group = g3, tooltip = "nearest＝直近の 1h 水準だけ（RR 不足なら見送り）、next＝RR が足りる最初の水準まで先へ")
-i_rrdef = input.float(2.0, "先に水準がないときの TP ×R", 0.5, 10.0, 0.1, group = g3)
+i_rrdef = input.float(2.0, "先に水準がない・遠すぎるときの TP ×R", 0.5, 10.0, 0.1, group = g3)
+i_rrfar = input.float(3.5, "直近の水準までの RR がこれを超えたら「遠すぎる」", 1.0, 20.0, 0.5, group = g3)
 i_lvk   = input.int(3, "TP 用の 1h 水準：山の左右の本数", 1, 10, group = g3)
 i_lvn   = input.int(360, "TP 用の 1h 水準：さかのぼる本数", 50, 480, group = g3)
 i_be    = input.float(0.8, "建値に移す含み益 ×R（0 で使わない）", 0.0, 5.0, 0.1, group = g3)
@@ -38,78 +42,78 @@ i_showSkip = input.bool(true, "見送りも表示する", group = g4)
 i_log   = input.bool(false, "検証用の記録を plot に出す", group = g4)
 
 // ───────────── 1h：EQ 水準の確定ブレイク（買い側の形で書き、売りは符号を反転した系列を渡す） ─────────────
-f_eq(float hi, float lo, float bt, float cl, float a) =>
+// タッチの足＝高値か実体の上端が、水準の帯（±そろう幅）にある足。離れた足＝終値が L − 押しの深さ 以下の足。
+// 訪問＝離れた足のあとのタッチで始まり、そのあと離れた足が来て確定する。確定した訪問が2つ以上で EQ 水準。
+// 押しが来ないままブレイク足に届いた足（通過しただけの足）は数えない。
+f_eq(float hi, float bt, float cl, float a) =>
     float bestL = na
     int bestN = 0
-    int bestSpan = 0
+    int bestFirst = 0
+    int bestLast = 0
     if not na(a) and cl > cl[1] and bar_index > i_n + i_k + 20
         float tol = i_tol * a
+        float dep = i_dep * a
         float loV = cl[1] - tol
-        float hiV = cl - i_brk * a
+        float hiV = cl - tol
         if hiV > loV
-            float[] pv = array.new_float()
-            int[] po = array.new_int()
-            for i = 1 to i_n
+            float[] cand = array.new_float()
+            for i = i_k + 1 to i_n
                 bool pw = true
                 bool pb = true
                 for j = 1 to i_k
-                    if hi[i] < hi[i + j] or (i - j >= 1 and hi[i] < hi[i - j])
+                    if hi[i] < hi[i + j] or hi[i] < hi[i - j]
                         pw := false
-                    if bt[i] < bt[i + j] or (i - j >= 1 and bt[i] < bt[i - j])
+                    if bt[i] < bt[i + j] or bt[i] < bt[i - j]
                         pb := false
-                if pw and i_line != "body"
-                    pv.push(hi[i])
-                    po.push(i)
-                if pb and i_line != "wick"
-                    pv.push(bt[i])
-                    po.push(i)
-            int m = pv.size()
-            if m > 1
+                if pw and i_line != "body" and hi[i] >= loV and hi[i] < hiV
+                    cand.push(hi[i])
+                if pb and i_line != "wick" and bt[i] >= loV and bt[i] < hiV
+                    cand.push(bt[i])
+            cand.sort(order.ascending)
+            int m = cand.size()
+            if m > 0
                 for c = 0 to m - 1
-                    float L = pv.get(c)
-                    if L > loV and L < hiV
-                        int S = i_n
-                        for i = 1 to i_n
-                            if cl[i] > L + tol
-                                S := i - 1
-                                break
-                        bool ok = S >= 1
-                        float thr = L + i_brk * a
-                        if ok
-                            for i = 1 to S
-                                if cl[i] > thr
-                                    ok := false
-                                    break
-                        if ok
-                            int cnt = 0
-                            int first = 0
-                            int last = 0
-                            int deep = 0
-                            int prev = 0
-                            for i = 1 to S
-                                bool touch = false
-                                for q = 0 to m - 1
-                                    if po.get(q) == i and math.abs(pv.get(q) - L) <= tol
-                                        touch := true
-                                        break
-                                if touch
-                                    cnt += 1
-                                    if last == 0
-                                        last := i
-                                    first := i
-                                    if prev > 0 and i - prev >= 2
-                                        float mn = lo[prev + 1]
-                                        for z = prev + 1 to i - 1
-                                            mn := math.min(mn, lo[z])
-                                        if mn <= L - i_dep * a
-                                            deep += 1
-                                    prev := i
-                            if cnt >= 2 and first - last >= i_sep and deep >= 1
-                                if cnt > bestN or (cnt == bestN and L < bestL)
-                                    bestL := L
-                                    bestN := cnt
-                                    bestSpan := first
-    [bestL, bestN, bestSpan]
+                    float L = cand.get(c)
+                    int S = i_n
+                    for i = 1 to i_n
+                        if cl[i] > L + tol
+                            S := i - 1
+                            break
+                    if S >= 1
+                        float zone = L - tol
+                        float top = L + tol
+                        float thr = L - dep
+                        bool armed = false
+                        int fOff = 0
+                        int lOff = 0
+                        int nV = 0
+                        int firstOff = 0
+                        int lastOff = 0
+                        for i = S to 1
+                            bool away = cl[i] <= thr
+                            bool touch = (hi[i] >= zone and hi[i] <= top) or (bt[i] >= zone and bt[i] <= top)
+                            if fOff != 0
+                                if away
+                                    nV += 1
+                                    if firstOff == 0
+                                        firstOff := fOff
+                                    lastOff := lOff
+                                    fOff := 0
+                                    armed := true
+                                else if touch
+                                    lOff := i
+                            else if armed and touch
+                                fOff := i
+                                lOff := i
+                            else if away
+                                armed := true
+                        if nV >= 2 and firstOff - lastOff >= i_sep and lastOff <= i_recent
+                            bestL := L
+                            bestN := nV
+                            bestFirst := firstOff
+                            bestLast := lastOff
+                            break
+    [bestL, bestN, bestN > 0 ? time[bestFirst] : na, bestN > 0 ? time[bestLast] : na]
 
 // TP 用の 1h の水準：確定した山（高値・実体の上端）で、その後の終値で越えられていないもの。終値より上の近い順に6つ
 f_levels(float hi, float bt, float cl) =>
@@ -137,13 +141,13 @@ f_htf() =>
     float a = ta.sma(ta.tr, 14)[1]
     float btU = math.max(open, close)
     float btD = -math.min(open, close)
-    [LL, nL, spL] = f_eq(high, low, btU, close, a)
-    [LS, nS, spS] = f_eq(-low, -high, btD, -close, a)
+    [LL, nL, t1L, t2L] = f_eq(high, btU, close, a)
+    [LS, nS, t1S, t2S] = f_eq(-low, btD, -close, a)
     [u1, u2, u3, u4, u5, u6] = f_levels(high, btU, close)
     [d1, d2, d3, d4, d5, d6] = f_levels(-low, btD, -close)
-    [LL, nL, spL, -LS, nS, spS, a, high, low, time, u1, u2, u3, u4, u5, u6, -d1, -d2, -d3, -d4, -d5, -d6]
+    [LL, nL, t1L, t2L, -LS, nS, t1S, t2S, a, high, low, u1, u2, u3, u4, u5, u6, -d1, -d2, -d3, -d4, -d5, -d6]
 
-[hLL, hNL, hSL, hLS, hNS, hSS, hA, hHi, hLo, hT, hU1, hU2, hU3, hU4, hU5, hU6, hD1, hD2, hD3, hD4, hD5, hD6] = request.security(syminfo.tickerid, "60", f_htf(), lookahead = barmerge.lookahead_off)
+[hLL, hNL, hT1L, hT2L, hLS, hNS, hT1S, hT2S, hA, hHi, hLo, hU1, hU2, hU3, hU4, hU5, hU6, hD1, hD2, hD3, hD4, hD5, hD6] = request.security(syminfo.tickerid, "60", f_htf(), lookahead = barmerge.lookahead_off)
 
 // ───────────── 下位足 ─────────────
 int barMs = timeframe.in_seconds() * 1000
@@ -152,10 +156,11 @@ f_L(int d, int i) => d == 1 ? low[i] : -high[i]
 f_C(int d, int i) => d == 1 ? close[i] : -close[i]
 f_nb(int minutes) => math.max(1, math.ceil(minutes * 60000.0 / barMs))
 bool newHour = timeframe.change("60")
+bool isLtf = timeframe.in_seconds() < 3600   // 1h 以上のチャートでは、1h の水準の線だけを描く（下位足の執行は動かさない）
 
 // 1h の値は、確定した足のもの（＝1本前の下位足で見えていた値）だけを使う
 float pLL = hLL[1], float pLS = hLS[1], float pA = hA[1], float pHi = hHi[1], float pLo = hLo[1]
-int pNL = hNL[1], int pNS = hNS[1], int pSL = hSL[1], int pSS = hSS[1]
+int pNL = hNL[1], int pNS = hNS[1], int pT1L = hT1L[1], int pT2L = hT2L[1], int pT1S = hT1S[1], int pT2S = hT2S[1]
 float pU1 = hU1[1], float pU2 = hU2[1], float pU3 = hU3[1], float pU4 = hU4[1], float pU5 = hU5[1], float pU6 = hU6[1]
 float pD1 = hD1[1], float pD2 = hD2[1], float pD3 = hD3[1], float pD4 = hD4[1], float pD5 = hD5[1], float pD6 = hD6[1]
 
@@ -180,7 +185,7 @@ else
 // 状態
 var int sDir = 0, var float sL = na, var float sA = na, var float sNeg = na, var int sT0 = na, var bool sSeen = false
 var float[] sLv = array.new_float()
-var int sTouch = 0, var int sSpan = 0
+var int sTouch = 0
 var int tDir = 0, var float tEntry = na, var float tSL = na, var float tTP = na, var float tCur = na, var int tT = na, var float tMfe = 0.0
 var box tBoxSL = na, var box tBoxTP = na
 var int nWin = 0, var int nLoss = 0, var int nBE = 0, var int nExp = 0, var int nSkip = 0, var float sumR = 0.0
@@ -204,20 +209,28 @@ if newHour and not na(pA)
         float L = d == 1 ? pLL : pLS
         int hr = hour(time, "America/New_York")
         bool blocked = i_blk and (i_blk0 <= i_blk1 ? (hr >= i_blk0 and hr < i_blk1) : (hr >= i_blk0 or hr < i_blk1))
-        line.new(time - 3600000 * (d == 1 ? pSL : pSS), L, time + i_win * 60000, L, xloc = xloc.bar_time, color = d == 1 ? cUp : cDn, width = 2)
+        int tF = d == 1 ? pT1L : pT1S
+        int tZ = d == 1 ? pT2L : pT2S
+        // 線は、最初のタッチの足から、ブレイク足の確定まで
+        line.new(tF, L, time, L, xloc = xloc.bar_time, color = d == 1 ? cUp : cDn, width = 2)
+        if i_mark
+            label.new(tF, L, "", xloc = xloc.bar_time, style = label.style_circle, color = d == 1 ? cUp : cDn, size = size.tiny)
+            label.new(tZ, L, "", xloc = xloc.bar_time, style = label.style_circle, color = d == 1 ? cUp : cDn, size = size.tiny)
         if blocked
-            nSkip += 1
+            if isLtf
+                nSkip += 1
             f_log(time, d * 9, na, na, na, L)
             f_note("1h ブレイク\n見送り：時間帯", cMute, d == 1)
         else
-            sDir := d, sL := L, sA := pA, sNeg := d == 1 ? pLo : pHi, sT0 := time, sSeen := false
-            sTouch := d == 1 ? pNL : pNS, sSpan := d == 1 ? pSL : pSS
-            sLv.clear()
-            if d == 1
-                sLv.push(pU1), sLv.push(pU2), sLv.push(pU3), sLv.push(pU4), sLv.push(pU5), sLv.push(pU6)
-            else
-                sLv.push(pD1), sLv.push(pD2), sLv.push(pD3), sLv.push(pD4), sLv.push(pD5), sLv.push(pD6)
-            label.new(bar_index, d == 1 ? low : high, (d == 1 ? "1h EQH ブレイク" : "1h EQL ブレイク") + "\nタッチ " + str.tostring(sTouch) + "・形成 " + str.tostring(sSpan) + "本", style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(d == 1 ? cUp : cDn, 80), textcolor = d == 1 ? cUp : cDn, size = size.small)
+            sTouch := d == 1 ? pNL : pNS
+            if isLtf
+                sDir := d, sL := L, sA := pA, sNeg := d == 1 ? pLo : pHi, sT0 := time, sSeen := false
+                sLv.clear()
+                if d == 1
+                    sLv.push(pU1), sLv.push(pU2), sLv.push(pU3), sLv.push(pU4), sLv.push(pU5), sLv.push(pU6)
+                else
+                    sLv.push(pD1), sLv.push(pD2), sLv.push(pD3), sLv.push(pD4), sLv.push(pD5), sLv.push(pD6)
+            label.new(bar_index, d == 1 ? low : high, (d == 1 ? "1h EQH ブレイク" : "1h EQL ブレイク") + "\nタッチ " + str.tostring(sTouch) + "・" + str.format_time(tF, "MM-dd HH:mm", syminfo.timezone) + " から", style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(d == 1 ? cUp : cDn, 80), textcolor = d == 1 ? cUp : cDn, size = size.small)
 
 // 2) きっかけを待つ
 if sDir != 0 and tDir == 0
@@ -241,44 +254,66 @@ if sDir != 0 and tDir == 0
         int sep = f_nb(i_sepm)
         float tol = math.max(spread, i_eqtol * sA)
         int maxOff = math.min(500, int((time - (sT0 - i_look * 60000)) / barMs))
-        // 山（右の k 本が確定しているもの）と、オフセット 1..i の終値の最大
+        // Equal Highs：始まりの足を新しいほうから試す。水準＝その足から今の足の前までの高値の最大（天井）。
+        // タッチ＝高値が 水準 − tol 以上の足。始まりの足がタッチ・最初と最後のタッチの間隔 ≥ sep・終値は水準以下・
+        // 区間の中に 水準 − 押しの深さ 以下の安値がある・（タッチのどれかが確定した山、または、タッチ3つ以上で間に別の足をはさむ）
         float lvl = na
         int o1 = na
-        if maxOff > 2 * k + sep
-            int[] sw = array.new_int()
-            float[] pmax = array.new_float(maxOff + 2, na)
-            float run = f_C(sDir, 1)
+        float depth = i_eqdep * sA
+        if maxOff > k + sep
+            float[] pmC = array.new_float(maxOff + 2, na)
+            float[] pmH = array.new_float(maxOff + 2, na)
+            float[] pmL = array.new_float(maxOff + 2, na)
+            float runC = f_C(sDir, 1)
+            float runH = f_H(sDir, 1)
+            float runL = f_L(sDir, 1)
             for i = 1 to maxOff
-                run := math.max(run, f_C(sDir, i))
-                pmax.set(i, run)
-                if i >= k + 1
-                    bool ok = true
-                    for j = 1 to k
-                        if f_H(sDir, i) < f_H(sDir, i + j) or f_H(sDir, i) < f_H(sDir, i - j)
-                            ok := false
-                            break
-                    if ok
-                        sw.push(i)
-            int ns = sw.size()
-            if ns >= 2
-                for a2 = 0 to ns - 2
-                    int i2 = sw.get(a2)
-                    for a1 = a2 + 1 to ns - 1
-                        int i1 = sw.get(a1)
-                        if i1 - i2 >= sep and math.abs(f_H(sDir, i1) - f_H(sDir, i2)) <= tol
-                            float v = math.max(f_H(sDir, i1), f_H(sDir, i2))
-                            if pmax.get(i1) <= v
-                                lvl := v
-                                o1 := i1
-                                break
-                    if not na(lvl)
+                runC := math.max(runC, f_C(sDir, i))
+                runH := math.max(runH, f_H(sDir, i))
+                runL := math.min(runL, f_L(sDir, i))
+                pmC.set(i, runC)
+                pmH.set(i, runH)
+                pmL.set(i, runL)
+            for a1 = sep + 1 to maxOff
+                float v = pmH.get(a1)
+                if f_H(sDir, a1) >= v - tol and pmC.get(a1) <= v and pmL.get(a1) <= v - depth
+                    int nT = 0
+                    int qMin = a1
+                    bool anyPiv = false
+                    for q = 1 to a1
+                        if f_H(sDir, q) >= v - tol
+                            nT += 1
+                            qMin := math.min(qMin, q)
+                            if q >= k + 1 and not anyPiv
+                                bool isP = true
+                                for j = 1 to k
+                                    if f_H(sDir, q) < f_H(sDir, q + j) or f_H(sDir, q) < f_H(sDir, q - j)
+                                        isP := false
+                                        break
+                                anyPiv := isP
+                    if a1 - qMin >= sep and (anyPiv or (nT >= 3 and nT < a1 - qMin + 1))
+                        lvl := v
+                        o1 := a1
                         break
         if not na(lvl) and lvl > Lv
             sSeen := true
             if f_C(sDir, 0) > lvl
                 float entry = f_C(sDir, 0)
+                // 起点：構造の1つ目の足から（leg なら、その足より前のいちばん新しい確定した谷から）
+                int p0 = o1
+                if i_slorg == "leg"
+                    for q = o1 to maxOff
+                        if q - k >= 1
+                            bool isLow = true
+                            for j = 1 to k
+                                if f_L(sDir, q) > f_L(sDir, q + j) or f_L(sDir, q) > f_L(sDir, q - j)
+                                    isLow := false
+                                    break
+                            if isLow
+                                p0 := q
+                                break
                 float s1 = f_L(sDir, 0)
-                for i = 0 to o1
+                for i = 0 to p0
                     s1 := math.min(s1, f_L(sDir, i))
                 float sl = s1 - buf
                 string slType = "起点"
@@ -315,6 +350,9 @@ if sDir != 0 and tDir == 0
                         tp := entry + i_rrdef * R
                     else if na(tp)
                         tp := near - buf
+                    if i_tpmode == "nearest" and not na(near)
+                        if (near - buf - entry) / R > i_rrfar
+                            tp := entry + i_rrdef * R
                     float rr = (tp - entry) / R
                     if rr < i_rrmin
                         nSkip += 1
@@ -373,7 +411,7 @@ if tDir != 0 and time > tT
 var table tb = table.new(position.top_right, 2, 6, border_width = 1)
 if barstate.islast
     int nT = nWin + nLoss + nBE + nExp
-    table.cell(tb, 0, 0, "EQ Break v1", text_size = size.small, bgcolor = color.new(color.gray, 80))
+    table.cell(tb, 0, 0, "EQ Break v1.2", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 1, 0, "読み込んだ範囲", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 0, 1, "取引", text_size = size.small), table.cell(tb, 1, 1, str.tostring(nT), text_size = size.small)
     table.cell(tb, 0, 2, "TP／SL／BE／期限", text_size = size.small), table.cell(tb, 1, 2, str.tostring(nWin) + "／" + str.tostring(nLoss) + "／" + str.tostring(nBE) + "／" + str.tostring(nExp), text_size = size.small)

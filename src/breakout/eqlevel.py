@@ -16,7 +16,7 @@ import numpy as np
 
 from .data import atr_series
 
-P_EQ = dict(line="both", k=2, n=160, tol=0.15, sep=3, dep=0.5, brk=0.1)
+P_EQ = dict(line="both", k=2, n=160, tol=0.15, sep=2, dep=0.2, recent=24)
 
 
 def mirror(bars):
@@ -33,6 +33,33 @@ def _pivots(x, k):
     return ok
 
 
+def visits(H, Bt, C, start, b, L, tol, dep):
+    """水準 L への「訪問」を数える（買いの形）。start〜b−1 の足を古い順に見る。返り値：確定した訪問の (最初のタッチの足, 最後のタッチの足) の一覧。
+
+    タッチの足  ：高値が帯（L−tol 〜 L+tol）にある足（ヒゲで止められた）か、実体の上端が帯にある足（実体で止められた）。
+                  実体が帯で止まっていれば、ヒゲが帯を越えていてもよい。
+    離れた足    ：終値が L−dep 以下の足（その1時間は、水準から離れて終わった）。
+    訪問の始まり：タッチの足。その前に、離れた足が要る（下から上がってきたこと）。
+    訪問の確定  ：訪問が始まった足より後の足が、離れた足になる（水準に届いたあと、1h の大きさで押し返された）。
+    離れる足が来ないままブレイク足に届いた訪問（＝通過しただけの足）は数えない。"""
+    out, first, last, armed = [], None, None, False
+    zone, top, thr = L - tol, L + tol, L - dep
+    for q in range(start, b):
+        away = C[q] <= thr
+        touch = zone <= H[q] <= top or zone <= Bt[q] <= top
+        if first is not None:
+            if away:
+                out.append((first, last))
+                first, armed = None, True
+            elif touch:
+                last = q
+        elif armed and touch:
+            first = last = q
+        elif away:
+            armed = True
+    return out
+
+
 def _events_long(bars, atr, p):
     n = len(bars)
     H = np.array([b["h"] for b in bars])
@@ -47,35 +74,23 @@ def _events_long(bars, atr, p):
         a = atr[b - 1]
         if not a or C[b] <= C[b - 1]:
             continue
-        tol, lo_v, hi_v = p["tol"] * a, C[b - 1] - p["tol"] * a, C[b] - p["brk"] * a
+        tol, dep = p["tol"] * a, p["dep"] * a
+        lo_v, hi_v = C[b - 1] - tol, C[b] - tol     # b−1 までは帯の中かそれより下、b の終値が帯を上に抜けた
         if hi_v <= lo_v:
             continue
         w0 = b - N
-        cand = []                                   # (位置, 値) の山。右端の k 本は、b の前までの足だけで山かどうかを見る
+        cand = set()                                # 山の値。右の k 本が b の前の足までにそろっている山だけ（b−1−k まで）
         for x, pv in zip(series, pivs):
             idx = np.nonzero(pv[w0:b - k])[0] + w0
-            for q in range(max(w0, b - k), b):
-                if x[q] >= x[q - k:q].max() and (q == b - 1 or x[q] >= x[q + 1:b].max()):
-                    idx = np.append(idx, q)
-            cand += [(int(q), float(x[q])) for q in idx]
-        best = None
-        for _, L in sorted(set((0, v) for _, v in cand if lo_v < v < hi_v)):
+            cand |= {float(x[q]) for q in idx if lo_v <= x[q] < hi_v}
+        for L in sorted(cand):                      # 低い水準から。最初に条件を満たしたものを採る
             over = np.nonzero(C[w0:b] > L + tol)[0]
             start = w0 + int(over[-1]) + 1 if len(over) else w0
-            thr = L + p["brk"] * a
-            if (C[start:b] > thr).any():
+            vs = visits(H, Bt, C, start, b, L, tol, dep)
+            if len(vs) < 2 or vs[-1][1] - vs[0][0] < p["sep"] or b - vs[-1][1] > p["recent"]:
                 continue
-            tq = sorted(set(q for q, v in cand if q >= start and abs(v - L) <= tol))
-            if len(tq) < 2 or tq[-1] - tq[0] < p["sep"]:
-                continue
-            deep = sum(1 for u, v in zip(tq[:-1], tq[1:]) if v - u >= 2 and Lo[u + 1:v].min() <= L - p["dep"] * a)
-            if deep == 0:
-                continue
-            key = (len(tq), -L)
-            if best is None or key > best[0]:
-                best = (key, dict(b=b, L=L, atr=a, touches=len(tq), span=b - tq[0], first=tq[0], last=tq[-1], rebounds=deep))
-        if best:
-            out.append(best[1])
+            out.append(dict(b=b, L=L, atr=a, touches=len(vs), span=b - vs[0][0], first=vs[0][0], last=vs[-1][1]))
+            break
     return out
 
 

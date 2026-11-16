@@ -5,7 +5,7 @@
 5分足の結果は「パイプラインが最後まで動くことの確認」と「粗い近似」であり、手法の成績ではない。
 
 確認期間・保留期間・前向き期間の成果は計算しない（CLAUDE.md 守ること3）。
-使い方: python3 pipelines/method_v1/run.py [--tf 5m] [--tp next]
+使い方: python3 pipelines/method_v1/run.py [--tf 5m] [--tp next] [--sym JPNIDXJPY]
 出力: results/method-v1/trades_<tf>.csv、summary_<tf>.md、trials.csv（追記）
 """
 import argparse
@@ -25,7 +25,9 @@ from breakout import exec_ltf as X  # noqa: E402
 from breakout.data import load_bars  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
-SPREADS = {"XAUUSD": 0.35, "EURUSD": 0.00008}   # 決定 No.17
+SPREADS = {"XAUUSD": 0.35, "EURUSD": 0.00008,   # 決定 No.17
+           "JPNIDXJPY": 10.0}                     # 仮（本人の記録の 1pip＝10 に合わせた。実際のスプレッドは未確認）
+DEFAULT_SYMS = ["XAUUSD", "EURUSD"]
 SEED = 20261116
 OUT = ROOT / "results/method-v1"
 
@@ -77,14 +79,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tf", default="5m", choices=["1m", "5m"])
     ap.add_argument("--tp", default="nearest", choices=["nearest", "next"])
+    ap.add_argument("--sym", nargs="*", default=DEFAULT_SYMS)
     a = ap.parse_args()
     p = dict(X.P_EXEC, tp_mode=a.tp)
     rng = np.random.default_rng(SEED)
     rows = []
-    for sym in SPREADS:
+    for sym in a.sym:
         rows += run_symbol(sym, a.tf, p)
     OUT.mkdir(parents=True, exist_ok=True)
-    tag = a.tf + ("" if a.tp == "nearest" else "_" + a.tp)
+    tag = a.tf + ("" if a.tp == "nearest" else "_" + a.tp) + ("" if a.sym == DEFAULT_SYMS else "_" + "-".join(a.sym))
     with open(OUT / f"trades_{tag}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
@@ -93,16 +96,17 @@ def main():
     L = [f"# 手法 v1：探索期間の集計（下位足 {a.tf}、TP＝{a.tp}）", ""]
     if a.tf != "1m":
         L += ["**5分足による粗い近似。** 下位足の山が「左右5分」になり、1分足の規則（左右2分）とは別物。パイプラインの動作確認として読み、手法の成績とはしない。", ""]
-    L += ["期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜）。データ：Dukascopy。スプレッド：XAUUSD 0.35、EURUSD 0.00008（往復1回ぶんを入値に含む）。",
+    L += ["期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15）のうちデータのある範囲。データ：Dukascopy（bid）。スプレッド："
+          + "、".join(f"{s_} {SPREADS[s_]:g}" for s_ in a.sym) + "（往復1回ぶんを入値に含む）。",
           "区間：日単位ブートストラップ 95%（2,000回、シード固定）。", "",
           "| 銘柄 | 1h の確定ブレイク | 見送り：時間帯 | 否定 | 構造なし | タイムアウト | SL近すぎ | RR不足 | 取引 |", "|---|---|---|---|---|---|---|---|---|"]
     trial = []
-    for sym in list(SPREADS) + ["合計"]:
+    for sym in a.sym + ["合計"]:
         rs = [r for r in rows if sym == "合計" or r["sym"] == sym]
         c = lambda s: sum(1 for r in rs if r["skip"] == s)  # noqa: E731
         L.append(f"| {sym} | {len(rs)} | {c('時間帯')} | {c('否定')} | {c('構造なし')} | {c('タイムアウト')} | {c('SL近すぎ')} | {c('RR不足')} | {c('')} |")
     L += ["", "| 銘柄 | 取引 | TP | SL | BE | 期限 | 平均 Net R（95% 区間） | RR の中央値 | SL 幅の中央値（×ATR） |", "|---|---|---|---|---|---|---|---|---|"]
-    for sym in list(SPREADS) + ["合計"]:
+    for sym in a.sym + ["合計"]:
         tr = [r for r in rows if r["skip"] == "" and (sym == "合計" or r["sym"] == sym)]
         if len(tr) < 5:
             L.append(f"| {sym} | {len(tr)} | | | | | （件数不足） | | |")

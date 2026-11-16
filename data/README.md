@@ -12,6 +12,7 @@
 | `ohlcv-oanda-2026-11/` | TradingView（OANDAフィード） | — | 17銘柄。1h は 2026-07-01〜11-06、5分足は 2026-10-11〜11-06（取得できる最も古い日）。gzip した列形式のJSON | 実トレード記録の分析（`pipelines/journal/`） |
 | `trades-2026-10.csv` | 手動記録 | — | 実トレード23件 | トレード分析 |
 | `trades-journal-2026-11.csv` | Notion の記録と画像 | — | 実トレード41件（2026-10-04〜11-05）。エントリー・SL・TP・結果・本人のAOI評価と、画像と OANDA の足で特定したブレイク足の時刻（UTC） | `pipelines/journal/` |
+| `ohlcv-1h-dukascopy/`、`ohlcv-5m-dukascopy/`、`ohlcv-1m-dukascopy/` | Dukascopy | bid | 日経（`JPNIDXJPY`＝JPN.IDX/JPY）：2026-01-01〜11-16。1h 5,152本、5分足 59,673本、1分足 295,942本。本人が取得した CSV を変換。2026-11-16 追加 | 手法 v1 の検出と、1分足の執行の確認。本人のチャート（Spreadex）とは価格が数十ポイントずれる |
 
 ## Dukascopy データの取得と変換
 
