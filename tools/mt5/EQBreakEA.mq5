@@ -1,8 +1,8 @@
 ﻿//+------------------------------------------------------------------+
 //| EQBreakEA.mq5                                                    |
-//| 1h EQ ブレイク手法 v1.6（候補）の EA                              |
+//| 1h EQ ブレイク手法 v1.7（候補）の EA                              |
 //|                                                                  |
-//| 規則：docs/method/1h-eq-break-method.md（第1.6版）               |
+//| 規則：docs/method/1h-eq-break-method.md（第1.7版）               |
 //| もとの実装：src/breakout/eqlevel.py・exec_ltf.py、               |
 //|            tools/tradingview/eq_break_method_v1.pine（版 10.0）  |
 //|                                                                  |
@@ -17,8 +17,8 @@
 //| 研究の数値は Python の実装で作る。この EA は実行用。              |
 //+------------------------------------------------------------------+
 #property copyright "Yugo25/1h-break-strategy"
-#property version   "1.63"
-#property description "1h EQ Break v1.6：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
+#property version   "1.70"
+#property description "1h EQ Break v1.7：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
 
 #include <Trade\Trade.mqh>
 
@@ -60,6 +60,7 @@ input ENUM_TP_MODE   InpTpMode = TPM_NEAREST;   // TP（NEAREST＝直近の水�
 input bool           InpTpEq   = true;          // TP の候補に、過去の 1h の EQ の線を加える
 input double         InpRRdef  = 2.0;           // 先に水準がない・遠すぎるときの TP ×R
 input double         InpRRfar  = 3.5;           // 直近の水準までの RR がこれを超えたら「遠すぎる」
+input bool           InpTpNear = true;          // 抜けた1分足の構造と同じ高さの 1h の山を、TP の上限にしない（第1.7版）
 input int            InpLvK    = 3;             // TP 用の 1h 水準：山の左右の本数
 input int            InpLvN    = 360;           // TP 用の 1h 水準：さかのぼる本数
 input double         InpBE     = 0.8;           // 建値に移す含み益 ×R（0 で使わない）
@@ -578,7 +579,7 @@ void OpenTrade(int d, datetime t, double entry, double sl, double tp, double R, 
    if(!okStops) { Skip(SK_ORDER, t, sl, "（SL・TP がストップレベルより近い）"); return; }
    double lots = LotsFor(d, entry, sl);
    if(lots <= 0) { Skip(SK_ORDER, t, sl, "（ロットが最小に届かない）"); return; }
-   bool ok = d == 1 ? trade.Buy(lots, _Symbol, 0.0, sl, tp, "EQB v1.6") : trade.Sell(lots, _Symbol, 0.0, sl, tp, "EQB v1.6");
+   bool ok = d == 1 ? trade.Buy(lots, _Symbol, 0.0, sl, tp, "EQB v1.7") : trade.Sell(lots, _Symbol, 0.0, sl, tp, "EQB v1.7");
    if(!ok || (trade.ResultRetcode() != TRADE_RETCODE_DONE && trade.ResultRetcode() != TRADE_RETCODE_PLACED))
    {
       Skip(SK_ORDER, t, sl, "（発注失敗 " + IntegerToString((int)trade.ResultRetcode()) + "）");
@@ -719,7 +720,7 @@ void Step(const MqlRates &r[], int jj, bool live)
    for(int i = 0; i < ArraySize(g_sLv); i++)
    {
       double v = d * g_sLv[i];
-      if(v > entry) PushD(up, v);
+      if(v > entry && !(InpTpNear && v <= lvl + bw)) PushD(up, v);   // 抜けた1分足の構造と同じ高さの山は、いま抜けている帯の一部（第1.7版）
    }
    if(InpTpEq)
       for(int i = 0; i < ArraySize(g_sLvE); i++)
@@ -805,7 +806,7 @@ void ManagePosition()
 
 void UpdatePanel()
 {
-   string s = "EQ Break v1.6  " + _Symbol + "\n";
+   string s = "EQ Break v1.7  " + _Symbol + "\n";
    s += "1h の確定ブレイク " + IntegerToString(g_nEvent) + "・取引 " + IntegerToString(g_nTrade) + (InpTrade ? "" : "（シグナルだけ）") + "\n";
    string sk = "";
    for(int i = 0; i < SK_COUNT; i++)

@@ -283,6 +283,18 @@ def test_trade_enters_on_close_beyond_equal_highs_and_hits_tp():
     assert r["res"] == "TP" and abs(r["net"] - r["rr"]) < 1e-9
 
 
+def test_pivot_at_the_height_of_the_broken_ltf_structure_is_not_a_tp_cap():
+    """本人の判断（EURUSD 05-24 18:00）：入値のすぐ上にある 1h の山が、抜けた1分足の構造と同じ高さ（線＋帯の幅以内）なら、
+    いま抜けている帯の一部で、TP の上限にしない（第1.7版）。帯より先の山は、これまでどおり上限にする（XAUUSD 05-27 21:00 の「左のヒゲで RR 不足」）。"""
+    t, o, h, l, c = _scene(trigger_close=101.1)                 # 構造の線 101.0、帯の幅 max(0.02, 0.10×2.0)＝0.2、入値 101.12
+    lv = np.array([101.15, 103.0])
+    r = X.simulate(t, o, h, l, c, 1, EV, lv, 0.02, 1, P)
+    assert r["skip"] == "" and abs(r["tp"] - 102.98) < 1e-9
+    assert X.simulate(t, o, h, l, c, 1, EV, lv, 0.02, 1, dict(P, tp_near_struct=False))["skip"] == "RR不足"
+    far = np.array([101.4, 103.0])                             # 帯（101.2）より先の山は上限のまま
+    assert X.simulate(t, o, h, l, c, 1, EV, far, 0.02, 1, P)["skip"] == "RR不足"
+
+
 def test_skip_when_nearest_level_gives_too_little_reward():
     t, o, h, l, c = _scene()
     r = X.simulate(t, o, h, l, c, 1, EV, np.array([101.6, 103.0]), 0.02, 1, P)

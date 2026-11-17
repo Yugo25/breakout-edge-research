@@ -14,5 +14,8 @@ python3 pipelines/method_v1/run.py --tf 1m
 python3 pipelines/method_v1/run.py --tf 1m --sym JPNIDXJPY
 python3 pipelines/method_v1/run.py --tf 5m
 # 第1.5版との比較（第1.6版の規則を切り、1分足の間隔を 2分に戻した設定を trials/v15 に作り、同じ形で並べる）
-python3 pipelines/method_v1/trial.py --name v15 --set eq.cross=false --set exec.sep_min=2
-python3 pipelines/method_v1/compare_versions.py --a results/method-v1/trials/v15 --b results/method-v1 --name v15_v16
+python3 pipelines/method_v1/trial.py --name v15 --set eq.cross=false --set exec.sep_min=2 --set exec.tp_near_struct=false
+python3 pipelines/method_v1/compare_versions.py --a results/method-v1/trials/v15 --b results/method-v1 --la v1.5 --lb v1.7 --name v15_v17
+# 第1.6版との比較（TP の上限にする山の扱い（第1.7版）を切った設定を trials/v16 に作る）
+python3 pipelines/method_v1/trial.py --name v16 --set exec.tp_near_struct=false
+python3 pipelines/method_v1/compare_versions.py --a results/method-v1/trials/v16 --b results/method-v1 --la v1.6 --lb v1.7 --name v16_v17

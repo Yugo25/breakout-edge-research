@@ -84,7 +84,7 @@ def step_ea(t, o, h, l, c, ev, piv, eql, spread, d):
             sl = min(Lv, s2) - buf
             if entry - sl < rmin: return ("SL近すぎ",)
         R = entry - sl
-        up = [v for v in piv if v > entry]
+        up = [v for v in piv if v > entry and not (P.get("tp_near_struct") and v <= lvl + bw)]
         eqv = [v for v in eql if v > entry and (v - buf - entry) / R >= 1.0]
         up = sorted(up + eqv)
         if not up: tp = entry + 2 * R

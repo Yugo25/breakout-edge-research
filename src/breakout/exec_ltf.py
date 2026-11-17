@@ -35,6 +35,8 @@ P_EXEC = dict(
     be=0.8,             # 建値に移す含み益（×R）。None で使わない
     horizon_h=24,       # 最長の保有
     ny_block=(12, 17),  # 見送る確定時刻（NY の時、[開始, 終了)）。None で使わない
+    tp_near_a=0.0,      # （試して採らなかった）TP の上限にする 1h の山は、入値からこの幅×A より先のものだけ。0.15 は XAUUSD 05-27 21:00 の「左のヒゲで RR 不足」を消した
+    tp_near_struct=True,  # TP の上限にする 1h の山は、いま抜けた1分足の構造の帯（線 + 帯の幅）より先のものだけ。同じ高さの山は、いま抜けている帯の一部とみる。第1.7版。False で第1.6版と同じ
     retest_tol=0.15,    # 確定のあと、下位足が 1h の水準の帯（L ± この幅×A）に戻ったら、それより後にも触れられている構造だけを使う。None で使わない（第1.4版）
 )
 
@@ -186,7 +188,8 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
         entry = C[j] + adj
         wait = (t[j] + bar_min * 60 - t0) / 60
         piv, eql = lv if isinstance(lv, tuple) else (lv, np.array([]))
-        piv, eql = piv[piv > entry], eql[eql > entry]
+        floor = max(entry + p.get("tp_near_a", 0.0) * A, lvl + tol if p.get("tp_near_struct") else -np.inf)
+        piv, eql = piv[piv > floor], eql[eql > entry]
 
         def target(R):
             """TP と種類。直近の 1h の水準の手前。水準がない・遠すぎる（RR が rr_far 超）ときは 既定の倍率。

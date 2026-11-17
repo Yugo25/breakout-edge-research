@@ -1,10 +1,10 @@
 //@version=6
-// 1h EQ ブレイク手法 v1.6（候補）：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る。
+// 1h EQ ブレイク手法 v1.7（候補）：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る。
 // 規則は docs/method/1h-eq-break-method.md、Python の実装は src/breakout/eqlevel.py・exec_ltf.py と同じ。
 // 1分足でも5分足でも使える（執行はいつも1分足のデータで計算し、チャートの足に重ねて描く）。1h 以上のチャートでは 1h の水準だけを描く。
 // 1分足のチャートでは、チャートの足をそのまま使う（下位足の読み込みを通さない。リプレイでも動く）。5分足のチャートでは1分足を読み込むので、リプレイなど1分足を読めない場面では動かない（表に出る）。
 // 表示用。研究の数値は Python の実装で作る。
-indicator("1h EQ Break Method v1", "EQ Break v1.6", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
+indicator("1h EQ Break Method v1", "EQ Break v1.7", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
 
 g1 = "1h：EQ 水準とブレイク"
 i_line  = input.string("both", "山に使う値", options = ["both", "wick", "body"], group = g1, tooltip = "wick＝高値・安値、body＝実体の端、both＝両方")
@@ -37,6 +37,7 @@ i_tpmode = input.string("nearest", "TP", options = ["nearest", "next"], group = 
 i_tpeq  = input.bool(true, "TP の候補に、過去の 1h の EQ の線（抜けたあとの線も）を加える", group = g3, tooltip = "RR が下限以上になる線だけを候補にする。入値のすぐ先にある線は、障害とみなさない")
 i_rrdef = input.float(2.0, "先に水準がない・遠すぎるときの TP ×R", 0.5, 10.0, 0.1, group = g3)
 i_rrfar = input.float(3.5, "直近の水準までの RR がこれを超えたら「遠すぎる」", 1.0, 20.0, 0.5, group = g3)
+i_tpnear = input.bool(true, "抜けた1分足の構造と同じ高さの 1h の山を、TP の上限にしない（第1.7版）", group = g3, tooltip = "1分足の構造の線＋帯の幅より手前にある 1h の山は、いま抜けている帯の一部とみる")
 i_lvk   = input.int(3, "TP 用の 1h 水準：山の左右の本数", 1, 10, group = g3)
 i_lvn   = input.int(360, "TP 用の 1h 水準：さかのぼる本数", 50, 480, group = g3)
 i_be    = input.float(0.8, "建値に移す含み益 ×R（0 で使わない）", 0.0, 5.0, 0.1, group = g3)
@@ -428,7 +429,7 @@ f_step(int t, float o, float h, float l, float c) =>
                         if sLv.size() > 0
                             for i = 0 to sLv.size() - 1
                                 float v = d * sLv.get(i)
-                                if not na(v) and v > entry
+                                if not na(v) and v > entry and not (i_tpnear and v <= lvl + bw)   // 抜けた1分足の構造と同じ高さの山は、いま抜けている帯の一部（第1.7版）
                                     up.push(v)
                         float eqNear = na
                         if i_tpeq and sLvE.size() > 0
@@ -601,7 +602,7 @@ if barstate.isconfirmed
 var table tb = table.new(position.top_right, 2, 7, border_width = 1)
 if barstate.islast
     int nT = S.nWin + S.nLoss + S.nBE + S.nExp
-    table.cell(tb, 0, 0, "EQ Break v1.6", text_size = size.small, bgcolor = color.new(color.gray, 80))
+    table.cell(tb, 0, 0, "EQ Break v1.7", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 1, 0, "読み込んだ範囲", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 0, 1, "取引", text_size = size.small), table.cell(tb, 1, 1, str.tostring(nT), text_size = size.small)
     table.cell(tb, 0, 2, "TP／SL／BE／期限", text_size = size.small), table.cell(tb, 1, 2, str.tostring(S.nWin) + "／" + str.tostring(S.nLoss) + "／" + str.tostring(S.nBE) + "／" + str.tostring(S.nExp), text_size = size.small)
