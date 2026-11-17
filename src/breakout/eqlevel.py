@@ -16,7 +16,7 @@ import numpy as np
 
 from .data import atr_series
 
-P_EQ = dict(line="both", k=5, n=160, tol=0.15, sep=2, dep=0.2, recent=50, cluster=3, cluster_span=4)
+P_EQ = dict(line="both", k=5, n=160, tol=0.15, sep=2, dep=0.2, recent=50, cluster=3, cluster_span=4, cross=True)
 
 
 def mirror(bars):
@@ -33,7 +33,7 @@ def _pivots(x, k):
     return ok
 
 
-def visits(H, Bt, C, start, b, L, tol, dep):
+def visits(H, Bt, C, start, b, L, tol, dep, O=None):
     """水準 L への「訪問」を数える（買いの形）。start〜b−1 の足を古い順に見る。
     返り値：確定した訪問の (最初のタッチの足, 最後のタッチの足, タッチの足の数, うち高値でのタッチの数) の一覧。
 
@@ -47,12 +47,23 @@ def visits(H, Bt, C, start, b, L, tol, dep):
     離れる足が来ないままブレイク足に届いた訪問（＝通過しただけの足）は数えない。
     反応の足が1本もない訪問も数えない（第1.4版）。反応の足＝タッチの足のうち、「1本前の足も帯に触れていて、それより高値が低い足」
     でないもの。帯に触れたまま高値を切り下げて離れていく足（下げの途中のヒゲ先）は、そこへ上がって押し返された反応ではない
-    （本人の指摘：EURUSD 05-22 12:00 の 1.16068。1つ目の反応の足は高値を作っていない）。"""
+    （本人の指摘：EURUSD 05-22 12:00 の 1.16068。1つ目の反応の足は高値を作っていない）。
+    横切ってきた動き（第1.6版。O を渡したときだけ）：形成の最初の足の始値が帯の上（ブレイク側）にあれば、その足から始まる動きは
+    上から水準を割ってきたもの。次のどちらかが起きるまで、その中の足は「離れた足」に数えない（下から上がってきた証拠にしない）。
+      (a) 空いた足が出る（帯から一度離れた）
+      (b) 1本前の足が離れた足の形（終値 ≤ L−dep）で、この足の高値が帯の下端以上かつ1本前の高値以上（下から高値を切り上げて戻ってきた）。
+          この足から、訪問を始められる
+    （本人の指摘：EURUSD 06-09 16:00 は下降の中のはらみ足、05-26 10:00 は上から来た流れで止まっているだけ）。"""
     out, cur, armed, clear = [], None, False, True      # 訪問は [最初, 最後, タッチの足の数, うちヒゲのタッチの数, 反応の足があるか]
     zone, top, thr = L - tol, L + tol, L - dep
     prev = False                                         # 1本前の足がタッチの足だったか
+    cross = O is not None and O[start] > top             # 形成の最初の足が、帯の上（ブレイク側）から来た（第1.6版）
     for q in range(start, b):
-        away = C[q] <= thr
+        if cross and H[q] < zone:                        # (a) 帯から一度離れたら、横切ってきた動きは終わり
+            cross = False
+        elif cross and q > start and H[q] >= zone and H[q] >= H[q - 1] and C[q - 1] <= thr:
+            cross, armed = False, True                   # (b) 下で終えた足のあと、高値を切り上げて帯へ戻ってきた
+        away = C[q] <= thr and not cross
         wick = zone <= H[q] <= top
         touch = wick or zone <= Bt[q] <= top
         react = touch and not (prev and H[q] < H[q - 1])   # 帯に触れたまま高値を切り下げていく足は、反応ではない（第1.4版）
@@ -83,6 +94,7 @@ def _events_long(bars, atr, p):
     H = np.array([b["h"] for b in bars])
     Lo = np.array([b["l"] for b in bars])
     C = np.array([b["c"] for b in bars])
+    O = np.array([b["o"] for b in bars])
     Bt = np.array([max(b["o"], b["c"]) for b in bars])
     k, N = p["k"], p["n"]
     series = {"wick": [H], "body": [Bt], "both": [H, Bt]}[p["line"]]
@@ -105,7 +117,7 @@ def _events_long(bars, atr, p):
         for L in sorted(cand):                      # 低い（直前の価格に近い）水準から。訪問が2回以上の水準を優先し、無ければ1回の訪問（タッチ4本以上）の水準
             over = np.nonzero(C[w0:b] > L + tol)[0]
             start = w0 + int(over[-1]) + 1 if len(over) else w0
-            vs = visits(H, Bt, C, start, b, L, tol, dep)
+            vs = visits(H, Bt, C, start, b, L, tol, dep, O if p.get("cross", True) else None)
             nt = sum(v[2] for v in vs)
             if not vs or (len(vs) < 2 and (vs[0][2] < p["cluster"] or vs[0][1] - vs[0][0] < p["cluster_span"])) or vs[-1][1] - vs[0][0] < p["sep"] or b - vs[-1][1] > p["recent"]:
                 continue

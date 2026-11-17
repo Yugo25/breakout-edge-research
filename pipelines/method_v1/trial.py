@@ -45,10 +45,13 @@ def main():
     import check_nikkei
     import run
     from cases_eur_may import CASES as CE, FORCE_1H as FE
+    from cases_eur_v15 import CASES as CV, FORCE_1H as FV
+    from check_eur_v15 import TITLE as TV
     check_cases.main()
     check_nikkei.main()
     check_gold_may.main()
     check_gold_may.run_cases("EURUSD", 0.00008, CE, FE, "# EURUSD 2026-05-22〜24：本人の指摘（EQ break v1.3 検証）と機械の突き合わせ", "cases_eur_may.out", digits=5)
+    check_gold_may.run_cases("EURUSD", 0.00008, CV, FV, TV, "cases_eur_v15.out", digits=5)
     runs = [["--tf", "1m"], ["--tf", "1m", "--sym", "JPNIDXJPY"]] + ([] if a.skip_5m else [["--tf", "5m"]])
     for args in runs:
         sys.argv = ["run.py"] + args

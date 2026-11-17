@@ -1,6 +1,6 @@
-# 1h EQ ブレイク手法 v1.5（候補）：MT5 の EA `EQBreakEA.mq5`
+# 1h EQ ブレイク手法 v1.6（候補）：MT5 の EA `EQBreakEA.mq5`
 
-規則は [`docs/method/1h-eq-break-method.md`](../../docs/method/1h-eq-break-method.md)（第1.5版）。Python の実装（`src/breakout/eqlevel.py`・`exec_ltf.py`）と、TradingView のインジケーター（`tools/tradingview/eq_break_method_v1.pine`、版 10.0）を、MT5 で発注できる形に写したもの。**研究の数値は Python の実装で作る。この EA は実行用。**
+規則は [`docs/method/1h-eq-break-method.md`](../../docs/method/1h-eq-break-method.md)（第1.6版）。Python の実装（`src/breakout/eqlevel.py`・`exec_ltf.py`）と、TradingView のインジケーター（`tools/tradingview/eq_break_method_v1.pine`、版 11.0）を、MT5 で発注できる形に写したもの。**研究の数値は Python の実装で作る。この EA は実行用。**
 
 ## 何をするか
 
@@ -28,6 +28,8 @@
 | 規則に使うスプレッド | 0（実際のスプレッド） | SL・TP の余白、SL の最小の幅（4倍）に使う。研究では XAUUSD 0.35、EURUSD 0.00008 の固定値。判定のときにスプレッドが広がっていると、SL が遠くなり、「SL近すぎ」の判定も変わる |
 | 1回の損失 | 残高の 0.5% | ロットは SL までの損失がこの額になるように計算する（`OrderCalcProfit`）。固定ロットを入れると、そちらを使う |
 | 山の左右の本数・形成の最短 | 5・30分 | 第1.5版の既定（本人の決定。決定 No.31） |
+| 1分足：最初と最後のタッチの最小間隔 | 3分 | 第1.6版の既定（本人の決定。決定 No.35） |
+| 上から割ってきた動きの中の足を、訪問に数えない | true | 第1.6版の規則（本人の決定。決定 No.34）。false で第1.5版と同じ検出 |
 
 ## 研究の実装との違い
 
@@ -39,8 +41,8 @@
 
 ## 確かめたこと（2026-11-17）
 
-- **1h の検出**：EA の `DetectEQ` を1行ずつ Python に写し（`port_check/check_detect.py`）、`eqlevel.detect` と Dukascopy の全足で比べた。EURUSD 6,612件・XAUUSD 6,358件で、水準・訪問の数・最初と最後のタッチ・窓がすべて一致（EURUSD のデータの最初の1件だけ、EA は履歴が足りず出さない）。
-- **1分足の執行**：EA の `Step` を同じように写し（`port_check/check_exec.py`）、`exec_ltf.simulate` と探索期間の全事象で比べた。XAUUSD 756件・EURUSD 853件で、見送りの理由・入る足・SL・TP がすべて一致（TP の候補は両方に同じものを渡した）。
+- **1h の検出**：EA の `DetectEQ` を1行ずつ Python に写し（`port_check/check_detect.py`）、`eqlevel.detect` と Dukascopy の全足で比べた。第1.6版で EURUSD 5,964件・XAUUSD 5,752件（第1.5版は 6,612件・6,358件）で、水準・訪問の数・最初と最後のタッチ・窓がすべて一致（EURUSD のデータの最初の1件だけ、EA は履歴が足りず出さない）。
+- **1分足の執行**：EA の `Step` を同じように写し（`port_check/check_exec.py`）、`exec_ltf.simulate` と探索期間の全事象で比べた。第1.6版で XAUUSD 678件・EURUSD 776件（第1.5版は 756件・853件）で、見送りの理由・入る足・SL・TP がすべて一致（TP の候補は両方に同じものを渡した）。
 
 ## 確かめていないこと
 
@@ -52,3 +54,4 @@
 | 版 | 日付 | 内容 |
 |---|---|---|
 | 1.50 | 2026-11-17 | 作成。規則書 第1.5版（山の左右5本・形成の最短30分） |
+| 1.60 | 2026-11-17 | 規則書 第1.6版。上から割ってきた動きの中の足を訪問に数えない（入力 `InpCross`）。1分足の最小間隔の既定 2→3分 |

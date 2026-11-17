@@ -30,9 +30,12 @@ def detect_ea(hi, bt, op, cl, a):
         if S0 < 1: continue
         zone, top, thr = L - tol, L + tol, L - dep
         armed, clr, prevT, cR = False, True, False, False
+        cross = P.get("cross", True) and op[S0] > top
         cF = cL = cN = nV = firstOff = lastOff = v1N = 0
         for i in range(S0, 0, -1):
-            away = cl[i] <= thr
+            if cross and hi[i] < zone: cross = False
+            elif cross and i < S0 and hi[i] >= zone and hi[i] >= hi[i + 1] and cl[i + 1] <= thr: cross = False; armed = True
+            away = cl[i] <= thr and not cross
             touch = (zone <= hi[i] <= top) or (zone <= bt[i] <= top)
             react = touch and not (prevT and hi[i] < hi[i + 1])
             if cF != 0:

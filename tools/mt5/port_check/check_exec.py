@@ -32,7 +32,7 @@ def step_ea(t, o, h, l, c, ev, piv, eql, spread, d):
         while q >= 0 and t[q] >= t0:
             if l[q] <= Lv + 0.15 * A: rtIdx = q; break
             q -= 1
-        bw = max(spread, 0.10 * A); depth = 0.15 * A; sep = 2; form = P["form_min"]
+        bw = max(spread, 0.10 * A); depth = 0.15 * A; sep = P["sep_min"]; form = P["form_min"]
         found = False
         if n >= 3:
             wH, wL, wC = h[i0:jj], l[i0:jj], c[i0:jj]; wB = np.maximum(o[i0:jj], c[i0:jj])

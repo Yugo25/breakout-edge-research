@@ -1,10 +1,10 @@
 //@version=6
-// 1h EQ ブレイク手法 v1.5（候補）：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る。
+// 1h EQ ブレイク手法 v1.6（候補）：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る。
 // 規則は docs/method/1h-eq-break-method.md、Python の実装は src/breakout/eqlevel.py・exec_ltf.py と同じ。
 // 1分足でも5分足でも使える（執行はいつも1分足のデータで計算し、チャートの足に重ねて描く）。1h 以上のチャートでは 1h の水準だけを描く。
 // 1分足のチャートでは、チャートの足をそのまま使う（下位足の読み込みを通さない。リプレイでも動く）。5分足のチャートでは1分足を読み込むので、リプレイなど1分足を読めない場面では動かない（表に出る）。
 // 表示用。研究の数値は Python の実装で作る。
-indicator("1h EQ Break Method v1", "EQ Break v1.5", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
+indicator("1h EQ Break Method v1", "EQ Break v1.6", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
 
 g1 = "1h：EQ 水準とブレイク"
 i_line  = input.string("both", "山に使う値", options = ["both", "wick", "body"], group = g1, tooltip = "wick＝高値・安値、body＝実体の端、both＝両方")
@@ -16,11 +16,12 @@ i_recent = input.int(50, "最後のタッチからブレイクまでの最大の
 i_dep   = input.float(0.2, "タッチを確定させる押し（終値）の深さ ×ATR", 0.0, 3.0, 0.05, group = g1)
 i_clN   = input.int(3, "訪問が1回のとき：タッチの足の最小の数", 2, 20, group = g1, tooltip = "となり合う足がそろうだけでは EQ としない。間に水準に触れない足をはさんで2回届くか、同じ高さで何本も止められていること")
 i_clS   = input.int(4, "訪問が1回のとき：最初と最後のタッチの最小間隔（本）", 1, 20, group = g1)
+i_cross = input.bool(true, "上から割ってきた動きの中の足を、訪問に数えない（第1.6版）", group = g1, tooltip = "形成の最初の足が帯の上（ブレイク側）から来ていたら、帯に触れない足が出るか、下で終えた足のあとに高値を切り上げて帯へ戻るまで、その動きの中の足を「下から来た」証拠にしない。下降の中のはらみ足や、上から来た流れで止まっただけの足を反応に数えないため")
 g2 = "1分足：エントリー"
 i_win   = input.int(30, "きっかけを待つ時間（分）", 5, 120, group = g2)
 i_look  = input.int(90, "構造を探す範囲（確定の何分前から）", 10, 240, group = g2)
 i_form  = input.int(30, "構造の水準：終値で抜かれてから経っているべき時間（分）", 0, 120, group = g2, tooltip = "終値で抜かれてから間もない水準（レンジの途中の小さな棚）は使わない。大きくすると、より大きな構造だけを使う")
-i_sepm  = input.int(2, "最初と最後のタッチの最小間隔（分）", 1, 30, group = g2)
+i_sepm  = input.int(3, "最初と最後のタッチの最小間隔（分）", 1, 30, group = g2, tooltip = "既定 3（第1.6版、本人の決定。第1.5版までは 2）")
 i_eqtol = input.float(0.10, "帯の幅 ×ATR(1h)", 0.0, 1.0, 0.01, group = g2, tooltip = "水準の下、この幅に届いた足をタッチとする")
 i_eqdep = input.float(0.15, "構造の中の押しの最小の深さ ×ATR(1h)", 0.0, 2.0, 0.01, group = g2)
 i_gap   = input.bool(true, "1h のブレイク足が窓を開けて水準を越えていたら見送る", group = g2)
@@ -53,6 +54,7 @@ i_log   = input.bool(false, "検証用の記録を plot に出す", group = g4)
 // タッチの足＝高値か実体の上端が、水準の帯（±そろう幅）にある足。離れた足＝終値が L − 押しの深さ 以下の足。空いた足＝高値が帯に届かない足。
 // 訪問＝離れた足のあとのタッチで始まり、そのあと離れた足が来て確定する。2回目からは、前のタッチのあとに空いた足も要る（となり合う足がそろうだけなら1回）。
 // 訪問の中に「反応の足」が1本もなければ数えない（第1.4版）。帯に触れたまま高値を切り下げていく足（下げの途中のヒゲ先）は反応ではない。
+// 形成の最初の足が帯の上から来ていたら（上から割ってきた動き）、空いた足が出るか、下で終えた足のあとに高値を切り上げて帯へ戻るまで、離れた足に数えない（第1.6版）。
 // EQ 水準＝確定した訪問が2回以上。または1回でも、タッチが i_clN 本以上で最初と最後が i_clS 本以上離れる（同じ高さで何本も止められている）。
 // 押しが来ないままブレイク足に届いた足（通過しただけの足）は数えない。低い水準から見て、訪問2回以上の水準を優先する。
 f_eq(float hi, float bt, float op, float cl, float a) =>
@@ -104,8 +106,14 @@ f_eq(float hi, float bt, float op, float cl, float a) =>
                         int v1N = 0
                         bool prevT = false
                         bool cR = false
+                        bool cross = i_cross and op[S0] > top    // 形成の最初の足が帯の上（ブレイク側）から来た（第1.6版）
                         for i = S0 to 1
-                            bool away = cl[i] <= thr
+                            if cross and hi[i] < zone            // (a) 帯から一度離れた
+                                cross := false
+                            else if cross and i < S0 and hi[i] >= zone and hi[i] >= hi[i + 1] and cl[i + 1] <= thr
+                                cross := false                   // (b) 下で終えた足のあと、高値を切り上げて帯へ戻ってきた
+                                armed := true
+                            bool away = cl[i] <= thr and not cross
                             bool touch = (hi[i] >= zone and hi[i] <= top) or (bt[i] >= zone and bt[i] <= top)
                             // 反応の足（第1.4版）：1本前の足も帯に触れていて、それより高値が低い足（帯に触れたまま高値を切り下げて離れていく足）は除く
                             bool react = touch and not (prevT and hi[i] < hi[i + 1])
@@ -588,7 +596,7 @@ if barstate.isconfirmed
 var table tb = table.new(position.top_right, 2, 7, border_width = 1)
 if barstate.islast
     int nT = S.nWin + S.nLoss + S.nBE + S.nExp
-    table.cell(tb, 0, 0, "EQ Break v1.5", text_size = size.small, bgcolor = color.new(color.gray, 80))
+    table.cell(tb, 0, 0, "EQ Break v1.6", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 1, 0, "読み込んだ範囲", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 0, 1, "取引", text_size = size.small), table.cell(tb, 1, 1, str.tostring(nT), text_size = size.small)
     table.cell(tb, 0, 2, "TP／SL／BE／期限", text_size = size.small), table.cell(tb, 1, 2, str.tostring(S.nWin) + "／" + str.tostring(S.nLoss) + "／" + str.tostring(S.nBE) + "／" + str.tostring(S.nExp), text_size = size.small)

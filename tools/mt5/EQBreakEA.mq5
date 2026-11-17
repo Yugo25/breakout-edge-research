@@ -1,8 +1,8 @@
 ﻿//+------------------------------------------------------------------+
 //| EQBreakEA.mq5                                                    |
-//| 1h EQ ブレイク手法 v1.5（候補）の EA                              |
+//| 1h EQ ブレイク手法 v1.6（候補）の EA                              |
 //|                                                                  |
-//| 規則：docs/method/1h-eq-break-method.md（第1.5版）               |
+//| 規則：docs/method/1h-eq-break-method.md（第1.6版）               |
 //| もとの実装：src/breakout/eqlevel.py・exec_ltf.py、               |
 //|            tools/tradingview/eq_break_method_v1.pine（版 10.0）  |
 //|                                                                  |
@@ -17,8 +17,8 @@
 //| 研究の数値は Python の実装で作る。この EA は実行用。              |
 //+------------------------------------------------------------------+
 #property copyright "Yugo25/1h-break-strategy"
-#property version   "1.50"
-#property description "1h EQ Break v1.5：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
+#property version   "1.60"
+#property description "1h EQ Break v1.6：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
 
 #include <Trade\Trade.mqh>
 
@@ -37,12 +37,13 @@ input int          InpRecent = 50;      // 最後のタッチからブレイク�
 input double       InpDep    = 0.2;     // 離れた足：終値の深さ ×ATR
 input int          InpClN    = 3;       // 訪問が1回のとき：タッチの足の最小の数
 input int          InpClS    = 4;       // 訪問が1回のとき：最初と最後のタッチの最小間隔（本）
+input bool         InpCross  = true;    // 上から割ってきた動きの中の足を、訪問に数えない（第1.6版）
 
 input group "1分足：エントリー"
 input int          InpWin    = 30;      // きっかけを待つ時間（分）
 input int          InpLook   = 90;      // 構造を探す範囲（確定の何分前から）
 input int          InpForm   = 30;      // 構造の水準：終値で抜かれてから経っているべき時間（分）
-input int          InpSepM   = 2;       // 最初と最後のタッチの最小間隔（分）
+input int          InpSepM   = 3;       // 最初と最後のタッチの最小間隔（分）。第1.6版で 2→3（本人の決定）
 input double       InpEqTol  = 0.10;    // 帯の幅 ×ATR(1h)
 input double       InpEqDep  = 0.15;    // 構造の中の押しの最小の深さ ×ATR(1h)
 input bool         InpGap    = true;    // 1h のブレイク足が窓を開けて水準を越えていたら見送る
@@ -309,10 +310,14 @@ bool DetectEQ(const double &hi[], const double &bt[], const double &op[], const 
       if(S0 < 1) continue;
       double zone = L - tol, top = L + tol, thr = L - dep;
       bool armed = false, clr = true, prevT = false, cR = false;
+      bool cross = InpCross && op[S0] > top;   // 形成の最初の足が帯の上（ブレイク側）から来た（第1.6版）
       int cF = 0, cL = 0, cN = 0, nV = 0, firstOff = 0, lastOff = 0, v1N = 0;
       for(int i = S0; i >= 1; i--)
       {
-         bool away  = cl[i] <= thr;
+         if(cross && hi[i] < zone) cross = false;                 // (a) 帯から一度離れた
+         else if(cross && i < S0 && hi[i] >= zone && hi[i] >= hi[i + 1] && cl[i + 1] <= thr)
+         { cross = false; armed = true; }                         // (b) 下で終えた足のあと、高値を切り上げて帯へ戻ってきた
+         bool away  = cl[i] <= thr && !cross;
          bool touch = (hi[i] >= zone && hi[i] <= top) || (bt[i] >= zone && bt[i] <= top);
          //--- 反応の足（第1.4版）：1本前の足も帯に触れていて、それより高値が低い足は除く
          bool react = touch && !(prevT && hi[i] < hi[i + 1]);
@@ -531,7 +536,7 @@ void OpenTrade(int d, datetime t, double entry, double sl, double tp, double R, 
    if(!okStops) { Skip(SK_ORDER, t, sl, "（SL・TP がストップレベルより近い）"); return; }
    double lots = LotsFor(d, entry, sl);
    if(lots <= 0) { Skip(SK_ORDER, t, sl, "（ロットが最小に届かない）"); return; }
-   bool ok = d == 1 ? trade.Buy(lots, _Symbol, 0.0, sl, tp, "EQB v1.5") : trade.Sell(lots, _Symbol, 0.0, sl, tp, "EQB v1.5");
+   bool ok = d == 1 ? trade.Buy(lots, _Symbol, 0.0, sl, tp, "EQB v1.6") : trade.Sell(lots, _Symbol, 0.0, sl, tp, "EQB v1.6");
    if(!ok || (trade.ResultRetcode() != TRADE_RETCODE_DONE && trade.ResultRetcode() != TRADE_RETCODE_PLACED))
    {
       Skip(SK_ORDER, t, sl, "（発注失敗 " + IntegerToString((int)trade.ResultRetcode()) + "）");
@@ -757,7 +762,7 @@ void ManagePosition()
 
 void UpdatePanel()
 {
-   string s = "EQ Break v1.5  " + _Symbol + "\n";
+   string s = "EQ Break v1.6  " + _Symbol + "\n";
    s += "1h の確定ブレイク " + IntegerToString(g_nEvent) + "・取引 " + IntegerToString(g_nTrade) + (InpTrade ? "" : "（シグナルだけ）") + "\n";
    string sk = "";
    for(int i = 0; i < SK_COUNT; i++)
