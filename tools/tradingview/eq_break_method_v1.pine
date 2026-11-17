@@ -1,14 +1,14 @@
 //@version=6
-// 1h EQ ブレイク手法 v1.4（候補）：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る。
+// 1h EQ ブレイク手法 v1.5（候補）：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る。
 // 規則は docs/method/1h-eq-break-method.md、Python の実装は src/breakout/eqlevel.py・exec_ltf.py と同じ。
 // 1分足でも5分足でも使える（執行はいつも1分足のデータで計算し、チャートの足に重ねて描く）。1h 以上のチャートでは 1h の水準だけを描く。
 // 1分足のチャートでは、チャートの足をそのまま使う（下位足の読み込みを通さない。リプレイでも動く）。5分足のチャートでは1分足を読み込むので、リプレイなど1分足を読めない場面では動かない（表に出る）。
 // 表示用。研究の数値は Python の実装で作る。
-indicator("1h EQ Break Method v1", "EQ Break v1.4", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
+indicator("1h EQ Break Method v1", "EQ Break v1.5", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
 
 g1 = "1h：EQ 水準とブレイク"
 i_line  = input.string("both", "山に使う値", options = ["both", "wick", "body"], group = g1, tooltip = "wick＝高値・安値、body＝実体の端、both＝両方")
-i_k     = input.int(3, "山の左右の本数", 1, 5, group = g1, tooltip = "水準の候補にする山。小さくすると候補が増え、線が増える。既定 3（2026-11-17 の照合で、日経・XAUUSD・OANDA の事例がいちばん合った値）")
+i_k     = input.int(5, "山の左右の本数", 1, 10, group = g1, tooltip = "水準の候補にする山（左右この本数のどの足以上でもある足）。小さくすると候補が増え、線が増える。既定 5（第1.5版、本人の決定。3 のほうが事例とは合う）")
 i_n     = input.int(160, "さかのぼる本数", 20, 300, group = g1)
 i_tol   = input.float(0.15, "そろう幅 ×ATR", 0.01, 1.0, 0.01, group = g1)
 i_sep   = input.int(2, "最初と最後のタッチの最小間隔（本）", 1, 20, group = g1)
@@ -19,7 +19,7 @@ i_clS   = input.int(4, "訪問が1回のとき：最初と最後のタッチの�
 g2 = "1分足：エントリー"
 i_win   = input.int(30, "きっかけを待つ時間（分）", 5, 120, group = g2)
 i_look  = input.int(90, "構造を探す範囲（確定の何分前から）", 10, 240, group = g2)
-i_form  = input.int(15, "構造の水準：終値で抜かれてから経っているべき時間（分）", 0, 120, group = g2, tooltip = "終値で抜かれてから間もない水準（レンジの途中の小さな棚）は使わない。大きくすると、より大きな構造だけを使う")
+i_form  = input.int(30, "構造の水準：終値で抜かれてから経っているべき時間（分）", 0, 120, group = g2, tooltip = "終値で抜かれてから間もない水準（レンジの途中の小さな棚）は使わない。大きくすると、より大きな構造だけを使う")
 i_sepm  = input.int(2, "最初と最後のタッチの最小間隔（分）", 1, 30, group = g2)
 i_eqtol = input.float(0.10, "帯の幅 ×ATR(1h)", 0.0, 1.0, 0.01, group = g2, tooltip = "水準の下、この幅に届いた足をタッチとする")
 i_eqdep = input.float(0.15, "構造の中の押しの最小の深さ ×ATR(1h)", 0.0, 2.0, 0.01, group = g2)
@@ -588,7 +588,7 @@ if barstate.isconfirmed
 var table tb = table.new(position.top_right, 2, 7, border_width = 1)
 if barstate.islast
     int nT = S.nWin + S.nLoss + S.nBE + S.nExp
-    table.cell(tb, 0, 0, "EQ Break v1.4", text_size = size.small, bgcolor = color.new(color.gray, 80))
+    table.cell(tb, 0, 0, "EQ Break v1.5", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 1, 0, "読み込んだ範囲", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 0, 1, "取引", text_size = size.small), table.cell(tb, 1, 1, str.tostring(nT), text_size = size.small)
     table.cell(tb, 0, 2, "TP／SL／BE／期限", text_size = size.small), table.cell(tb, 1, 2, str.tostring(S.nWin) + "／" + str.tostring(S.nLoss) + "／" + str.tostring(S.nBE) + "／" + str.tostring(S.nExp), text_size = size.small)

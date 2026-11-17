@@ -16,7 +16,7 @@ import numpy as np
 
 from .data import atr_series
 
-P_EQ = dict(line="both", k=3, n=160, tol=0.15, sep=2, dep=0.2, recent=50, cluster=3, cluster_span=4)
+P_EQ = dict(line="both", k=5, n=160, tol=0.15, sep=2, dep=0.2, recent=50, cluster=3, cluster_span=4)
 
 
 def mirror(bars):
