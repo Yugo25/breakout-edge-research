@@ -17,7 +17,7 @@
 //| 研究の数値は Python の実装で作る。この EA は実行用。              |
 //+------------------------------------------------------------------+
 #property copyright "Yugo25/1h-break-strategy"
-#property version   "1.60"
+#property version   "1.61"
 #property description "1h EQ Break v1.6：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
 
 #include <Trade\Trade.mqh>
@@ -77,6 +77,7 @@ input bool   InpTrade      = true;      // 発注する（false ならシグナ�
 input double InpRiskPct    = 0.5;       // 1回の損失（残高の %）
 input double InpFixLot     = 0.0;       // 固定ロット（0 より大きければ、こちらを使う）
 input double InpMaxLot     = 10.0;      // ロットの上限
+input bool   InpOnePos     = false;     // 取引中は次の確定ブレイクを受けない（false＝研究と同じく事象ごとに取る。ネッティング口座では自動で true）
 input bool   InpAllowLong  = true;      // 買いを取る
 input bool   InpAllowShort = true;      // 売りを取る
 input int    InpSlip       = 20;        // 許容スリッページ（ポイント）
@@ -188,6 +189,12 @@ bool HasPosition()
       if(PositionGetString(POSITION_SYMBOL) == _Symbol && PositionGetInteger(POSITION_MAGIC) == InpMagic) return true;
    }
    return false;
+}
+
+//--- 取引中は次を受けないか（ネッティング口座では、同じ銘柄の2つ目の注文が1つ目と相殺されるので必ず受けない）
+bool OnePosOnly()
+{
+   return InpOnePos || AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
 }
 
 //--- 描画
@@ -371,7 +378,7 @@ bool DetectEQ(const double &hi[], const double &bt[], const double &op[], const 
 
 //+------------------------------------------------------------------+
 //| TP 用の 1h の水準（山）。その後の終値で越えられていないもの。     |
-//| 買いの形の値を、近い順（昇順）に最大6つ                          |
+//| 買いの形の値を、近い順（昇順）に。同じ値は1つにまとめる           |
 //+------------------------------------------------------------------+
 void Levels(const double &hi[], const double &bt[], const double &cl[], double &lv[])
 {
@@ -394,8 +401,8 @@ void Levels(const double &hi[], const double &bt[], const double &cl[], double &
       runC = MathMax(runC, cl[i]);
    }
    ArraySort(tmp);
-   int n = MathMin(6, ArraySize(tmp));
-   for(int i = 0; i < n; i++) PushD(lv, tmp[i]);
+   for(int i = 0; i < ArraySize(tmp); i++)               // 同じ値は1つにまとめ、すべて残す（1.61。1.60 までは重なったまま6つで、入値より上の山を取りこぼすことがあった）
+      if(i == 0 || tmp[i] != tmp[i - 1]) PushD(lv, tmp[i]);
 }
 
 //+------------------------------------------------------------------+
@@ -456,7 +463,7 @@ void ProcessHour(int shift, bool live)
       g_tb = tb; g_t0 = t0; g_seen = false; g_lastStep = t0 - 60;
       if(blocked)                                      Skip(SK_TIME, t0, d == 1 ? r[0].high : r[0].low);
       else if(gap)                                     Skip(SK_GAP, t0, d == 1 ? r[0].high : r[0].low);
-      else if(HasPosition())                           Skip(SK_BUSY, t0, d == 1 ? r[0].high : r[0].low);
+      else if(OnePosOnly() && HasPosition())           Skip(SK_BUSY, t0, d == 1 ? r[0].high : r[0].low);
       else if((d == 1 && !InpAllowLong) || (d == -1 && !InpAllowShort)) Skip(SK_DIR, t0, d == 1 ? r[0].high : r[0].low);
       else
       {

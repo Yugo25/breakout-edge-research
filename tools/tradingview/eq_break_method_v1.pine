@@ -161,7 +161,7 @@ f_eq(float hi, float bt, float op, float cl, float a) =>
     bool gap = bestN > 0 and op > bestL + i_tol * a
     [bestL, bestN, bestN > 0 ? time[bestFirst] : na, bestN > 0 ? time[bestLast] : na, gap]
 
-// TP 用の 1h の水準：確定した山（高値・実体の上端）で、その後の終値で越えられていないもの。終値より上の近い順に6つ
+// TP 用の 1h の水準：確定した山（高値・実体の上端）で、その後の終値で越えられていないもの。終値より上の近い順に6つ（同じ値は1つにまとめる）
 f_levels(float hi, float bt, float cl) =>
     float[] lv = array.new_float()
     float runC = cl
@@ -180,6 +180,11 @@ f_levels(float hi, float bt, float cl) =>
                 lv.push(bt[i])
         runC := math.max(runC, cl[i])
     lv.sort(order.ascending)
+    float[] u = array.new_float()                 // 同じ値は1つにまとめる（版 11.1。重なったまま6つにすると、入値より上の山を取りこぼすことがあった）
+    for v in lv
+        if u.size() == 0 or v != u.last()
+            u.push(v)
+    lv := u
     int n = lv.size()
     [n > 0 ? lv.get(0) : na, n > 1 ? lv.get(1) : na, n > 2 ? lv.get(2) : na, n > 3 ? lv.get(3) : na, n > 4 ? lv.get(4) : na, n > 5 ? lv.get(5) : na]
 
