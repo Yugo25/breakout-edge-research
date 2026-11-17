@@ -8,6 +8,7 @@
 使い方: python3 pipelines/method_v1/run.py [--tf 5m] [--tp next] [--sym JPNIDXJPY]
 出力: results/method-v1/trades_<tf>.csv、summary_<tf>.md、trials.csv（追記）
 """
+import os
 import argparse
 import csv
 import datetime as dt
@@ -86,9 +87,10 @@ def main():
     rows = []
     for sym in a.sym:
         rows += run_symbol(sym, a.tf, p)
-    OUT.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(os.environ.get("METHOD_V1_OUT") or OUT)   # 設定を試すとき（trial.py）は別の場所へ。trials.csv はいつも OUT に追記
+    out_dir.mkdir(parents=True, exist_ok=True)
     tag = a.tf + ("" if a.tp == "nearest" else "_" + a.tp) + ("" if a.sym == DEFAULT_SYMS else "_" + "-".join(a.sym))
-    with open(OUT / f"trades_{tag}.csv", "w", newline="") as f:
+    with open(out_dir / f"trades_{tag}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
@@ -117,7 +119,7 @@ def main():
         L.append(f"| {sym} | {len(tr)} | {k('TP')} | {k('SL')} | {k('BE')} | {k('期限')} | {net.mean():+.3f}R（{lo:+.3f}〜{hi:+.3f}） | "
                  f"{np.median([r['rr'] for r in tr]):.2f} | {np.median([r['r_atr'] for r in tr]):.2f} |")
         trial.append((sym, len(tr), net.mean(), lo, hi))
-    (OUT / f"summary_{tag}.md").write_text("\n".join(L) + "\n")
+    (out_dir / f"summary_{tag}.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))
 
     tpath = OUT / "trials.csv"

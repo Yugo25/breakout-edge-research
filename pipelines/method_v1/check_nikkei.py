@@ -4,6 +4,7 @@
 MAY（保留期間）は 1h の検出だけを比べ、執行の成果は出さない。NOV（探索期間）は執行まで比べる。
 使い方: python3 pipelines/method_v1/check_nikkei.py
 """
+import os
 import datetime as dt
 import gzip
 import json
@@ -67,7 +68,7 @@ def main():
             x = f"入 {s * r['entry']:.0f}（{r['wait']:.0f}分）・SL {s * r['sl']:.0f}（{r['sl_type']}）・TP {s * r['tp']:.0f}（{r['tp_type']}）→ {r['res']}（{r['net']:+.2f}R）"
         L.append(f"| {cid} | {t0s[5:]} {d} | 水準 {lv}。{me} | 水準 {e['L']:.0f}・タッチ {e['touches']}・{f(bars[e['first']]['t'])} から | {x} |")
     L += ["", f"1h の検出：{hit}/{len(NOV)} 件で、本人と同じ足・同じ向きの確定ブレイク。"]
-    out = ROOT / "results/method-v1/cases_nikkei.out"
+    out = Path(os.environ.get("METHOD_V1_OUT") or ROOT / "results/method-v1") / "cases_nikkei.out"   # 設定を試すとき（trial.py）は別の場所へ
     out.write_text("\n".join(L) + "\n")
     print("\n".join(L))
 

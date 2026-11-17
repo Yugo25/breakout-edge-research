@@ -4,6 +4,7 @@
 保留期間なので、入る足・水準・SL・TP と見送りの理由だけを比べ、成果（Net R）は出さない。
 使い方: python3 pipelines/method_v1/check_gold_may.py
 """
+import os
 import datetime as dt
 import gzip
 import json
@@ -74,7 +75,7 @@ def run_cases(sym, spread, cases, force, title, out_name, digits=1):
         ok += hit
         L.append(f"| {cid} | {tbs[5:]} {d} | {note}（本人の水準 {lv}） | {one} | {x} | {'○' if hit else '△'} |")
     L += ["", f"一致：{ok}/{len(cases)} 件。"]
-    out = ROOT / "results/method-v1" / out_name
+    out = Path(os.environ.get("METHOD_V1_OUT") or ROOT / "results/method-v1") / out_name   # 設定を試すとき（trial.py）は別の場所へ
     out.write_text("\n".join(L) + "\n")
     print("\n".join(L))
 

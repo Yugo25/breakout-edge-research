@@ -3,6 +3,7 @@
 1分足のデータがないので、執行は5分足の近似。使い方: python3 pipelines/method_v1/check_cases.py
 出力: results/method-v1/cases.out
 """
+import os
 import calendar
 import datetime as dt
 import gzip
@@ -69,7 +70,7 @@ def main():
             ex = f"{d * r['entry']:g}（{r['wait']:.0f}分）／SL {r['R'] / PIP[sym]:.1f}（{r['sl_type']}）／RR {r['rr']:.2f} → {r['res']} {r['net']:+.2f}R"
         say(f"| {cid} | {res} | あり（タッチ {e['touches']}・形成 {e['span']}本） | {abs(e['L'] - Lh) / e['atr']:.2f}A | {ex} | {mine} |")
     say(f"\n1h の検出：{hit}/{n} 件で、本人と同じ足・同じ向きの確定ブレイク。")
-    out = ROOT / "results/method-v1"
+    out = Path(os.environ.get("METHOD_V1_OUT") or ROOT / "results/method-v1")   # 設定を試すとき（trial.py）は別の場所へ
     out.mkdir(parents=True, exist_ok=True)
     (out / "cases.out").write_text("\n".join(lines) + "\n")
 
