@@ -17,7 +17,7 @@
 //| 研究の数値は Python の実装で作る。この EA は実行用。              |
 //+------------------------------------------------------------------+
 #property copyright "Yugo25/1h-break-strategy"
-#property version   "1.62"
+#property version   "1.63"
 #property description "1h EQ Break v1.6：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
 
 #include <Trade\Trade.mqh>
@@ -100,6 +100,8 @@ input bool   InpLog        = true;      // 記録を CSV に書く（共通フ�
 #define SK_COUNT   10
 
 string SK_NAME[SK_COUNT] = {"時間帯", "窓", "否定", "構造なし", "タイムアウト", "SL近すぎ", "RR不足", "取引中", "発注できない", "向きの設定"};
+//--- 記録（CSV）に書く英字の記号（1.63。1.62 は日本語を ANSI で書いて「?」になっていた）
+string SK_CODE[SK_COUNT] = {"time", "gap", "negated", "nostructure", "timeout", "slnear", "rr", "busy", "order", "dir"};
 
 CTrade   trade;
 datetime g_lastH1     = 0;   // 最後に処理した 1h の足（ブレイク足）の始まり
@@ -269,7 +271,7 @@ void Skip(int code, datetime t, double px, string extra = "")
    g_skip[code]++;
    string msg = DirName(g_dir) + " 見送り：" + SK_NAME[code] + extra + "（1h の確定 " + TimeToString(g_t0, TIME_DATE | TIME_MINUTES) + "・水準 " + Px(g_L) + "）";
    Note(msg);
-   Log("skip", g_t0, g_dir, g_L, SK_NAME[code], 0, 0, 0, 0, 0, 0, 0, 0, extra);
+   Log("skip", g_t0, g_dir, g_L, SK_CODE[code], 0, 0, 0, 0, 0, 0, 0, 0, code == SK_RR ? extra : "");
    DrawText("skip_" + IntegerToString((long)g_t0), t, px, "見送り：" + SK_NAME[code] + extra, clrGray);
    g_dir = 0;
 }
@@ -585,7 +587,7 @@ void OpenTrade(int d, datetime t, double entry, double sl, double tp, double R, 
    g_nTrade++;
    GlobalVariableSet("EQB_R_" + IntegerToString((long)trade.ResultOrder()), R);
    Note("入った：" + info + "・" + DoubleToString(lots, 2) + " lot");
-   Log("entry", g_t0, d, g_L, slType + (tpEq ? ";tp=eq" : ""), trade.ResultPrice() > 0 ? trade.ResultPrice() : entry, sl, tp, R, rr, lots, 0, (long)trade.ResultOrder(), "signal_entry=" + Px(entry));
+   Log("entry", g_t0, d, g_L, (slType == "起点" ? "origin" : "outside") + (tpEq ? ";tp=eq" : ""), trade.ResultPrice() > 0 ? trade.ResultPrice() : entry, sl, tp, R, rr, lots, 0, (long)trade.ResultOrder(), "signal_entry=" + Px(entry));
 }
 
 //+------------------------------------------------------------------+
