@@ -1,0 +1,18 @@
+XAUUSD k=0.5 EQ break         n= 3943 P(+0.5A first)=0.507 ±0.017
+XAUUSD k=0.5 random           n= 5000 P(+0.5A first)=0.500 ±0.015
+XAUUSD k=0.5 20-bar breakout  n= 4616 P(+0.5A first)=0.475 ±0.016
+XAUUSD k=1.0 EQ break         n= 3943 P(+1.0A first)=0.523 ±0.016
+XAUUSD k=1.0 random           n= 5000 P(+1.0A first)=0.493 ±0.014
+XAUUSD k=1.0 20-bar breakout  n= 4616 P(+1.0A first)=0.499 ±0.015
+XAUUSD k=2.0 EQ break         n= 3943 P(+2.0A first)=0.526 ±0.016
+XAUUSD k=2.0 random           n= 5000 P(+2.0A first)=0.505 ±0.015
+XAUUSD k=2.0 20-bar breakout  n= 4616 P(+2.0A first)=0.507 ±0.015
+EURUSD k=0.5 EQ break         n= 4009 P(+0.5A first)=0.488 ±0.017
+EURUSD k=0.5 random           n= 5000 P(+0.5A first)=0.509 ±0.015
+EURUSD k=0.5 20-bar breakout  n= 5210 P(+0.5A first)=0.465 ±0.015
+EURUSD k=1.0 EQ break         n= 4009 P(+1.0A first)=0.495 ±0.016
+EURUSD k=1.0 random           n= 5000 P(+1.0A first)=0.503 ±0.014
+EURUSD k=1.0 20-bar breakout  n= 5210 P(+1.0A first)=0.478 ±0.014
+EURUSD k=2.0 EQ break         n= 4009 P(+2.0A first)=0.500 ±0.016
+EURUSD k=2.0 random           n= 5000 P(+2.0A first)=0.498 ±0.015
+EURUSD k=2.0 20-bar breakout  n= 5210 P(+2.0A first)=0.496 ±0.014
