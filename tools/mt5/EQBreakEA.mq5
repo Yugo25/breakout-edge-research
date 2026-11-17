@@ -17,7 +17,7 @@
 //| 研究の数値は Python の実装で作る。この EA は実行用。              |
 //+------------------------------------------------------------------+
 #property copyright "Yugo25/1h-break-strategy"
-#property version   "1.61"
+#property version   "1.62"
 #property description "1h EQ Break v1.6：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
 
 #include <Trade\Trade.mqh>
@@ -84,6 +84,7 @@ input int    InpSlip       = 20;        // 許容スリッページ（ポイン�
 input long   InpMagic      = 20261117;  // マジックナンバー
 input bool   InpDraw       = true;      // チャートに線と印を描く
 input bool   InpAlert      = false;     // 入ったときに Alert を出す
+input bool   InpLog        = true;      // 記録を CSV に書く（共通フォルダ Common\\Files\\EQB_<銘柄>.csv。研究との突き合わせ用）
 
 //--- 見送りの理由（集計の添字）
 #define SK_TIME    0   // 時間帯
@@ -119,6 +120,9 @@ double g_eqL[];
 int    g_eqI[];
 bool   g_eqUp[];
 bool   g_eqDn[];
+
+//--- 記録（CSV）
+int    g_log = INVALID_HANDLE;
 
 //--- 集計
 int    g_nEvent = 0, g_nTrade = 0;
@@ -170,6 +174,33 @@ int NyHour(datetime server)
    datetime ny = (datetime)((long)utc - (UsDst(utc) ? 4 : 5) * 3600);
    TimeToStruct(ny, s);
    return s.hour;
+}
+
+//--- サーバー時刻 → UTC（研究の記録は UTC）
+datetime ServerToUtc(datetime server)
+{
+   if(InpTz == TZ_NY_PLUS_7)
+   {
+      datetime ny = (datetime)((long)server - 7 * 3600);
+      datetime guess = (datetime)((long)ny + 5 * 3600);           // 冬時間とみなした UTC で夏時間かを判定する
+      return (datetime)((long)ny + (UsDst(guess) ? 4 : 5) * 3600);
+   }
+   long off = (InpTz == TZ_FIXED_GMT) ? (long)InpGmtOff * 3600 : g_tzOffset;
+   return (datetime)((long)server - off);
+}
+
+string Utc(datetime server) { return TimeToString(ServerToUtc(server), TIME_DATE | TIME_MINUTES); }
+
+//--- 記録の1行。kind：event（1h の確定ブレイク）・skip（見送り）・entry（入った）・be（建値へ）・exit（決済）・expire（期限）
+void Log(string kind, datetime t0, int d, double L, string reason, double entry = 0, double sl = 0, double tp = 0,
+         double R = 0, double rr = 0, double lots = 0, double profit = 0, long pos = 0, string extra = "")
+{
+   if(g_log == INVALID_HANDLE) return;
+   FileWrite(g_log, kind, Utc(TimeCurrent()), t0 > 0 ? Utc(t0) : "", d == 1 ? "long" : (d == -1 ? "short" : ""),
+             L != 0 ? Px(L) : "", reason, entry != 0 ? Px(entry) : "", sl != 0 ? Px(sl) : "", tp != 0 ? Px(tp) : "",
+             R != 0 ? Px(R) : "", rr != 0 ? DoubleToString(rr, 3) : "", lots != 0 ? DoubleToString(lots, 2) : "",
+             profit != 0 ? DoubleToString(profit, 2) : "", pos != 0 ? IntegerToString(pos) : "",
+             DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID), _Digits), extra);
 }
 
 double RuleSpread()
@@ -238,6 +269,7 @@ void Skip(int code, datetime t, double px, string extra = "")
    g_skip[code]++;
    string msg = DirName(g_dir) + " 見送り：" + SK_NAME[code] + extra + "（1h の確定 " + TimeToString(g_t0, TIME_DATE | TIME_MINUTES) + "・水準 " + Px(g_L) + "）";
    Note(msg);
+   Log("skip", g_t0, g_dir, g_L, SK_NAME[code], 0, 0, 0, 0, 0, 0, 0, 0, extra);
    DrawText("skip_" + IntegerToString((long)g_t0), t, px, "見送り：" + SK_NAME[code] + extra, clrGray);
    g_dir = 0;
 }
@@ -458,6 +490,7 @@ void ProcessHour(int shift, bool live)
       string info = (d == 1 ? "1h EQH ブレイク" : "1h EQL ブレイク") + "・訪問 " + IntegerToString(nVis) + "・" + TimeToString(r[fOff].time, TIME_DATE | TIME_MINUTES) + " から";
       DrawText("ev_" + key, t0, d == 1 ? r[0].low : r[0].high, info, col);
       Note(DirName(d) + " " + info + "・水準 " + Px(L) + "・NY " + IntegerToString(hr) + "時");
+      Log("event", t0, d, L, "", 0, 0, 0, A, 0, 0, 0, 0, "visits=" + IntegerToString(nVis) + ";first=" + Utc(r[fOff].time));
       //--- 待つ状態にする（見送りの判定は Skip が g_dir を使うので、先に入れる）
       g_dir = d; g_L = L; g_A = A; g_neg = d == 1 ? r[0].low : r[0].high;
       g_tb = tb; g_t0 = t0; g_seen = false; g_lastStep = t0 - 60;
@@ -532,7 +565,7 @@ void OpenTrade(int d, datetime t, double entry, double sl, double tp, double R, 
    DrawLine("tp_" + key, t, tp, t + 3600, tp, clrGreen, 1, STYLE_DOT);
    DrawText("in_" + key, t, sl, info, col);
    if(InpAlert) Alert("EQB ", _Symbol, " ", info);
-   if(!InpTrade) { g_nTrade++; Note("シグナル（発注しない設定）：" + info); return; }
+   if(!InpTrade) { g_nTrade++; Note("シグナル（発注しない設定）：" + info); Log("entry", g_t0, d, g_L, "signal", entry, sl, tp, R, rr); return; }
    //--- ストップレベル
    double pt = _Point;
    long lvlPts = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
@@ -552,6 +585,7 @@ void OpenTrade(int d, datetime t, double entry, double sl, double tp, double R, 
    g_nTrade++;
    GlobalVariableSet("EQB_R_" + IntegerToString((long)trade.ResultOrder()), R);
    Note("入った：" + info + "・" + DoubleToString(lots, 2) + " lot");
+   Log("entry", g_t0, d, g_L, slType + (tpEq ? ";tp=eq" : ""), trade.ResultPrice() > 0 ? trade.ResultPrice() : entry, sl, tp, R, rr, lots, 0, (long)trade.ResultOrder(), "signal_entry=" + Px(entry));
 }
 
 //+------------------------------------------------------------------+
@@ -750,7 +784,7 @@ void ManagePosition()
       datetime ot = (datetime)PositionGetInteger(POSITION_TIME);
       if(TimeCurrent() - ot >= InpHold * 3600)
       {
-         if(trade.PositionClose(tk)) Note("期限で手仕舞い（" + IntegerToString(InpHold) + "時間）");
+         if(trade.PositionClose(tk)) { Note("期限で手仕舞い（" + IntegerToString(InpHold) + "時間）"); Log("expire", 0, 0, 0, "", 0, 0, 0, 0, 0, 0, 0, (long)tk); }
          continue;
       }
       if(InpBE <= 0 || sl == 0) continue;
@@ -762,7 +796,7 @@ void ManagePosition()
       double fav = type == POSITION_TYPE_BUY ? SymbolInfoDouble(_Symbol, SYMBOL_BID) - open : open - SymbolInfoDouble(_Symbol, SYMBOL_ASK);
       if(fav >= InpBE * R)
       {
-         if(trade.PositionModify(tk, NormPx(open), tp)) Note("建値に移した（含み益 " + DoubleToString(fav / R, 2) + "R）");
+         if(trade.PositionModify(tk, NormPx(open), tp)) { Note("建値に移した（含み益 " + DoubleToString(fav / R, 2) + "R）"); Log("be", 0, 0, 0, "", open, open, tp, R, 0, 0, 0, (long)tk); }
       }
    }
 }
@@ -796,6 +830,14 @@ int OnInit()
       else
          g_tzOffset = (long)MathRound(((double)((long)TimeTradeServer() - (long)TimeGMT())) / 3600.0) * 3600;
    }
+   if(InpLog)
+   {
+      g_log = FileOpen("EQB_" + _Symbol + ".csv", FILE_WRITE | FILE_CSV | FILE_COMMON | FILE_ANSI, ',');
+      if(g_log != INVALID_HANDLE)
+         FileWrite(g_log, "kind", "time_utc", "t0_utc", "dir", "L", "reason", "price", "sl", "tp", "R_or_atr", "rr", "lots", "profit", "position", "spread_now", "extra");
+      else
+         Print("[EQB] 記録のファイルを開けない（", GetLastError(), "）");
+   }
    //--- 起動時：過去の 1h をたどって、TP 用の EQ の線の記録を作る（発注しない）
    int cnt = MathMax(InpN + InpK, InpLvN + InpLvK) + 20;
    int avail = Bars(_Symbol, PERIOD_H1) - cnt - 1;
@@ -811,6 +853,22 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    Comment("");
+   if(g_log != INVALID_HANDLE) { FileClose(g_log); g_log = INVALID_HANDLE; }
+}
+
+//--- 決済を記録する（SL・TP・期限など。研究との突き合わせ用）
+void OnTradeTransaction(const MqlTradeTransaction &trans, const MqlTradeRequest &request, const MqlTradeResult &result)
+{
+   if(g_log == INVALID_HANDLE || trans.type != TRADE_TRANSACTION_DEAL_ADD) return;
+   if(!HistoryDealSelect(trans.deal)) return;
+   if(HistoryDealGetString(trans.deal, DEAL_SYMBOL) != _Symbol || HistoryDealGetInteger(trans.deal, DEAL_MAGIC) != InpMagic) return;
+   long entryType = HistoryDealGetInteger(trans.deal, DEAL_ENTRY);
+   if(entryType != DEAL_ENTRY_OUT && entryType != DEAL_ENTRY_OUT_BY) return;
+   long why = HistoryDealGetInteger(trans.deal, DEAL_REASON);
+   string rs = why == DEAL_REASON_SL ? "SL" : (why == DEAL_REASON_TP ? "TP" : (why == DEAL_REASON_EXPERT ? "EA" : IntegerToString(why)));
+   double pnl = HistoryDealGetDouble(trans.deal, DEAL_PROFIT) + HistoryDealGetDouble(trans.deal, DEAL_COMMISSION) + HistoryDealGetDouble(trans.deal, DEAL_SWAP);
+   Log("exit", 0, 0, 0, rs, HistoryDealGetDouble(trans.deal, DEAL_PRICE), 0, 0, 0, 0, HistoryDealGetDouble(trans.deal, DEAL_VOLUME), pnl,
+       HistoryDealGetInteger(trans.deal, DEAL_POSITION_ID));
 }
 
 void OnTick()
