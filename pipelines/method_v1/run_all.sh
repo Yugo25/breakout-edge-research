@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.."
 python3 pipelines/method_v1/check_cases.py
 python3 pipelines/method_v1/check_nikkei.py
 python3 pipelines/method_v1/check_gold_may.py
+python3 pipelines/method_v1/check_eur_may.py
 python3 pipelines/method_v1/run.py --tf 1m
 python3 pipelines/method_v1/run.py --tf 1m --sym JPNIDXJPY
 python3 pipelines/method_v1/run.py --tf 5m

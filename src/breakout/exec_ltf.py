@@ -35,6 +35,7 @@ P_EXEC = dict(
     be=0.8,             # 建値に移す含み益（×R）。None で使わない
     horizon_h=24,       # 最長の保有
     ny_block=(12, 17),  # 見送る確定時刻（NY の時、[開始, 終了)）。None で使わない
+    retest_tol=0.15,    # 確定のあと、下位足が 1h の水準の帯（L ± この幅×A）に戻ったら、それより後にも触れられている構造だけを使う。None で使わない（第1.4版）
 )
 
 
@@ -49,7 +50,7 @@ def ny_hour(t):
     return dt.datetime.fromtimestamp(int(t), NY).hour
 
 
-def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf):
+def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf, fresh=-1):
     """足 j の時点（j−1 までの足）で見える、下位足の Equal Highs。範囲は lo 以降。第1.3版。
     返り値 (水準, 最初のタッチの足, SL の起点の足) か None。
 
@@ -62,6 +63,9 @@ def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf):
                 （一度止められ、押し返されてから、もう一度届いている）。
                 さらに、高値が L − bw/2 〜 L にある足が2本以上、sep 本以上離れてあること
                 （その高さに、実際に高値が2つそろっている。1本だけ飛び出たヒゲの先には引かない）。
+    再テストのあと：その高さの高値（帯の上半分の足）が、足 fresh（確定のあとに 1h の水準の帯へ戻った最後の足）以降に1本もない水準は使わない（第1.4版）。
+                価格が 1h の水準まで戻ったあとは、それより前に触れられたきりの構造は、もう構えるべき水準ではない
+                （本人の指摘：EURUSD 05-22 06:00。再テストのあとにできた 1.1603 の Equal Lows で入るのがよい）。
     選び方    ：条件を満たすうち、いちばん高い水準（レンジの端。途中の棚ではなく、何度も止められた端で構える）。
     SL の起点 ：最後のタッチのまとまり（間に、高値が帯に届かない足をはさまないタッチの並び）の、1つ前のまとまりの最後の足。
                 そこから後の最安値が「直近の押し安値」になる。まとまりが1つなら、最初のタッチの足。"""
@@ -82,6 +86,8 @@ def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf):
             continue
         eqh = np.nonzero((h >= L - bw / 2) & (h <= L))[0]      # L とほぼ同じ高さの高値（帯の上半分）
         if len(eqh) < 2 or eqh[-1] - eqh[0] < sep:
+            continue
+        if start + eqh[-1] < fresh:                            # その高さの高値が、再テストのあとに一度もない（第1.4版）
             continue
         clear = np.nonzero(h < zone)[0]
         clear = clear[clear < tq[-1]]
@@ -164,10 +170,13 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
     buf = p["buf"] * spread
     rmin = max(p["rmin_c"] * spread, p["rmin_a"] * A)
     seen = False
+    rt = -1                                                  # 確定のあとで、1h の水準の帯に戻った最後の足（再テスト）
     for j in range(j0, min(jw, iend - 1)):
         if L_[j] < e["Lb"]:
             return dict(skip="否定")
-        eq = eq_structure(H, Bt, L_, C, lo, j, sep, tol, p["eq_depth"] * A, nb(p["form_min"]), Lv)
+        if p.get("retest_tol") is not None and j > j0 and L_[j - 1] <= Lv + p["retest_tol"] * A:
+            rt = j - 1
+        eq = eq_structure(H, Bt, L_, C, lo, j, sep, tol, p["eq_depth"] * A, nb(p["form_min"]), Lv, fresh=rt)
         if eq is None:
             continue
         seen = True

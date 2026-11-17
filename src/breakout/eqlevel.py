@@ -44,22 +44,28 @@ def visits(H, Bt, C, start, b, L, tol, dep):
     訪問の始まり：タッチの足。その前に、離れた足が要る（下から上がってきたこと）。2回目からは、前のタッチのあとに空いた足も要る。
                   となり合う足・間の足も水準に触れている足が続くだけなら、1回の訪問（第1.3版。本人の指摘：隣り合う足がそろうだけでは EQ としない）。
     訪問の確定  ：訪問が始まった足より後の足が、離れた足になる（水準に届いたあと、1h の大きさで押し返された）。
-    離れる足が来ないままブレイク足に届いた訪問（＝通過しただけの足）は数えない。"""
-    out, cur, armed, clear = [], None, False, True      # 訪問は [最初, 最後, タッチの足の数, うちヒゲのタッチの数]
+    離れる足が来ないままブレイク足に届いた訪問（＝通過しただけの足）は数えない。
+    反応の足が1本もない訪問も数えない（第1.4版）。反応の足＝タッチの足のうち、「1本前の足も帯に触れていて、それより高値が低い足」
+    でないもの。帯に触れたまま高値を切り下げて離れていく足（下げの途中のヒゲ先）は、そこへ上がって押し返された反応ではない
+    （本人の指摘：EURUSD 05-22 12:00 の 1.16068。1つ目の反応の足は高値を作っていない）。"""
+    out, cur, armed, clear = [], None, False, True      # 訪問は [最初, 最後, タッチの足の数, うちヒゲのタッチの数, 反応の足があるか]
     zone, top, thr = L - tol, L + tol, L - dep
+    prev = False                                         # 1本前の足がタッチの足だったか
     for q in range(start, b):
         away = C[q] <= thr
         wick = zone <= H[q] <= top
         touch = wick or zone <= Bt[q] <= top
+        react = touch and not (prev and H[q] < H[q - 1])   # 帯に触れたまま高値を切り下げていく足は、反応ではない（第1.4版）
         if cur is not None:                                # 始まったが、まだ確定していない訪問
             if touch:
-                cur[1], cur[2], cur[3] = q, cur[2] + 1, cur[3] + wick
+                cur[1], cur[2], cur[3], cur[4] = q, cur[2] + 1, cur[3] + wick, cur[4] or react
             if away:
-                out.append(cur)
+                if cur[4]:                                 # 反応の足が1本もない訪問は数えない
+                    out.append(cur[:4])
                 cur, armed = None, True
         elif armed and touch:
             if clear or not out:
-                cur = [q, q, 1, int(wick)]
+                cur = [q, q, 1, int(wick), react]
             else:                                          # 前の訪問の続き（間に空いた足がない）
                 out[-1][1], out[-1][2], out[-1][3] = q, out[-1][2] + 1, out[-1][3] + wick
         elif away:
@@ -68,6 +74,7 @@ def visits(H, Bt, C, start, b, L, tol, dep):
             clear = False
         elif H[q] < zone:
             clear = True
+        prev = touch
     return [tuple(v) for v in out]
 
 

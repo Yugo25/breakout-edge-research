@@ -103,6 +103,42 @@ def test_one_long_cluster_of_touches_counts_as_a_level():
     assert len(hit) == 1 and hit[0]["touches"] == 1 and hit[0]["nt"] >= 3
 
 
+def _visits(rows, L=100.0, tol=0.5, dep=1.0):
+    """rows：(高値, 終値) の並び。実体の上端は終値とする。"""
+    H = np.array([r[0] for r in rows], float)
+    C = np.array([r[1] for r in rows], float)
+    return E.visits(H, C, C, 0, len(rows), L, tol, dep)
+
+
+def test_wick_tip_inside_a_decline_is_not_a_reaction():
+    """本人の指摘（2026-05-22 の EURUSD 1.16068）：1つ目の反応の足は高値を作っていない。下げの途中の1本のヒゲ先にすぎない。
+    帯に触れたまま高値を切り下げて離れていく足だけの訪問は数えない（第1.4版）。"""
+    rows = [(100.3, 98.5),      # 水準の高さから下げて終わる足（帯に触れている）
+            (100.1, 97.0),      # その次の足：高値を切り下げ、ヒゲ先が帯に触れただけで、さらに下げる
+            (97.5, 97.2),       # 空いた足
+            (100.0, 99.6),      # 下から上がってきて帯に届く
+            (98.0, 98.5)]       # 離れて終わる（1回目の訪問の確定）
+    assert _visits(rows) == [(3, 3, 1, 1)]
+
+
+def test_cluster_held_at_the_level_after_a_drop_still_counts():
+    """本人が認めた形（2026-05-21 の XAUUSD 4529.8・4542.6、2026-11-02 の日経 62985）：下げてきた直後でも、
+    何時間か同じ高さで止められ、その中で高値を作った足があれば訪問とする。"""
+    rows = [(100.3, 98.5), (100.0, 99.7), (100.2, 99.6), (99.0, 98.5)]
+    assert _visits(rows) == [(1, 2, 2, 2)]
+    after_cross = [(98.8, 98.5), (100.0, 99.7), (99.9, 98.5)]      # 1本前の足が帯に触れていなければ、高値を切り下げても反応
+    assert _visits(after_cross) == [(1, 2, 2, 2)]
+
+
+def test_ltf_structure_touched_only_before_the_retest_is_not_used():
+    """本人の指摘（2026-05-22 の EURUSD 06:00 の確定）：確定のあと価格が 1h の水準まで戻った（再テスト）なら、
+    それより前に触れられたきりの1分足の構造（ブレイク足の中でできた安値）ではなく、戻ったあとにできた構造で入る（第1.4版）。"""
+    h = np.array([10.0, 11.0, 10.4, 10.3, 11.0, 10.5, 10.2, 10.6, 10.3, 10.6, 10.5])   # 端は 11.0（1・4）、棚は 10.6（7・9）
+    st = lambda fresh: X.eq_structure(h, h - 0.2, h - 0.4, h - 0.2, 0, len(h), 2, 0.05, 0.3, 3, fresh=fresh)  # noqa: E731
+    assert st(-1)[0] == 11.0                    # 再テストがなければ、レンジの端
+    assert st(6)[0] == 10.6                     # 足 6 で再テスト：11.0 はそれより前に触れられたきり。そのあとにも高値がそろう 10.6
+
+
 def test_break_bar_that_opens_beyond_the_level_is_flagged_as_gap():
     """本人の指摘（2026-05-24 の XAUUSD）：窓を開けてブレイクしたときは入らない。"""
     bars = _seq([97, 99.5, 97.5, 98.0, 99.4, 97.6, 98.6, 103.0])
