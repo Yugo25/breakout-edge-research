@@ -339,3 +339,20 @@ def test_levels_eq_keeps_broken_lines_until_price_closes_through_them():
     assert list(X.levels_eq(ev, c1, 6, -1, 100)) == [-11.0, -9.0]    # 売り：12.4 は、そのあと終値で下に抜けた。11.0 と 9.0 は残る
     assert list(X.levels_eq(ev, c1, 6, 1, 100)) == []                # 買い：どの線も、そのあと終値が上にある
     assert list(X.levels_eq(ev, c1, 6, -1, 5)) == [-11.0]            # さかのぼる本数の外（b=0）は使わない
+
+
+def test_ltf_files_are_joined_and_newer_file_wins(tmp_path, monkeypatch):
+    """1分足は、期間で分けたファイル（<銘柄>_2015-2024）と 2025年以降のファイルをつなげて読む。同じ時刻は新しいファイルを残す。"""
+    import gzip
+    import json
+    from breakout import data as D
+    d = tmp_path / "data/ohlcv-1m-dukascopy"
+    d.mkdir(parents=True)
+    old = dict(t=[60, 120, 180], o=[1, 2, 3], h=[1, 2, 3], l=[1, 2, 3], c=[1, 2, 3])
+    new = dict(t=[180, 240], o=[9, 4], h=[9, 4], l=[9, 4], c=[9, 4])
+    for name, b in (("ZZZ_2015-2024.json.gz", old), ("ZZZ.json.gz", new)):
+        with gzip.open(d / name, "wt") as f:
+            json.dump({"bars": b}, f)
+    monkeypatch.setattr(D, "ROOT", tmp_path)
+    m = D.load_ltf_columns("ZZZ")
+    assert list(m["t"]) == [60, 120, 180, 240] and list(m["c"]) == [1, 2, 9, 4]

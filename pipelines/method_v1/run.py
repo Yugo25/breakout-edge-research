@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from breakout import eqlevel as E  # noqa: E402
 from breakout import exec_ltf as X  # noqa: E402
-from breakout.data import load_bars  # noqa: E402
+from breakout.data import load_bars, load_ltf_columns  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
 SPREADS = {"XAUUSD": 0.35, "EURUSD": 0.00008,   # 決定 No.17
@@ -34,8 +34,8 @@ OUT = ROOT / "results/method-v1"
 
 
 def load_ltf(sym, tf):
-    b = json.load(gzip.open(ROOT / f"data/ohlcv-{tf}-dukascopy/{sym}.json.gz"))["bars"]
-    return {k: np.array(b[k], float) for k in "tohlc"}
+    """下位足。1分足は、2015〜2024 のファイルと 2025年以降のファイルをつなげる（data.load_ltf_columns）。"""
+    return load_ltf_columns(sym, tf)
 
 
 def run_symbol(sym, tf, p):
