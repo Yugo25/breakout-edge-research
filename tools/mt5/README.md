@@ -35,7 +35,8 @@
 
 「記録を CSV に書く」（`InpLog`、既定 true）で、1h の確定ブレイク・見送りの理由・入った価格と SL・TP・建値への移動・決済を、1行ずつ `EQB_<銘柄>.csv` に書く。時刻は UTC（研究の記録と同じ）。ストラテジーテスターでも同じ場所に書く。
 
-- 置き場所：MT5 の「ファイル」→「データフォルダを開く」で開いたフォルダから2つ上（`Terminal`）に戻り、`Common` → `Files`。Mac の MT5 では `~/Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/users/<名前>/AppData/Roaming/MetaQuotes/Terminal/Common/Files`。
+- 置き場所：`MetaQuotes/Terminal/Common/Files`。Windows では `%APPDATA%\MetaQuotes\Terminal\Common\Files`。Mac の MT5 では `~/Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/users/<名前>/AppData/Roaming/MetaQuotes/Terminal/Common/Files`（`<名前>` は環境で違う。見つからなければ、ターミナルで `find ~/Library/Application\ Support/net.metaquotes.wine.metatrader5 -name "EQB_*.csv"`）。
+- 最適化モードでは記録が残らないことがある。突き合わせには、最適化を「無効」にした1回のテストで作る。
 - テストのたびに上書きされる。残したいときは、次のテストの前に別の名前で保存する。
 - 突き合わせ：`python3 pipelines/method_v1/compare_ea.py EQB_EURUSD.csv --sym EURUSD`。研究の記録のある探索期間だけを比べ、確認期間・保留期間の行は件数だけ数える。
 
