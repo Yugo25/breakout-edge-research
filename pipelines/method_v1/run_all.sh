@@ -13,3 +13,6 @@ python3 pipelines/method_v1/check_eur_v15.py
 python3 pipelines/method_v1/run.py --tf 1m
 python3 pipelines/method_v1/run.py --tf 1m --sym JPNIDXJPY
 python3 pipelines/method_v1/run.py --tf 5m
+# 第1.5版との比較（第1.6版の規則を切り、1分足の間隔を 2分に戻した設定を trials/v15 に作り、同じ形で並べる）
+python3 pipelines/method_v1/trial.py --name v15 --set eq.cross=false --set exec.sep_min=2
+python3 pipelines/method_v1/compare_versions.py --a results/method-v1/trials/v15 --b results/method-v1 --name v15_v16
