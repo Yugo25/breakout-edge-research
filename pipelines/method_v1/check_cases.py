@@ -58,8 +58,8 @@ def main():
         m5 = load(sym, "5m")
         O, H, L_, C = X.orient(m5["o"], m5["h"], m5["l"], m5["c"], d)
         o1, hh, ll, cc = X.orient(h1["o"], h1["h"], h1["l"], h1["c"], d)
-        lv = X.levels_1h(hh, np.maximum(o1, cc), cc, e["b"], X.P_EXEC["lvl_k"], X.P_EXEC["lvl_n"])
-        ev1 = dict(tb=bars[e["b"]]["t"], L=d * e["L"], A=e["atr"], Lb=ll[e["b"]])
+        lv = X.tp_levels(h1["o"], h1["h"], h1["l"], h1["c"], ev, e["b"], d)
+        ev1 = dict(tb=bars[e["b"]]["t"], L=d * e["L"], A=e["atr"], Lb=ll[e["b"]], gap=e["gap"])
         r = X.simulate(m5["t"], O, H, L_, C, 5, ev1, lv, SPREAD[sym], d, dict(X.P_EXEC, ny_block=None))
         if r is None:
             ex = "5分足なし"

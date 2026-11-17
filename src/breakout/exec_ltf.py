@@ -1,7 +1,7 @@
 """手法 v1 の執行（下位足）。仕様は docs/method/1h-eq-break-method.md §4〜§7。
 
 1h の EQ 水準の確定ブレイク（eqlevel.detect）のあと、下位足（本来は1分足）の Equal Highs を終値で抜けた足で入り、
-SL を構造の起点（近すぎれば水準の外）、TP を直近の 1h の水準の手前に置く。
+SL を直近の押し安値の外（近すぎれば水準の外）、TP を直近の 1h の水準（山と、過去の EQ 水準）の手前に置く。
 買いで書き、売りは足を上下反転して同じ処理を通す（orient）。時間の長さは分で持ち、足の長さ（bar_min）で本数に直すので、
 1分足でも5分足でも同じ関数で動く。A＝1h の ATR(14)（ブレイク足の1本前）、L＝EQ 水準、t0＝ブレイク足の確定時刻。
 """
@@ -15,12 +15,14 @@ NY = ZoneInfo("America/New_York")
 
 P_EXEC = dict(
     window_min=30,      # きっかけを待つ時間（確定から）
-    look_min=60,        # 構造を探す範囲（確定の何分前から）
-    sw_min=2,           # 下位足の山：左右それぞれ何分
+    look_min=90,        # 構造を探す範囲（確定の何分前から）
+    form_min=15,        # 構造の水準は、終値で抜かれてからこの時間は経っていること（範囲の始まりから抜かれていなければよい）
+    skip_gap=True,      # 1h のブレイク足が窓を開けて水準を越えていたら見送る
+    sw_min=2,           # 下位足の谷：左右それぞれ何分（sl_origin="leg" のときだけ使う。構造の水準は山かどうかを問わない）
     sep_min=2,          # Equal Highs の2つの足の最小の間隔
     eq_depth=0.15,      # Equal Highs の中の押しの最小の深さ ×A
-    eq_tol=0.07,        # Equal Highs の「そろう」幅 ×A（スプレッドより小さければスプレッド）
-    sl_origin="structure",    # SL の起点：leg＝構造を作った上げの起点（1つ目の足より前の谷）から／structure＝構造の1つ目の足から
+    eq_tol=0.10,        # Equal Highs の帯の幅 ×A（水準の下、この幅に届いた足をタッチとする。スプレッドより小さければスプレッド）
+    sl_origin="structure",    # SL の起点：structure＝直近の押し安値（最後のタッチのまとまりの前）から／first＝構造の1つ目の足から／leg＝その前の谷から
     buf=1.0,            # SL・TP の余白（スプレッドの何倍）
     rmin_c=4.0,         # SL の最小の幅：スプレッドの何倍
     rmin_a=0.0,         # SL の最小の幅：×A
@@ -29,6 +31,7 @@ P_EXEC = dict(
     rr_far=3.5,         # 直近の 1h の水準までの RR がこれを超えたら、水準は遠すぎるとみて既定の倍率にする
     rr_default=2.0,     # 上に 1h の水準がないときの TP（×R）
     lvl_k=3, lvl_n=360,  # TP 用の 1h 水準：山の左右の本数、さかのぼる本数
+    tp_eq=True,         # TP の候補に、過去に検出した 1h の EQ 水準（抜けたあとの線も）を加える
     be=0.8,             # 建値に移す含み益（×R）。None で使わない
     horizon_h=24,       # 最長の保有
     ny_block=(12, 17),  # 見送る確定時刻（NY の時、[開始, 終了)）。None で使わない
@@ -46,30 +49,47 @@ def ny_hour(t):
     return dt.datetime.fromtimestamp(int(t), NY).hour
 
 
-def equal_highs(H, L_, C, lo, j, k, sep, tol, depth):
-    """足 j の時点（j−1 までの足）で見える、いちばん新しい Equal Highs。範囲は lo 以降。
-    返り値 (水準, 最初のタッチの足, 最後のタッチの足) か None。
+def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf):
+    """足 j の時点（j−1 までの足）で見える、下位足の Equal Highs。範囲は lo 以降。第1.3版。
+    返り値 (水準, 最初のタッチの足, SL の起点の足) か None。
 
-    始まりの足 b1 を新しいほうから順に試す。水準＝b1 から j−1 までの高値の最大（その区間の天井）。
-    タッチ＝その区間で、高値が 水準 − tol 以上の足。b1 自身がタッチであること。
-    条件：最初と最後のタッチの間隔 ≥ sep、b1 から j−1 まで終値が水準以下、
-          区間の中に 水準 − depth 以下の安値がある（止められて、いったん押している）、かつ
-          (a) タッチのうち1つが確定した山（左右 k 本。右の k 本が j−1 までにそろう）、または
-          (b) タッチが3つ以上で、間にタッチでない足をはさむ（山でなくても、同じ高さで何度も止められている）。
-    上げ続ける途中で高値が並んだだけの組は数えない。"""
-    lo = max(lo, k)
-    for b1 in range(j - 1 - sep, lo - 1, -1):
-        seg = H[b1:j]
-        lvl = seg.max()
-        if H[b1] < lvl - tol or (C[b1:j] > lvl).any() or L_[b1:j].min() > lvl - depth:
+    候補 L    ：範囲の中の足の高値で、floor より上、直前の終値以上のもの（山かどうかは問わない）。
+    形成      ：範囲の中で、終値が L + depth を超えた最後の足の次から。形成が form 本より短い水準は使わない
+                （終値で抜かれてから間もない水準＝レンジの途中の小さな棚は、構えるべき水準ではない）。
+                終値が L を少し（depth 以内）越えただけの足は、形成を切らない。
+    タッチ    ：形成の中で、高値か実体の上端が帯（L − bw 〜 L）にある足。実体が帯で止まっていれば、ヒゲは L を越えてよい。
+    条件      ：タッチが2本以上で、最初と最後のタッチが sep 本以上離れ、その間に安値が L − depth 以下の押しがある
+                （一度止められ、押し返されてから、もう一度届いている）。
+                さらに、高値が L − bw/2 〜 L にある足が2本以上、sep 本以上離れてあること
+                （その高さに、実際に高値が2つそろっている。1本だけ飛び出たヒゲの先には引かない）。
+    選び方    ：条件を満たすうち、いちばん高い水準（レンジの端。途中の棚ではなく、何度も止められた端で構える）。
+    SL の起点 ：最後のタッチのまとまり（間に、高値が帯に届かない足をはさまないタッチの並び）の、1つ前のまとまりの最後の足。
+                そこから後の最安値が「直近の押し安値」になる。まとまりが1つなら、最初のタッチの足。"""
+    lo = max(lo, 0)
+    if j - lo < 3:
+        return None
+    ref = max(floor, C[j - 1])
+    cand = {float(v) for v in H[lo:j] if v >= ref}
+    for L in sorted(cand, reverse=True):
+        over = np.nonzero(C[lo:j] > L + depth)[0]
+        start = lo + int(over[-1]) + 1 if len(over) else lo
+        if len(over) and j - start < form:
             continue
-        tq = np.nonzero(seg >= lvl - tol)[0] + b1
-        if tq[-1] - b1 < sep:
+        h, bt, lw = H[start:j], Bt[start:j], Lw[start:j]
+        zone = L - bw
+        tq = np.nonzero(((h >= zone) & (h <= L)) | ((bt >= zone) & (bt <= L)))[0]
+        if len(tq) < 2 or tq[-1] - tq[0] < sep or lw[tq[0]:tq[-1] + 1].min() > L - depth:
             continue
-        piv = any(q + k <= j - 1 and H[q] >= H[q - k:q].max() and H[q] >= H[q + 1:q + k + 1].max() for q in tq)
-        if not piv and not (len(tq) >= 3 and len(tq) < tq[-1] - b1 + 1):
+        eqh = np.nonzero((h >= L - bw / 2) & (h <= L))[0]      # L とほぼ同じ高さの高値（帯の上半分）
+        if len(eqh) < 2 or eqh[-1] - eqh[0] < sep:
             continue
-        return float(lvl), int(b1), int(tq[-1])
+        clear = np.nonzero(h < zone)[0]
+        clear = clear[clear < tq[-1]]
+        org = tq[0]
+        if len(clear) and clear[-1] > tq[0]:                 # 最後のまとまりの前の、空いた足の並び。その手前のタッチが起点
+            prev = tq[tq < clear[-1]]
+            org = prev[-1]
+        return L, int(start + tq[0]), int(start + org)
     return None
 
 
@@ -94,11 +114,38 @@ def levels_1h(H1, Bt1, C1, b, k, n):
     return np.array(sorted(set(out)))
 
 
+def levels_eq(events, c1, b, d, n):
+    """TP 用の水準：過去に検出した 1h の EQ 水準（向きは問わない。抜けたあとの線も、支持・抵抗として使う）。第1.3版。
+    events：eqlevel.detect の一覧（実際の価格）。c1：1h の終値（実際の価格）。b：いまのブレイク足。d：+1 買い・−1 売り。
+    ブレイク足が b より前で n 本以内、かつ、その水準のブレイクより後の 1h の終値が、TP の側（買いなら上）へ越えていないもの。
+    返り値：向きをそろえた値（買いはそのまま、売りは符号を反転）の昇順の配列。"""
+    out = []
+    for e in events:
+        if not (b - n <= e["b"] < b):
+            continue
+        seg = c1[e["b"] + 1:b + 1]
+        if not ((seg > e["L"]).any() if d == 1 else (seg < e["L"]).any()):
+            out.append(d * float(e["L"]))
+    return np.array(sorted(set(out)))
+
+
+def tp_levels(o1, h1, l1, c1, events, b, d, p=None):
+    """TP の候補（向きをそろえた値の昇順）を (1h の山, 過去の EQ 水準) の組で返す。simulate の lv にそのまま渡す。
+    1h の山（levels_1h）は、近くにあれば RR 不足の理由になる。EQ 水準（levels_eq）は、RR が下限以上になるものだけを TP の候補にし、
+    入値のすぐ先にある線（もう線の高さに来ている）は、障害とみなさない。"""
+    p = p or P_EXEC
+    oo, hh, _, cc = orient(o1, h1, l1, c1, d)
+    a = levels_1h(hh, np.maximum(oo, cc), cc, b, p["lvl_k"], p["lvl_n"])
+    return a, (levels_eq(events, c1, b, d, p["lvl_n"]) if p["tp_eq"] else np.array([]))
+
+
 def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
     """1件の事象の執行。t・O・H・L_・C：向きをそろえた下位足。e：tb（ブレイク足の始まり）・L（水準）・A・Lb（ブレイク足の安値）。
     lv：levels_1h の配列。d：+1 買い・−1 売り。返り値 dict（skip が空なら取引）。"""
     nb = lambda m: max(1, math.ceil(m / bar_min))           # noqa: E731
     t0 = e["tb"] + 3600
+    if p["skip_gap"] and e.get("gap"):
+        return dict(skip="窓")
     if p["ny_block"] and p["ny_block"][0] <= ny_hour(t0) < p["ny_block"][1]:
         return dict(skip="時間帯")
     adj = spread if d == 1 else 0.0                          # 買いは ask で入る
@@ -111,6 +158,7 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
     if j0 >= iend - 1 or i0 >= j0:
         return None
     A, Lv = e["A"], e["L"]
+    Bt = np.maximum(O, C)
     k, sep = nb(p["sw_min"]), nb(p["sep_min"])
     tol = max(spread, p["eq_tol"] * A)
     buf = p["buf"] * spread
@@ -119,8 +167,8 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
     for j in range(j0, min(jw, iend - 1)):
         if L_[j] < e["Lb"]:
             return dict(skip="否定")
-        eq = equal_highs(H, L_, C, lo, j, k, sep, tol, p["eq_depth"] * A)
-        if eq is None or eq[0] <= Lv:
+        eq = eq_structure(H, Bt, L_, C, lo, j, sep, tol, p["eq_depth"] * A, nb(p["form_min"]), Lv)
+        if eq is None:
             continue
         seen = True
         lvl, b1, b2 = eq
@@ -128,23 +176,31 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
             continue
         entry = C[j] + adj
         wait = (t[j] + bar_min * 60 - t0) / 60
-        up = lv[lv > entry]
+        piv, eql = lv if isinstance(lv, tuple) else (lv, np.array([]))
+        piv, eql = piv[piv > entry], eql[eql > entry]
 
         def target(R):
-            """TP と種類。直近の 1h の水準の手前。水準がない・遠すぎる（RR が rr_far 超）ときは 既定の倍率。"""
+            """TP と種類。直近の 1h の水準の手前。水準がない・遠すぎる（RR が rr_far 超）ときは 既定の倍率。
+            EQ 水準は、RR が下限以上になるものだけを数える（入値のすぐ先の線は飛ばす）。"""
+            ok = eql[(eql - buf - entry) / R >= p["rr_min"]]
+            up = np.sort(np.concatenate([piv, ok]))
             if len(up) == 0:
-                return entry + p["rr_default"] * R, "既定"
+                return entry + p["rr_default"] * R, "既定", float("nan")
+            near = (up[0] - buf - entry) / R
             if p["tp_mode"] == "nearest":
-                if (up[0] - buf - entry) / R > p["rr_far"]:
-                    return entry + p["rr_default"] * R, "既定（水準が遠い）"
-                return up[0] - buf, "直近"
+                if near > p["rr_far"]:
+                    return entry + p["rr_default"] * R, "既定（水準が遠い）", near
+                return up[0] - buf, "直近（EQ の線）" if len(ok) and up[0] == ok[0] else "直近", near
             for n_, v in enumerate(up):
                 if (v - buf - entry) / R >= p["rr_min"]:
-                    return v - buf, "直近" if n_ == 0 else "先"
-            return up[-1] - buf, "先"
+                    return v - buf, "直近" if n_ == 0 else "先", near
+            return up[-1] - buf, "先", near
 
-        p0 = leg_origin(L_, b1, j, k, lo) if p["sl_origin"] == "leg" else b1
-        s_org = L_[p0:j + 1].min() - buf                       # 起点：構造の中の最安値の外
+        if p["sl_origin"] == "leg":
+            p0 = leg_origin(L_, b1, j, k, lo)                  # 構造の前の谷。その足を含める
+        else:
+            p0 = (b1 if p["sl_origin"] == "first" else b2) + 1   # タッチの足の次から（タッチの足そのものは、上げてきた足のことがある）
+        s_org = L_[p0:j + 1].min() - buf                       # 起点：直近の押し安値の外
         pk = i0 + int(np.argmax(H[i0:j0]))
         s_lvl = min(Lv, L_[pk:j + 1].min()) - buf              # 水準の外：1h の水準（と、ブレイク足の高値以降の安値）の外
         if entry - s_org >= rmin:
@@ -154,10 +210,10 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
         else:
             return dict(skip="SL近すぎ", wait=wait)
         R = entry - sl
-        tp, tp_type = target(R)
+        tp, tp_type, rr_near = target(R)
         rr = (tp - entry) / R
         base = dict(wait=wait, entry=entry, sl=sl, tp=tp, R=R, rr=rr, sl_type=sl_type, tp_type=tp_type,
-                    r_atr=R / A, spread_r=spread / R, eq=lvl, rr_near=(up[0] - buf - entry) / R if len(up) else float("nan"))
+                    r_atr=R / A, spread_r=spread / R, eq=lvl, rr_near=rr_near)
         if rr < p["rr_min"]:
             return dict(skip="RR不足", **base)
         cur, res, out, mfe = sl, "期限", None, 0.0

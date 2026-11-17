@@ -16,7 +16,7 @@ import numpy as np
 
 from .data import atr_series
 
-P_EQ = dict(line="both", k=2, n=160, tol=0.15, sep=2, dep=0.2, recent=24)
+P_EQ = dict(line="both", k=3, n=160, tol=0.15, sep=2, dep=0.2, recent=50, cluster=3, cluster_span=4)
 
 
 def mirror(bars):
@@ -34,30 +34,41 @@ def _pivots(x, k):
 
 
 def visits(H, Bt, C, start, b, L, tol, dep):
-    """水準 L への「訪問」を数える（買いの形）。start〜b−1 の足を古い順に見る。返り値：確定した訪問の (最初のタッチの足, 最後のタッチの足) の一覧。
+    """水準 L への「訪問」を数える（買いの形）。start〜b−1 の足を古い順に見る。
+    返り値：確定した訪問の (最初のタッチの足, 最後のタッチの足, タッチの足の数, うち高値でのタッチの数) の一覧。
 
     タッチの足  ：高値が帯（L−tol 〜 L+tol）にある足（ヒゲで止められた）か、実体の上端が帯にある足（実体で止められた）。
                   実体が帯で止まっていれば、ヒゲが帯を越えていてもよい。
     離れた足    ：終値が L−dep 以下の足（その1時間は、水準から離れて終わった）。
-    訪問の始まり：タッチの足。その前に、離れた足が要る（下から上がってきたこと）。
+    空いた足    ：高値が帯に届かない足（高値 < L−tol）。その1時間は、水準に一度も触れていない。
+    訪問の始まり：タッチの足。その前に、離れた足が要る（下から上がってきたこと）。2回目からは、前のタッチのあとに空いた足も要る。
+                  となり合う足・間の足も水準に触れている足が続くだけなら、1回の訪問（第1.3版。本人の指摘：隣り合う足がそろうだけでは EQ としない）。
     訪問の確定  ：訪問が始まった足より後の足が、離れた足になる（水準に届いたあと、1h の大きさで押し返された）。
     離れる足が来ないままブレイク足に届いた訪問（＝通過しただけの足）は数えない。"""
-    out, first, last, armed = [], None, None, False
+    out, cur, armed, clear = [], None, False, True      # 訪問は [最初, 最後, タッチの足の数, うちヒゲのタッチの数]
     zone, top, thr = L - tol, L + tol, L - dep
     for q in range(start, b):
         away = C[q] <= thr
-        touch = zone <= H[q] <= top or zone <= Bt[q] <= top
-        if first is not None:
+        wick = zone <= H[q] <= top
+        touch = wick or zone <= Bt[q] <= top
+        if cur is not None:                                # 始まったが、まだ確定していない訪問
+            if touch:
+                cur[1], cur[2], cur[3] = q, cur[2] + 1, cur[3] + wick
             if away:
-                out.append((first, last))
-                first, armed = None, True
-            elif touch:
-                last = q
+                out.append(cur)
+                cur, armed = None, True
         elif armed and touch:
-            first = last = q
+            if clear or not out:
+                cur = [q, q, 1, int(wick)]
+            else:                                          # 前の訪問の続き（間に空いた足がない）
+                out[-1][1], out[-1][2], out[-1][3] = q, out[-1][2] + 1, out[-1][3] + wick
         elif away:
             armed = True
-    return out
+        if touch:
+            clear = False
+        elif H[q] < zone:
+            clear = True
+    return [tuple(v) for v in out]
 
 
 def _events_long(bars, atr, p):
@@ -83,14 +94,19 @@ def _events_long(bars, atr, p):
         for x, pv in zip(series, pivs):
             idx = np.nonzero(pv[w0:b - k])[0] + w0
             cand |= {float(x[q]) for q in idx if lo_v <= x[q] < hi_v}
-        for L in sorted(cand):                      # 低い水準から。最初に条件を満たしたものを採る
+        best = None
+        for L in sorted(cand):                      # 低い（直前の価格に近い）水準から。訪問が2回以上の水準を優先し、無ければ1回の訪問（タッチ4本以上）の水準
             over = np.nonzero(C[w0:b] > L + tol)[0]
             start = w0 + int(over[-1]) + 1 if len(over) else w0
             vs = visits(H, Bt, C, start, b, L, tol, dep)
-            if len(vs) < 2 or vs[-1][1] - vs[0][0] < p["sep"] or b - vs[-1][1] > p["recent"]:
+            nt = sum(v[2] for v in vs)
+            if not vs or (len(vs) < 2 and (vs[0][2] < p["cluster"] or vs[0][1] - vs[0][0] < p["cluster_span"])) or vs[-1][1] - vs[0][0] < p["sep"] or b - vs[-1][1] > p["recent"]:
                 continue
-            out.append(dict(b=b, L=L, atr=a, touches=len(vs), span=b - vs[0][0], first=vs[0][0], last=vs[-1][1]))
-            break
+            if best is None or (len(vs) >= 2 and best["touches"] < 2):
+                best = dict(b=b, L=L, atr=a, touches=len(vs), nt=nt, span=b - vs[0][0], first=vs[0][0], last=vs[-1][1],
+                            gap=bool(bars[b]["o"] > L + tol))    # 窓：ブレイク足の始値が、もう帯の上にある
+        if best:
+            out.append(best)
     return out
 
 

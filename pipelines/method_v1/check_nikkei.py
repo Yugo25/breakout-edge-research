@@ -59,8 +59,8 @@ def main():
         s = 1 if d == "long" else -1
         O, H, L_, C = X.orient(m["o"], m["h"], m["l"], m["c"], s)
         o1, hh, ll, cc = X.orient(h1["o"], h1["h"], h1["l"], h1["c"], s)
-        lvls = X.levels_1h(hh, np.maximum(o1, cc), cc, e["b"], X.P_EXEC["lvl_k"], X.P_EXEC["lvl_n"])
-        r = X.simulate(m["t"], O, H, L_, C, 1, dict(tb=bars[e["b"]]["t"], L=s * e["L"], A=e["atr"], Lb=ll[e["b"]]), lvls, SPREAD, s, X.P_EXEC)
+        lvls = X.tp_levels(h1["o"], h1["h"], h1["l"], h1["c"], ev, e["b"], s)
+        r = X.simulate(m["t"], O, H, L_, C, 1, dict(tb=bars[e["b"]]["t"], L=s * e["L"], A=e["atr"], Lb=ll[e["b"]], gap=e["gap"]), lvls, SPREAD, s, X.P_EXEC)
         if r["skip"]:
             x = "見送り：" + r["skip"] + (f"（入 {s * r['entry']:.0f}・SL {s * r['sl']:.0f}・TP {s * r['tp']:.0f}・RR {r['rr']:.2f}）" if "tp" in r else "")
         else:

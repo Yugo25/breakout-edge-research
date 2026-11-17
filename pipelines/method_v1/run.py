@@ -1,7 +1,7 @@
 """手法 v1 を大量のデータに通す（探索期間だけ）。仕様は docs/method/1h-eq-break-method.md。
 
 1h の EQ 水準の確定ブレイク（eqlevel）→ 下位足の執行（exec_ltf）。下位足は --tf で選ぶ（1m か 5m）。
-いま手元にあるのは5分足だけなので、既定は 5m。5分足では下位足の山が「左右5分」になり、1分足の規則（左右2分）とは別物になる。
+1分足があるのは XAUUSD・EURUSD（2025-01〜2026-10）と日経（2026-01〜11）。それより前は5分足だけで、5分足では下位足の構造が粗くなる。
 5分足の結果は「パイプラインが最後まで動くことの確認」と「粗い近似」であり、手法の成績ではない。
 
 確認期間・保留期間・前向き期間の成果は計算しない（CLAUDE.md 守ること3）。
@@ -44,13 +44,13 @@ def run_symbol(sym, tf, p):
     h1 = {k: np.array([b[k] for b in bars], float) for k in "ohlc"}
     rows = []
     for e in ev:
-        if split_of(bars, e["b"], p["horizon_h"] + 1) != "explore":
+        if split_of(bars, e["b"], p["horizon_h"] + 1) != "explore" or bars[e["b"]]["t"] < ltf["t"][0] + 86400 * 5:
             continue
         d = 1 if e["dir"] == "long" else -1
         O, H, L_, C = X.orient(ltf["o"], ltf["h"], ltf["l"], ltf["c"], d)
         o1, hh, ll, cc = X.orient(h1["o"], h1["h"], h1["l"], h1["c"], d)
-        lv = X.levels_1h(hh, np.maximum(o1, cc), cc, e["b"], p["lvl_k"], p["lvl_n"])
-        r = X.simulate(ltf["t"], O, H, L_, C, int(tf[:-1]), dict(tb=bars[e["b"]]["t"], L=d * e["L"], A=e["atr"], Lb=ll[e["b"]]),
+        lv = X.tp_levels(h1["o"], h1["h"], h1["l"], h1["c"], ev, e["b"], d, p)
+        r = X.simulate(ltf["t"], O, H, L_, C, int(tf[:-1]), dict(tb=bars[e["b"]]["t"], L=d * e["L"], A=e["atr"], Lb=ll[e["b"]], gap=e["gap"]),
                        lv, SPREADS[sym], d, p)
         if r is None:
             continue
@@ -95,16 +95,16 @@ def main():
 
     L = [f"# 手法 v1：探索期間の集計（下位足 {a.tf}、TP＝{a.tp}）", ""]
     if a.tf != "1m":
-        L += ["**5分足による粗い近似。** 下位足の山が「左右5分」になり、1分足の規則（左右2分）とは別物。パイプラインの動作確認として読み、手法の成績とはしない。", ""]
+        L += ["**5分足による粗い近似。** 下位足の構造が5分単位になり、1分足の規則とは別物。パイプラインの動作確認として読み、手法の成績とはしない。", ""]
     L += ["期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15）のうちデータのある範囲。データ：Dukascopy（bid）。スプレッド："
           + "、".join(f"{s_} {SPREADS[s_]:g}" for s_ in a.sym) + "（往復1回ぶんを入値に含む）。",
           "区間：日単位ブートストラップ 95%（2,000回、シード固定）。", "",
-          "| 銘柄 | 1h の確定ブレイク | 見送り：時間帯 | 否定 | 構造なし | タイムアウト | SL近すぎ | RR不足 | 取引 |", "|---|---|---|---|---|---|---|---|---|"]
+          "| 銘柄 | 1h の確定ブレイク | 見送り：時間帯 | 窓 | 否定 | 構造なし | タイムアウト | SL近すぎ | RR不足 | 取引 |", "|---|---|---|---|---|---|---|---|---|---|"]
     trial = []
     for sym in a.sym + ["合計"]:
         rs = [r for r in rows if sym == "合計" or r["sym"] == sym]
         c = lambda s: sum(1 for r in rs if r["skip"] == s)  # noqa: E731
-        L.append(f"| {sym} | {len(rs)} | {c('時間帯')} | {c('否定')} | {c('構造なし')} | {c('タイムアウト')} | {c('SL近すぎ')} | {c('RR不足')} | {c('')} |")
+        L.append(f"| {sym} | {len(rs)} | {c('時間帯')} | {c('窓')} | {c('否定')} | {c('構造なし')} | {c('タイムアウト')} | {c('SL近すぎ')} | {c('RR不足')} | {c('')} |")
     L += ["", "| 銘柄 | 取引 | TP | SL | BE | 期限 | 平均 Net R（95% 区間） | RR の中央値 | SL 幅の中央値（×ATR） |", "|---|---|---|---|---|---|---|---|---|"]
     for sym in a.sym + ["合計"]:
         tr = [r for r in rows if r["skip"] == "" and (sym == "合計" or r["sym"] == sym)]

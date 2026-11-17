@@ -50,34 +50,69 @@ def _seq(tail):
     return _bars([95 + (i % 2) * 0.5 for i in range(190)] + tail)
 
 
+K2 = dict(E.P_EQ, k=2)      # 下の短い形は、山の左右2本で作ってある（既定は3本。第1.3版）
+
+
 def test_bar_that_only_passes_through_is_not_a_touch():
     """本人の指摘（2026-05-20 の日経）：ブレイクの直前に水準を通過しただけの足は高値ではない。
     水準に届いたあと、離れて終わる足（押し）が来て初めてタッチと数える。"""
     passing = _seq([97, 99.5, 97.5, 98.0, 99.3, 103.0])              # 2回目は届いただけで、押しがないまま抜けた
-    ev, _ = E.detect(passing)
+    ev, _ = E.detect(passing, K2)
     assert not [e for e in ev if e["b"] == len(passing) - 1]
     confirmed = _seq([97, 99.5, 97.5, 98.0, 99.3, 97.6, 98.6, 103.0])  # 2回目のあとに押しが入った
-    ev, _ = E.detect(confirmed)
+    ev, _ = E.detect(confirmed, K2)
     hit = [e for e in ev if e["b"] == len(confirmed) - 1]
     assert len(hit) == 1 and hit[0]["touches"] == 2
-    assert confirmed[hit[0]["first"]]["c"] == 99.5 and confirmed[hit[0]["last"]]["c"] == 99.3   # 線を引き始める足＝最初のタッチ
+    assert confirmed[hit[0]["first"]]["c"] == 99.5                    # 線を引き始める足＝最初のタッチ
 
 
 def test_body_held_touch_counts_even_if_wick_pierces():
     """Sōshi さん：ヒゲの大小はあっても、実体が一定の価格帯で止まっていればよい。"""
     bars = _seq([97, 99.5, 97.5, 98.0, 99.4, 97.6, 98.6, 103.0])
     bars[-4]["h"] = 100.9                                             # 2回目のタッチの足のヒゲだけが大きく越える
-    ev, _ = E.detect(bars)
+    ev, _ = E.detect(bars, K2)
     assert [e for e in ev if e["b"] == len(bars) - 1]
 
 
 def test_old_level_without_a_recent_touch_is_not_used():
     """本人の考察：最後の反発から大きく離れ、戻ってきてそのまま抜ける水準は別の型。最後のタッチが新しいことを求める。"""
-    bars = _seq([97, 99.5, 97.5, 98.0, 99.3, 97.6] + [97.5 - 0.05 * i for i in range(30)] + [103.0])
-    ev, _ = E.detect(bars)
+    bars = _seq([97, 99.5, 97.5, 98.0, 99.3, 97.6] + [97.5 - 0.02 * i for i in range(60)] + [103.0])
+    ev, _ = E.detect(bars, K2)
     assert not [e for e in ev if e["b"] == len(bars) - 1]
-    ev, _ = E.detect(bars, dict(E.P_EQ, recent=100))
+    ev, _ = E.detect(bars, dict(K2, recent=100))
     assert [e for e in ev if e["b"] == len(bars) - 1]
+
+
+def test_adjacent_bars_at_the_same_level_are_not_equal_highs():
+    """本人の指摘（2026-05-20 の XAUUSD）：となり合う足がそろっているだけでは Equal High としない。1本はさんでそろうならよい。
+    2回目の訪問の前に、水準に触れない足（高値が帯に届かない足）が要る。"""
+    adjacent = _seq([97, 99.5, 99.4, 99.5, 97.6, 98.6, 103.0])        # 3本続けて同じ高さ。離れたあと、戻らずに抜けた
+    ev, _ = E.detect(adjacent, K2)
+    assert not [e for e in ev if e["b"] == len(adjacent) - 1]
+    spaced = _seq([97, 99.5, 97.5, 98.0, 99.4, 97.6, 98.6, 103.0])    # 間に、水準に触れない足をはさんで2回
+    ev, _ = E.detect(spaced, K2)
+    assert [e["touches"] for e in ev if e["b"] == len(spaced) - 1] == [2]
+
+
+def test_one_long_cluster_of_touches_counts_as_a_level():
+    """本人が認めた形（2026-05-27 の XAUUSD 4427、2026-11-04 の日経 62750）：同じ高さで、足をまたいで何本も止められている。
+    訪問が1回でも、タッチが3本以上で、最初と最後が4本以上離れていれば水準とする。"""
+    cluster = _seq([97, 99.5, 99.0, 99.5, 99.1, 99.5, 97.6, 98.6, 103.0])
+    ev, _ = E.detect(cluster, K2)
+    hit = [e for e in ev if e["b"] == len(cluster) - 1]
+    assert len(hit) == 1 and hit[0]["touches"] == 1 and hit[0]["nt"] >= 3
+
+
+def test_break_bar_that_opens_beyond_the_level_is_flagged_as_gap():
+    """本人の指摘（2026-05-24 の XAUUSD）：窓を開けてブレイクしたときは入らない。"""
+    bars = _seq([97, 99.5, 97.5, 98.0, 99.4, 97.6, 98.6, 103.0])
+    ev, _ = E.detect(bars, K2)
+    assert [e["gap"] for e in ev if e["b"] == len(bars) - 1] == [False]
+    bars[-1]["o"] = 101.5                                             # 週明けなどで、始値がもう水準の上にある
+    ev, _ = E.detect(bars, K2)
+    assert [e["gap"] for e in ev if e["b"] == len(bars) - 1] == [True]
+    t, o, h, l, c = _scene()
+    assert X.simulate(t, o, h, l, c, 1, dict(EV, gap=True), np.array([103.0]), 0.02, 1, P)["skip"] == "窓"
 
 
 def test_detection_uses_no_future_bars():
@@ -110,32 +145,55 @@ EV = dict(tb=T0, L=100.0, A=2.0, Lb=99.0)
 P = dict(X.P_EXEC, ny_block=None, sl_origin="structure")
 
 
-def test_equal_highs_needs_a_swing_and_a_second_touch():
+def _st(h, j=None, lo_off=0.4, c_off=0.2, sep=2, bw=0.05, depth=0.3, form=15):
+    h = np.array(h, float)
+    return X.eq_structure(h, h - c_off, h - lo_off, h - c_off, 0, len(h) if j is None else j, sep, bw, depth, form)
+
+
+def test_structure_needs_a_second_touch_after_a_pullback():
     t, o, h, l, c = _scene()
-    assert X.equal_highs(h, l, c, 0, 64, 2, 2, 0.05, 0.3) is None      # 山（61）に、もう一度届いた足がまだない
-    lvl, b1, b2 = X.equal_highs(h, l, c, 0, 68, 2, 2, 0.05, 0.3)
-    assert lvl == 101.0 and (b1, b2) == (61, 65)
+    bt = np.maximum(o, c)
+    assert X.eq_structure(h, bt, l, c, 0, 64, 2, 0.05, 0.3, 15) is None      # 101.0 に届いた足（61）のあと、まだ戻ってきていない
+    lvl, b1, org = X.eq_structure(h, bt, l, c, 0, 68, 2, 0.05, 0.3, 15)
+    assert lvl == 101.0 and b1 == 61 and org == 61                            # 2回目（65）の前の押しの起点は、1回目のタッチ
 
 
-def test_equal_highs_accepts_swing_plus_touch_two_bars_later():
-    """本人の日経の事例（2026-05-21 20:01〜20:04）の形：山の2分後の足が同じ高さで止められる。"""
-    h = np.array([10, 10.2, 10.5, 11.0, 10.9, 10.98, 10.7])
-    lvl, b1, b2 = X.equal_highs(h, h - 0.4, h - 0.2, 0, 7, 2, 2, 0.05, 0.3)
-    assert lvl == 11.0 and (b1, b2) == (3, 5)
+def test_structure_is_the_range_edge_not_a_small_shelf_inside_the_range():
+    """本人の指摘（2026-05-25・27・28 の XAUUSD）：機械が捉えた1分足の線は小さすぎる。構えるべきはレンジの端。
+    終値で上に抜かれてから間もない水準（レンジの途中の棚）は使わない。"""
+    h = [10.0, 11.0, 10.4, 10.3, 11.0, 10.5, 10.2, 10.6, 10.3, 10.6, 10.5]   # 端は 11.0（1・4）。10.6（7・9）は途中の棚
+    assert _st(h)[0] == 11.0
+    shelf = [11.3, 11.3] + h[5:]                                              # 終値で 10.6 の上にいた足のあとの、棚だけ
+    assert _st(shelf, form=15) is None                                        # 抜かれてから間もない棚は使わない
+    assert _st(shelf, form=3)[0] == 10.6                                      # 十分に時間がたっていれば使う
 
 
-def test_equal_highs_accepts_three_touches_without_a_swing():
-    """本人の日経の事例（2026-11-13 09:57〜10:01）の形：いちばん高い足は別にあり、その下で同じ高さに3回届く。"""
-    h = np.array([10, 10.3, 11.5, 10.6, 11.0, 10.6, 11.0, 11.01, 10.8])
-    lvl, b1, b2 = X.equal_highs(h, h - 0.5, h - 0.2, 0, 9, 2, 2, 0.05, 0.3)
-    assert lvl == 11.01 and (b1, b2) == (4, 7)
+def test_structure_is_not_drawn_at_a_lone_spike():
+    """本人の指摘（2026-05-21 の XAUUSD）：1本だけ飛び出たヒゲの先ではなく、たくさんの足が反応している高さに引く。"""
+    h = [10.0, 11.0, 10.4, 11.0, 10.5, 11.3, 10.4, 10.98, 10.6]             # 11.3 は1本だけ。11.0 に3回
+    c = np.array(h) - 0.2
+    c[5] = 10.9                                                               # 飛び出た足も、終値は 11.0 の下
+    lvl, b1, org = X.eq_structure(np.array(h), c, np.array(h) - 0.4, c, 0, 9, 2, 0.05, 0.3, 15)
+    assert lvl == 11.0 and b1 == 1
 
 
-def test_equal_highs_rejects_staircase_and_flat_shelf():
-    up = np.array([10, 10.2, 10.4, 10.6, 10.62, 10.64, 10.66])       # 上げ続ける途中で高値が並んだだけ
-    assert X.equal_highs(up, up - 0.05, up - 0.02, 0, 7, 2, 2, 0.05, 0.3) is None
-    h = np.array([10, 10.2, 10.5, 11.0, 10.98, 10.99, 10.9])         # 山と次の足が並ぶが、押しがない
-    assert X.equal_highs(h, h - 0.1, h - 0.05, 0, 7, 2, 2, 0.05, 0.3) is None
+def test_structure_accepts_quick_touches_at_a_fresh_extreme():
+    """本人の日経の事例（2026-11-13 09:55〜10:01）の形：新しい端で、1〜2分おきに同じ高さへ届く。"""
+    h = [10, 10.3, 11.0, 10.6, 11.0, 10.6, 11.0, 10.8]
+    lvl, b1, org = _st(h, lo_off=0.5)
+    assert lvl == 11.0 and b1 == 2
+
+
+def test_structure_rejects_staircase_and_flat_shelf():
+    assert _st([10, 10.2, 10.4, 10.6, 10.62, 10.64, 10.66], lo_off=0.05, c_off=0.02) is None   # 上げ続ける途中で高値が並んだだけ
+    assert _st([10, 10.2, 10.5, 11.0, 10.98, 10.99, 10.9], lo_off=0.1, c_off=0.05) is None     # 高値は並ぶが、押しがない
+
+
+def test_sl_origin_is_the_last_pullback_before_the_final_touches():
+    """SL は直近の押し安値の外。最後のタッチのまとまりの前の押しから数える。"""
+    h = np.array([10.0, 11.0, 10.3, 10.2, 11.0, 10.6, 10.4, 10.98, 11.0, 10.9])
+    lvl, b1, org = X.eq_structure(h, h - 0.2, h - 0.4, h - 0.2, 0, 10, 2, 0.05, 0.3, 15)
+    assert (lvl, b1, org) == (11.0, 1, 4)                                     # 最後のまとまり（7・8）の前のタッチは 4
 
 
 def test_leg_origin_is_last_swing_low_before_structure():
@@ -189,3 +247,12 @@ def test_levels_1h_drops_levels_already_closed_above():
     C = np.array([1, 2, 3, 4, 3, 2, 1, 2, 4, 2, 1, 1, 1, 6.0])
     lv = X.levels_1h(H, C, C, 13, 2, 100)
     assert list(lv) == [9.0]                                        # 5 と 4 は終値 6 で越えられている
+
+
+def test_levels_eq_keeps_broken_lines_until_price_closes_through_them():
+    """本人の指摘（2026-05-25 の XAUUSD）：TP は、機械も引いている 1h の線（上に抜けたあと、下から支える線）。"""
+    c1 = np.array([10, 12, 13, 14, 13, 12.5, 12.2], float)
+    ev = [dict(b=1, L=11.0), dict(b=2, L=12.4), dict(b=0, L=9.0)]
+    assert list(X.levels_eq(ev, c1, 6, -1, 100)) == [-11.0, -9.0]    # 売り：12.4 は、そのあと終値で下に抜けた。11.0 と 9.0 は残る
+    assert list(X.levels_eq(ev, c1, 6, 1, 100)) == []                # 買い：どの線も、そのあと終値が上にある
+    assert list(X.levels_eq(ev, c1, 6, -1, 5)) == [-11.0]            # さかのぼる本数の外（b=0）は使わない
