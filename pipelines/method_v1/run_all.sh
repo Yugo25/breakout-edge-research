@@ -20,3 +20,6 @@ python3 pipelines/method_v1/compare_versions.py --a results/method-v1/trials/v15
 python3 pipelines/method_v1/trial.py --name v16 --set exec.tp_near_struct=false
 python3 pipelines/method_v1/compare_versions.py --a results/method-v1/trials/v16 --b results/method-v1 --la v1.6 --lb v1.7 --name v16_v17
 python3 pipelines/method_v1/by_period.py
+python3 pipelines/method_v1/by_period.py --trades results/method-v1/trials/v15/trades_1m.csv --name by_period_1m_v15
+python3 pipelines/method_v1/by_period.py --trades results/method-v1/trials/v16/trades_1m.csv --name by_period_1m_v16
+python3 pipelines/method_v1/version_eras.py
