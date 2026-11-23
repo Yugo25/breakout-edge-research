@@ -38,6 +38,19 @@ P_EXEC = dict(
     tp_near_a=0.0,      # （試して採らなかった）TP の上限にする 1h の山は、入値からこの幅×A より先のものだけ。0.15 は XAUUSD 05-27 21:00 の「左のヒゲで RR 不足」を消した
     tp_near_struct=True,  # TP の上限にする 1h の山は、いま抜けた1分足の構造の帯（線 + 帯の幅）より先のものだけ。同じ高さの山は、いま抜けている帯の一部とみる。第1.7版。False で第1.6版と同じ
     retest_tol=0.15,    # 確定のあと、下位足が 1h の水準の帯（L ± この幅×A）に戻ったら、それより後にも触れられている構造だけを使う。None で使わない（第1.4版）
+    # --- 1分足の執行 v2 の候補（2026-11-22。docs/method/exec-1m-v2.md）。struct="v2" のときだけ使う。a＝下位足の ATR(14)
+    struct="v17",       # v17：eq_structure（第1.3〜1.7版）／v2：eq_structure_v2／v21：eq_structure_v21
+    v2_pre=30,          # M1 線を探す範囲（確定の何分前から）
+    v2_tol=0.6,         # M2 タッチの帯 ×a
+    v2_bounce=1.0,      # M3 反発の大きさ ×a
+    v2_span=3,          # M3 最初と最後のタッチの間隔（分）
+    v2_piv=1,           # M3 反発の山：左右の本数
+    v2_post=True,       # M4 確定のあとに、反発してもう一度触れていること
+    v2_burst=5.0,       # X8 きっかけの足の幅が ×a を超えたら見送り。None で使わない
+    v2_sl_piv=2,        # S SL の起点：きっかけの直前の、左右この本数の谷
+    v2_sl_buf=0.3,      # S SL の余白 ×a（スプレッドに足す）
+    v21_body=True,      # v21：実体の端の並びも線の候補にし、ヒゲ先より多くの足がそろう高さを選ぶ（本人：XAUUSD 11-17）
+    v21_body_win=2.0,   # v21：実体の線を探す幅（ヒゲ先の線から ×a 以内）。XAUUSD 11-17 は 1.43a
 )
 
 
@@ -98,6 +111,103 @@ def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf, fresh
             prev = tq[tq < clear[-1]]
             org = prev[-1]
         return L, int(start + tq[0]), int(start + org)
+    return None
+
+
+def atr_ltf(H, L_, C, j, n=14):
+    """足 j の手前 n 本の下位足の ATR（j を含まない）。"""
+    q = np.arange(max(1, j - n), j)
+    tr = np.maximum(H[q] - L_[q], np.maximum(np.abs(H[q] - C[q - 1]), np.abs(L_[q] - C[q - 1])))
+    return float(tr.mean())
+
+
+def eq_structure_v2(H, L_, j0, j, lo, a, tol, bounce, span, piv, post=True):
+    """足 j の時点（j−1 までの足）で見える、下位足の Equal Highs（v2 の候補。docs/method/exec-1m-v2.md）。
+    返り値 (水準, 最初のタッチの足) か None。
+
+    M1 線     ：lo（確定の v2_pre 分前）から j−1 までの最高値 x（いまのレンジの端）。
+    M2 タッチ ：高値が x − tol 以上の足。
+    M3 反発   ：タッチのうち、左右 piv 本の山（同値可）を反発の候補とし、山と山の間で安値が x − bounce 以下まで
+                押していれば別の反発。反発が2回以上、最初と最後のタッチが span 本以上離れること。1回だけの高値には引かない。
+    M4 再テスト：確定（j0）のあとに、安値が x − bounce 以下まで押した足があり、その後にもう一度タッチがあること。"""
+    if j <= j0 or j - lo < 3:
+        return None
+    x = float(H[lo:j].max())
+    tq = np.nonzero(H[lo:j] >= x - tol)[0] + lo
+    if len(tq) < 2 or tq[-1] - tq[0] < span:
+        return None
+    vis = 0
+    prev = None
+    for i in tq:
+        if i - piv < 0 or i + piv >= j:
+            continue
+        if H[i] < H[i - piv:i].max() or H[i] < H[i + 1:i + piv + 1].max():
+            continue
+        if prev is None or L_[prev + 1:i].min(initial=np.inf) <= x - bounce:
+            vis += 1
+        prev = i
+    if vis < 2:
+        return None
+    if post:
+        ok = False
+        for p_ in range(j0, j):
+            if L_[p_] <= x - bounce and (tq > p_).any():
+                ok = True
+                break
+        if not ok:
+            return None
+    return x, int(tq[0])
+
+
+def eq_structure_v21(H, Bt, L_, C, j0, j, lo, a, tol, bounce, span, piv, post=False, body=True, body_win=2.0):
+    """v2.1（2026-11-22、本人の答えを反映。docs/method/exec-1m-v2.md）。返り値 (水準, 最初のタッチの足) か None。
+
+    v2 との違い：
+      - 線はレンジの端に限らない。範囲（lo〜j−1）の高値と実体の上端を、高いほうから線の候補として試し、
+        Equal Highs（反発2回以上）になる最初の高さを採る。1回だけ飛び出た高値（突っ込み）は飛ばす。
+        形成は、その高さを終値で上に抜いた最後の足の次から（すでに抜かれた線は使わない）。
+      - 実体の並び：ヒゲ先の線から body_win×a 以内の実体の上端の線のうち、そろう足がヒゲ先の線より多いものがあれば、
+        いちばん多いものを採る（body=True）。
+      - M4（確定後の再テスト）は既定で問わない（本人：確定前にできた綺麗な線を確定後に抜けたら入る）。"""
+    if j < j0 or j - lo < 3:      # 確定直後の足（j0）から見る。確定前にできた線を、確定直後の足で抜けてもよい（決定 X2-4）
+        return None
+    cand = sorted({float(v) for v in H[lo:j]} | ({float(v) for v in Bt[lo:j]} if body else set()), reverse=True)
+
+    def check(x, use_body):
+        over = np.nonzero(C[lo:j] > x)[0]
+        st = lo + int(over[-1]) + 1 if len(over) else lo
+        ref = Bt if use_body else H
+        tq = np.nonzero(ref[st:j] >= x - tol)[0] + st
+        tq = tq[ref[tq] <= x + 1e-12] if use_body else tq
+        if len(tq) < 2 or tq[-1] - tq[0] < span:
+            return None
+        vis, prev = 0, None
+        for i in tq:
+            if i - piv < 0 or i + piv >= j:
+                continue
+            if ref[i] < ref[i - piv:i].max() or ref[i] < ref[i + 1:i + piv + 1].max():
+                continue
+            if prev is None or L_[prev + 1:i].min(initial=np.inf) <= x - bounce:
+                vis += 1
+            prev = i
+        if vis < 2:
+            return None
+        if post and not any(L_[p_] <= x - bounce and (tq > p_).any() for p_ in range(j0, j)):
+            return None
+        return len(tq), int(tq[0])
+
+    for x in cand:
+        r = check(x, False)
+        if r is None:
+            continue
+        best = (x, r)
+        if body:                                         # 同じまとまりの、実体の上端の線（ヒゲ先から body_win×a 以内）
+            for xb in sorted({float(v) for v in Bt[lo:j]}, reverse=True):   # 実体の上端の値だけ
+                if x - body_win * a < xb < x:
+                    rb = check(xb, True)
+                    if rb is not None and rb[0] > best[1][0]:
+                        best = (xb, rb)
+        return best[0], best[1][1]
     return None
 
 
@@ -178,7 +288,19 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
             return dict(skip="否定")
         if p.get("retest_tol") is not None and j > j0 and L_[j - 1] <= Lv + p["retest_tol"] * A:
             rt = j - 1
-        eq = eq_structure(H, Bt, L_, C, lo, j, sep, tol, p["eq_depth"] * A, nb(p["form_min"]), Lv, fresh=rt)
+        if p.get("struct", "v17") in ("v2", "v21"):
+            a = atr_ltf(H, L_, C, j)
+            lo2 = int(np.searchsorted(t, t0 - p["v2_pre"] * 60))
+            if p["struct"] == "v2":
+                eq2 = eq_structure_v2(H, L_, j0, j, lo2, a, p["v2_tol"] * a, p["v2_bounce"] * a, nb(p["v2_span"]),
+                                      p["v2_piv"], p["v2_post"])
+            else:
+                eq2 = eq_structure_v21(H, Bt, L_, C, j0, j, lo2, a, p["v2_tol"] * a, p["v2_bounce"] * a,
+                                       nb(p["v2_span"]), p["v2_piv"], p["v2_post"], p["v21_body"], p["v21_body_win"])
+            eq = None if eq2 is None else (eq2[0], eq2[1], eq2[1])
+            tol = max(spread, p["v2_tol"] * a)
+        else:
+            eq = eq_structure(H, Bt, L_, C, lo, j, sep, tol, p["eq_depth"] * A, nb(p["form_min"]), Lv, fresh=rt)
         if eq is None:
             continue
         seen = True
@@ -208,11 +330,24 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
                     return v - buf, "直近" if n_ == 0 else "先", near
             return up[-1] - buf, "先", near
 
-        if p["sl_origin"] == "leg":
+        if p.get("struct", "v17") in ("v2", "v21"):
+            if p["v2_burst"] is not None and H[j] - L_[j] > p["v2_burst"] * a:
+                return dict(skip="急変", wait=wait)
+            m = p["v2_sl_piv"]                                # きっかけの直前の、いちばん新しい谷（左右 m 本）
+            org = None
+            for q in range(j - m, b1, -1):
+                if L_[q] <= L_[q - m:q].min() and L_[q] <= L_[q + 1:q + m + 1].min():
+                    org = L_[q]
+                    break
+            if org is None:
+                org = L_[b1:j + 1].min()
+            s_org = org - buf - p["v2_sl_buf"] * a
+        elif p["sl_origin"] == "leg":
             p0 = leg_origin(L_, b1, j, k, lo)                  # 構造の前の谷。その足を含める
+            s_org = L_[p0:j + 1].min() - buf
         else:
             p0 = (b1 if p["sl_origin"] == "first" else b2) + 1   # タッチの足の次から（タッチの足そのものは、上げてきた足のことがある）
-        s_org = L_[p0:j + 1].min() - buf                       # 起点：直近の押し安値の外
+            s_org = L_[p0:j + 1].min() - buf                   # 起点：直近の押し安値の外
         pk = i0 + int(np.argmax(H[i0:j0]))
         s_lvl = min(Lv, L_[pk:j + 1].min()) - buf              # 水準の外：1h の水準（と、ブレイク足の高値以降の安値）の外
         if entry - s_org >= rmin:
