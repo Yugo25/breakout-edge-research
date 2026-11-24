@@ -63,3 +63,29 @@ def test_v21_prefers_body_line_when_more_bars_align():
     args = dict(j0=9, j=12, lo=0, a=1.0, tol=0.3, bounce=1.0, span=3, piv=1)
     assert X.eq_structure_v21(h, bt, l, c, body=False, **args)[0] == 106
     assert X.eq_structure_v21(h, bt, l, c, body=True, **args)[0] == 105.5
+
+
+# --- eq17：1分足に v1.7 の EQ 検出を当てる執行（2026-11-24、本人の案）
+def _eq17_case(lead_min, window_min=30):
+    """test_method_v1 の形（高値 100 付近に2回タッチ → 103 で確定ブレイク）を1分足として使う。
+    1h の確定（t0）を、1分足のブレイク足の lead_min 分前に置く。"""
+    from test_method_v1 import _shape
+    bars = _shape() + [dict(o=103.0, h=103.2, l=102.8, c=103.0)] * 30
+    t = np.array([60 * i for i in range(len(bars))], float) + 3600 * 1000
+    O, H, L_, C = (np.array([b[k] for b in bars], float) for k in "ohlc")
+    jb = 198                                              # 1分足のブレイク足
+    t0 = t[jb] - 60 * lead_min
+    e = dict(tb=t0 - 3600, L=90.0, A=2.0, Lb=50.0)
+    p = dict(X.P_EXEC, struct="eq17", ny_block=None, skip_gap=False, window_min=window_min, rr_min=1.1)
+    return X.simulate(t, O, H, L_, C, 1, e, (np.array([]), np.array([])), 0.01, 1, p), jb, C
+
+
+def test_eq17_enters_on_1m_eq_break_within_window():
+    r, jb, C = _eq17_case(lead_min=5)
+    assert r["skip"] == "" and r["j"] == jb and abs(r["entry"] - (C[jb] + 0.01)) < 1e-9
+    assert abs(r["eq"] - 99.6) < 0.3                       # 1h の検出と同じ線（test_eq_break_detected_with_two_touches_and_pullback）
+
+
+def test_eq17_ignores_break_after_window():
+    r, _, _ = _eq17_case(lead_min=40, window_min=30)       # ブレイクは確定から40分後：待つ時間の外
+    assert r["skip"] == "構造なし"

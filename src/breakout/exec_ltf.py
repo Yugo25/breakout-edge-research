@@ -51,6 +51,9 @@ P_EXEC = dict(
     v2_sl_buf=0.3,      # S SL の余白 ×a（スプレッドに足す）
     v21_body=True,      # v21：実体の端の並びも線の候補にし、ヒゲ先より多くの足がそろう高さを選ぶ（本人：XAUUSD 11-17）
     v21_body_win=2.0,   # v21：実体の線を探す幅（ヒゲ先の線から ×a 以内）。XAUUSD 11-17 は 1.43a
+    # --- eq17（2026-11-24、本人の案）：1分足に 1h と同じ v1.7 の EQ 検出（eqlevel.break_at）を当て、確定から window_min 分以内に
+    #     1分足の EQ の確定ブレイクが起きた足で入る。ATR・本数は1分足のもの。SL・急変・RR は v2.1 と同じ（v2_sl_piv・v2_sl_buf・v2_burst）
+    eq17=None,          # eqlevel.P_EQ を上書きする値（dict）。None ならそのまま
 )
 
 
@@ -282,13 +285,24 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
     buf = p["buf"] * spread
     rmin = max(p["rmin_c"] * spread, p["rmin_a"] * A)
     seen = False
+    if p.get("struct") == "eq17":                            # 1分足の v1.7 の EQ 検出の準備（範囲：確定の n+k+20 本前から待つ時間の終わりまで）
+        from .eqlevel import P_EQ, _pivots, break_at
+        q_eq = dict(P_EQ, **(p.get("eq17") or {}))
+        s0, s1 = max(0, j0 - q_eq["n"] - q_eq["k"] - 20), min(jw, iend - 1)
+        Hs, Bs, Cs, Os = H[s0:s1], Bt[s0:s1], C[s0:s1], O[s0:s1]
+        sp = [(x, _pivots(x, q_eq["k"])) for x in {"wick": [Hs], "body": [Bs], "both": [Hs, Bs]}[q_eq["line"]]]
     rt = -1                                                  # 確定のあとで、1h の水準の帯に戻った最後の足（再テスト）
     for j in range(j0, min(jw, iend - 1)):
         if L_[j] < e["Lb"]:
             return dict(skip="否定")
         if p.get("retest_tol") is not None and j > j0 and L_[j - 1] <= Lv + p["retest_tol"] * A:
             rt = j - 1
-        if p.get("struct", "v17") in ("v2", "v21"):
+        if p.get("struct") == "eq17":
+            a = atr_ltf(H, L_, C, j)                          # 1分足の ATR（j の1本前まで。eqlevel の atr[b−1] と同じ）
+            e1 = break_at(Hs, Bs, Cs, Os, sp, a, j - s0, q_eq)
+            eq = None if e1 is None else (e1["L"], e1["first"] + s0, e1["first"] + s0)
+            tol = max(spread, q_eq["tol"] * a)
+        elif p.get("struct", "v17") in ("v2", "v21"):
             a = atr_ltf(H, L_, C, j)
             lo2 = int(np.searchsorted(t, t0 - p["v2_pre"] * 60))
             if p["struct"] == "v2":
@@ -330,7 +344,7 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
                     return v - buf, "直近" if n_ == 0 else "先", near
             return up[-1] - buf, "先", near
 
-        if p.get("struct", "v17") in ("v2", "v21"):
+        if p.get("struct", "v17") in ("v2", "v21", "eq17"):
             if p["v2_burst"] is not None and H[j] - L_[j] > p["v2_burst"] * a:
                 return dict(skip="急変", wait=wait)
             m = p["v2_sl_piv"]                                # きっかけの直前の、いちばん新しい谷（左右 m 本）

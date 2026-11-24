@@ -89,43 +89,53 @@ def visits(H, Bt, C, start, b, L, tol, dep, O=None):
     return [tuple(v) for v in out]
 
 
-def _events_long(bars, atr, p):
-    n = len(bars)
+def _arrays(bars, p):
+    """検出に使う配列（H・Bt・C・O）と、線の種類ごとの (値の系列, 山の印)。"""
     H = np.array([b["h"] for b in bars])
-    Lo = np.array([b["l"] for b in bars])
     C = np.array([b["c"] for b in bars])
     O = np.array([b["o"] for b in bars])
-    Bt = np.array([max(b["o"], b["c"]) for b in bars])
-    k, N = p["k"], p["n"]
+    Bt = np.maximum(O, C)
     series = {"wick": [H], "body": [Bt], "both": [H, Bt]}[p["line"]]
-    pivs = [_pivots(x, k) for x in series]
+    return H, Bt, C, O, [(x, _pivots(x, p["k"])) for x in series]
+
+
+def break_at(H, Bt, C, O, sp, a, b, p):
+    """足 b が EQ 水準の確定ブレイク（買いの形）なら、その水準の dict、でなければ None。a＝b の1本前の ATR。
+    sp：_arrays の (値の系列, 山の印) の組。足 b までの値だけを使う（山は、右の k 本が b の前までにそろうものだけ）。
+    1h の検出（_events_long）と、1分足の執行の候補 eq17（exec_ltf、2026-11-24）が同じ判定を使う。"""
+    k, N = p["k"], p["n"]
+    if not a or b < 1 or C[b] <= C[b - 1]:
+        return None
+    tol, dep = p["tol"] * a, p["dep"] * a
+    lo_v, hi_v = C[b - 1] - tol, C[b] - tol     # b−1 までは帯の中かそれより下、b の終値が帯を上に抜けた
+    if hi_v <= lo_v:
+        return None
+    w0 = max(b - N, 0)
+    cand = set()                                # 山の値。右の k 本が b の前の足までにそろっている山だけ（b−1−k まで）
+    for x, pv in sp:
+        idx = np.nonzero(pv[w0:b - k])[0] + w0
+        cand |= {float(x[q]) for q in idx if lo_v <= x[q] < hi_v}
+    best = None
+    for L in sorted(cand):                      # 低い（直前の価格に近い）水準から。訪問が2回以上の水準を優先し、無ければ1回の訪問（タッチ4本以上）の水準
+        over = np.nonzero(C[w0:b] > L + tol)[0]
+        start = w0 + int(over[-1]) + 1 if len(over) else w0
+        vs = visits(H, Bt, C, start, b, L, tol, dep, O if p.get("cross", True) else None)
+        nt = sum(v[2] for v in vs)
+        if not vs or (len(vs) < 2 and (vs[0][2] < p["cluster"] or vs[0][1] - vs[0][0] < p["cluster_span"])) or vs[-1][1] - vs[0][0] < p["sep"] or b - vs[-1][1] > p["recent"]:
+            continue
+        if best is None or (len(vs) >= 2 and best["touches"] < 2):
+            best = dict(b=b, L=L, atr=a, touches=len(vs), nt=nt, span=b - vs[0][0], first=vs[0][0], last=vs[-1][1],
+                        gap=bool(O[b] > L + tol))    # 窓：ブレイク足の始値が、もう帯の上にある
+    return best
+
+
+def _events_long(bars, atr, p):
+    H, Bt, C, O, sp = _arrays(bars, p)
     out = []
-    for b in range(N + k + 15, n):
-        a = atr[b - 1]
-        if not a or C[b] <= C[b - 1]:
-            continue
-        tol, dep = p["tol"] * a, p["dep"] * a
-        lo_v, hi_v = C[b - 1] - tol, C[b] - tol     # b−1 までは帯の中かそれより下、b の終値が帯を上に抜けた
-        if hi_v <= lo_v:
-            continue
-        w0 = b - N
-        cand = set()                                # 山の値。右の k 本が b の前の足までにそろっている山だけ（b−1−k まで）
-        for x, pv in zip(series, pivs):
-            idx = np.nonzero(pv[w0:b - k])[0] + w0
-            cand |= {float(x[q]) for q in idx if lo_v <= x[q] < hi_v}
-        best = None
-        for L in sorted(cand):                      # 低い（直前の価格に近い）水準から。訪問が2回以上の水準を優先し、無ければ1回の訪問（タッチ4本以上）の水準
-            over = np.nonzero(C[w0:b] > L + tol)[0]
-            start = w0 + int(over[-1]) + 1 if len(over) else w0
-            vs = visits(H, Bt, C, start, b, L, tol, dep, O if p.get("cross", True) else None)
-            nt = sum(v[2] for v in vs)
-            if not vs or (len(vs) < 2 and (vs[0][2] < p["cluster"] or vs[0][1] - vs[0][0] < p["cluster_span"])) or vs[-1][1] - vs[0][0] < p["sep"] or b - vs[-1][1] > p["recent"]:
-                continue
-            if best is None or (len(vs) >= 2 and best["touches"] < 2):
-                best = dict(b=b, L=L, atr=a, touches=len(vs), nt=nt, span=b - vs[0][0], first=vs[0][0], last=vs[-1][1],
-                            gap=bool(bars[b]["o"] > L + tol))    # 窓：ブレイク足の始値が、もう帯の上にある
-        if best:
-            out.append(best)
+    for b in range(p["n"] + p["k"] + 15, len(bars)):
+        e = break_at(H, Bt, C, O, sp, atr[b - 1], b, p)
+        if e:
+            out.append(e)
     return out
 
 
