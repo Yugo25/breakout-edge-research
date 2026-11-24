@@ -1,27 +1,42 @@
 //@version=6
-// 1h EQ ブレイク手法 v1.7（1h の検出）＋ 1分足の執行 v2.1（候補、2026-11-22）。
-// 1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows を終値で抜けた足で入る。
-// 1h の規則は docs/method/1h-eq-break-method.md（v1.7）、1分足の執行は docs/method/exec-1m-v2.md（v2.1）。
-// Python の実装は src/breakout/eqlevel.py・exec_ltf.py（struct="v21"）と同じ。入力「1分足の執行」で v1.7 の執行にも戻せる。
-// 1分足でも5分足でも使える（執行はいつも1分足のデータで計算し、チャートの足に重ねて描く）。1h 以上のチャートでは 1h の水準だけを描く。
-// 1分足のチャートでは、チャートの足をそのまま使う（下位足の読み込みを通さない。リプレイでも動く）。5分足のチャートでは1分足を読み込むので、リプレイなど1分足を読めない場面では動かない（表に出る）。
+// 1h EQ ブレイク手法（候補）：1h の判定は rebound-v6（EQ Break R6 v1.1 と同じ。docs/algorithms/eq-rebound.md）。
+// 版 2.0（2026-11-24）：1分足の執行に eq17（1分足に v1.7 の EQ 検出を当て、確定から30分以内のブレイクで入る。exec_ltf.py の struct="eq17"）を加えて既定にした。
+//   SL・急変・RR は v2.1 と同じ。ファイル名を eq_break_r6_exec_v21.pine から変えた。
+// 1分足の執行は v2.1（docs/method/exec-1m-v2.md、src/breakout/exec_ltf.py の struct="v21"）。入力「1分足の執行」を v1.7 にすると、EQ Break R6 v1.1 と同じ執行に戻る。
+// 版 1.0（2026-11-23）：EQ Break R6 v1.1（TradingView の版 2.0）に、eq_break_exec_v21.pine の v2.1 の執行を移した。1h の検出・TP・管理・スプレッドの扱いは R6 v1.1 のまま。
+//   急変の見送りの記録は ±13（±11 は R6 で「取引中」に使っている）。RR の下限の既定は 1.1（v2.1 の決定 X2-5。R6 v1.1 は 1.2）。
+// 以下は R6 v1.1 の注記。
+// TP の既定は「RR が下限以上になる最初の 1h の水準、上限 3R」（候補）。
+// 版 1.1（2026-11-19）：TP の上限、スプレッドを Python と同じに入れる（買いは ask で入り、売りは ask で決済を判定）、SL を窓で越えたら始値で決済、保有の期限は確定から、TP 用の 1h の水準を20まで、確定時刻をブレイク足の始まり＋1時間に、未ブレイクの線を最新の足でだけ描く。
+// 1分足でも5分足でも使える（執行はいつも1分足のデータで計算する）。1h 以上のチャートでは 1h の線だけを描く。
 // 表示用。研究の数値は Python の実装で作る。
-indicator("1h EQ Break Method v1 + exec v2.1", "EQ Break v1.7 / exec v2.1", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
+indicator("1h EQ Break（反発 v6 + 1分足の執行 eq17）", "EQ Break R6 / exec eq17", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
 
-g1 = "1h：EQ 水準とブレイク"
-i_line  = input.string("both", "山に使う値", options = ["both", "wick", "body"], group = g1, tooltip = "wick＝高値・安値、body＝実体の端、both＝両方")
-i_k     = input.int(5, "山の左右の本数", 1, 10, group = g1, tooltip = "水準の候補にする山（左右この本数のどの足以上でもある足）。小さくすると候補が増え、線が増える。既定 5（第1.5版、本人の決定。3 のほうが事例とは合う）")
-i_n     = input.int(160, "さかのぼる本数", 20, 300, group = g1)
-i_tol   = input.float(0.15, "そろう幅 ×ATR", 0.01, 1.0, 0.01, group = g1)
-i_sep   = input.int(2, "最初と最後のタッチの最小間隔（本）", 1, 20, group = g1)
-i_recent = input.int(50, "最後のタッチからブレイクまでの最大の本数", 1, 300, group = g1)
-i_dep   = input.float(0.2, "タッチを確定させる押し（終値）の深さ ×ATR", 0.0, 3.0, 0.05, group = g1)
-i_clN   = input.int(3, "訪問が1回のとき：タッチの足の最小の数", 2, 20, group = g1, tooltip = "となり合う足がそろうだけでは EQ としない。間に水準に触れない足をはさんで2回届くか、同じ高さで何本も止められていること")
-i_clS   = input.int(4, "訪問が1回のとき：最初と最後のタッチの最小間隔（本）", 1, 20, group = g1)
-i_cross = input.bool(true, "上から割ってきた動きの中の足を、訪問に数えない（第1.6版）", group = g1, tooltip = "形成の最初の足が帯の上（ブレイク側）から来ていたら、帯に触れない足が出るか、下で終えた足のあとに高値を切り上げて帯へ戻るまで、その動きの中の足を「下から来た」証拠にしない。下降の中のはらみ足や、上から来た流れで止まっただけの足を反応に数えないため")
-g2 = "1分足：エントリー"
-i_exec  = input.string("v2.1", "1分足の執行", options = ["v2.1", "v1.7"], group = g2, tooltip = "v2.1＝docs/method/exec-1m-v2.md（本人の1分足の線の引き方から。2026-11-22）。v1.7＝これまでの執行（下の「v1.7 の執行」の入力を使う）")
+g1 = "1h：反発スイングの Equal High/Low（rebound-v6）"
+r_k    = input.int(2, "山：左右の本数", 1, 5, group = g1, tooltip = "高値または実体の端が、左右この本数の足以上である足をスイングの候補にする")
+r_wm   = input.float(0.85, "ヒゲの上限 ×ATR", 0.1, 9.0, 0.05, group = g1, tooltip = "ヒゲが実体の端からこれを超える足はスイングにしない（長いヒゲのどの価格が反応か決まらないため）")
+r_os   = input.float(0.12, "スイングの足の実体と線の差の上限 ×ATR", 0.0, 9.0, 0.01, group = g1)
+r_y    = input.float(0.9, "上がってきたこと：手前の安値の深さ ×ATR", 0.0, 5.0, 0.05, group = g1)
+r_ml   = input.int(6, "上がってきたこと：手前の本数", 1, 30, group = g1)
+r_m    = input.int(12, "反発を探す本数", 2, 40, group = g1)
+r_x    = input.float(0.8, "反発：終値の戻り ×ATR", 0.1, 5.0, 0.05, group = g1)
+r_x2   = input.float(0.3, "小さい反発：終値の戻り ×ATR", 0.0, 5.0, 0.05, group = g1)
+r_H    = input.int(5, "小さい反発：線を終値で越えられない本数", 1, 20, group = g1, tooltip = "終値の戻りが小さくても、次に線を終値で越えるのがこの本数目以降なら反発とみる")
+r_g    = input.float(0.35, "束ねる：隣のスイングとの差 ×ATR", 0.05, 2.0, 0.05, group = g1)
+r_w    = input.float(0.5, "線（束の一番上）からの幅 ×ATR", 0.05, 2.0, 0.05, group = g1)
+r_sp   = input.int(5, "2つのスイングの最小の間隔（本）", 1, 50, group = g1)
+r_gmax = input.int(60, "2つのスイングの最大の間隔（本）", 5, 300, group = g1)
+r_yL   = input.float(1.45, "1つ目のスイング：手前12本の上昇 ×ATR", 0.0, 5.0, 0.05, group = g1, tooltip = "小さすぎる高値・安値を除く")
+r_HL   = input.int(5, "1つ目のスイング：線を終値で越えられない本数", 1, 20, group = g1)
+r_age  = input.int(48, "最後のスイングからブレイクまでの最大の本数", 5, 300, group = g1)
+r_n    = input.int(160, "スイングを覚えておく最大の本数", 20, 400, group = g1)
+r_lock = input.int(12, "同じ向きのブレイクのあと、次を取らない本数", 0, 100, group = g1)
+r_gapA  = input.float(0.15, "窓：ブレイク足の始値が線をこれ×ATR 超えていたら「窓」", 0.0, 2.0, 0.05, group = g1)
+g2 = "1分足：エントリー（共通）"
+i_exec  = input.string("eq17", "1分足の執行", options = ["eq17", "v2.1", "v1.7"], group = g2, tooltip = "eq17＝1h と同じ v1.7 の EQ 検出を1分足に当て、確定から「きっかけを待つ時間」以内に同じ向きの1分足の EQ ブレイクが起きた足で入る（本人の案、2026-11-24）。v2.1＝docs/method/exec-1m-v2.md（本人の1分足の線の引き方から。2026-11-22）。v1.7＝EQ Break R6 v1.1 と同じ執行（下の「v1.7 の執行」の入力を使う）")
 i_win   = input.int(30, "きっかけを待つ時間（分）", 5, 120, group = g2)
+i_sepm  = input.int(3, "最初と最後のタッチの最小間隔（分）", 1, 30, group = g2, tooltip = "既定 3（第1.6版、本人の決定）。v2.1 でも、Equal の最初と最後のタッチの間隔に使う")
+i_gap   = input.bool(true, "1h のブレイク足が窓を開けて水準を越えていたら見送る", group = g2)
 g2b = "1分足：v2.1 の執行（a＝1分足の ATR(14)）"
 i_pre   = input.int(30, "M1 線を探す範囲（確定の何分前から）", 5, 120, group = g2b)
 i_v2tol = input.float(0.6, "M2 タッチの帯 ×a", 0.1, 3.0, 0.05, group = g2b)
@@ -31,22 +46,30 @@ i_v2bwin = input.float(2.0, "実体の線を探す幅 ×a", 0.1, 5.0, 0.1, group
 i_v2post = input.bool(false, "M4 確定後の再テストを求める", group = g2b, tooltip = "既定は求めない（本人：確定前にできた綺麗な線を確定後に抜けたら入る）")
 i_burst = input.float(5.0, "X8 きっかけの足の幅が ×a を超えたら見送り（0 で使わない）", 0.0, 20.0, 0.5, group = g2b)
 i_v2slb = input.float(0.3, "SL の余白 ×a（スプレッドの余白に足す）", 0.0, 3.0, 0.05, group = g2b)
-g2a = "1分足：v1.7 の執行（「1分足の執行」が v1.7 のとき）"
-i_look  = input.int(90, "構造を探す範囲（確定の何分前から）", 10, 240, group = g2a)
-i_form  = input.int(30, "構造の水準：終値で抜かれてから経っているべき時間（分）", 0, 120, group = g2a, tooltip = "終値で抜かれてから間もない水準（レンジの途中の小さな棚）は使わない。大きくすると、より大きな構造だけを使う")
-i_sepm  = input.int(3, "最初と最後のタッチの最小間隔（分）", 1, 30, group = g2, tooltip = "既定 3（第1.6版、本人の決定。第1.5版までは 2）")
-i_eqtol = input.float(0.10, "帯の幅 ×ATR(1h)", 0.0, 1.0, 0.01, group = g2a, tooltip = "水準の下、この幅に届いた足をタッチとする")
-i_eqdep = input.float(0.15, "構造の中の押しの最小の深さ ×ATR(1h)", 0.0, 2.0, 0.01, group = g2a)
-i_gap   = input.bool(true, "1h のブレイク足が窓を開けて水準を越えていたら見送る", group = g2)
-i_rt    = input.float(0.15, "再テスト：1h の水準の帯 ×ATR（0 で使わない）", 0.0, 1.0, 0.01, group = g2a, tooltip = "確定のあと、価格が 1h の水準のこの幅まで戻ったら、それより前に触れられたきりの1分足の構造は使わない（その高さの高値・安値が、戻ったあとにもう一度ある構造だけを使う）")
+g2e = "1分足：eq17 の執行（1h と同じ v1.7 の EQ 検出を1分足に。a＝1分足の ATR(14)）"
+e_k   = input.int(5, "山：左右の本数", 1, 10, group = g2e)
+e_n   = input.int(160, "さかのぼる本数", 20, 400, group = g2e)
+e_tol = input.float(0.15, "帯 ×a", 0.01, 2.0, 0.01, group = g2e, tooltip = "線の上下この幅に高値か実体の上端が入った足をタッチとし、終値が線＋この幅を越えた足をブレイクとする")
+e_dep = input.float(0.2, "離れた足：終値が線より ×a 以上下", 0.01, 3.0, 0.01, group = g2e)
+e_sep = input.int(2, "最初と最後のタッチの最小間隔（本）", 0, 50, group = g2e)
+e_rec = input.int(50, "最後のタッチからブレイクまでの最大の本数", 1, 200, group = g2e)
+e_clu = input.int(3, "訪問が1回のとき：タッチの足の最小の数", 1, 20, group = g2e)
+e_csp = input.int(4, "訪問が1回のとき：最初と最後のタッチの最小間隔（本）", 0, 50, group = g2e)
+g2c = "1分足：v1.7 の執行（R6 v1.1 と同じ）"
+i_look  = input.int(90, "構造を探す範囲（確定の何分前から）", 10, 240, group = g2c)
+i_form  = input.int(30, "構造の水準：終値で抜かれてから経っているべき時間（分）", 0, 120, group = g2c, tooltip = "終値で抜かれてから間もない水準（レンジの途中の小さな棚）は使わない。大きくすると、より大きな構造だけを使う")
+i_eqtol = input.float(0.10, "帯の幅 ×ATR(1h)", 0.0, 1.0, 0.01, group = g2c, tooltip = "水準の下、この幅に届いた足をタッチとする")
+i_eqdep = input.float(0.15, "構造の中の押しの最小の深さ ×ATR(1h)", 0.0, 2.0, 0.01, group = g2c)
+i_rt    = input.float(0.15, "再テスト：1h の水準の帯 ×ATR（0 で使わない）", 0.0, 1.0, 0.01, group = g2c, tooltip = "確定のあと、価格が 1h の水準のこの幅まで戻ったら、それより前に触れられたきりの1分足の構造は使わない（その高さの高値・安値が、戻ったあとにもう一度ある構造だけを使う）")
+i_slorg = input.string("structure", "SL の起点", options = ["structure", "first"], group = g2c, tooltip = "structure＝直近の押し安値・戻り高値（最後のタッチのまとまりの前）から、first＝構造の1つ目のタッチから")
 g3 = "SL・TP・管理"
-i_spread = input.float(0.0, "スプレッド（価格。0 なら 0.05×ATR で代用）", 0.0, group = g3)
-i_slorg = input.string("structure", "SL の起点", options = ["structure", "first"], group = g3, tooltip = "structure＝直近の押し安値・戻り高値（最後のタッチのまとまりの前）から、first＝構造の1つ目のタッチから")
+i_spread = input.float(0.0, "スプレッド（価格。0 なら銘柄ごとの既定）", 0.0, group = g3, tooltip = "0 のとき：EURUSD 0.00008、XAUUSD 0.35（研究と同じ。決定 No.17）、それ以外は 0.05×ATR")
 i_buf   = input.float(1.0, "SL・TP の余白（スプレッドの何倍）", 0.0, 5.0, 0.1, group = g3)
 i_rminc = input.float(4.0, "SL の最小の幅（スプレッドの何倍）", 0.0, 20.0, 0.5, group = g3)
 i_rmina = input.float(0.0, "SL の最小の幅 ×ATR", 0.0, 3.0, 0.05, group = g3)
-i_rrmin = input.float(1.1, "RR の下限", 0.1, 5.0, 0.1, group = g3, tooltip = "既定 1.1（本人の決定 X2-5。v1.7 の既定は 1.0）")
-i_tpmode = input.string("nearest", "TP", options = ["nearest", "next"], group = g3, tooltip = "nearest＝直近の 1h 水準だけ（RR 不足なら見送り）、next＝RR が足りる最初の水準まで先へ")
+i_rrmin = input.float(1.1, "RR の下限", 0.1, 5.0, 0.1, group = g3, tooltip = "既定 1.1（v2.1 の本人の決定 X2-5）。R6 v1.1 と同じにするなら 1.2")
+i_tpmax = input.float(3.0, "TP の上限 ×R（0 で使わない）", 0.0, 20.0, 0.5, group = g3, tooltip = "決めた TP がこれより遠ければ、入値＋この倍率×R にする")
+i_tpmode = input.string("next", "TP", options = ["nearest", "next"], group = g3, tooltip = "nearest＝直近の 1h 水準だけ（RR 不足なら見送り）、next＝RR が足りる最初の水準まで先へ")
 i_tpeq  = input.bool(true, "TP の候補に、過去の 1h の EQ の線（抜けたあとの線も）を加える", group = g3, tooltip = "RR が下限以上になる線だけを候補にする。入値のすぐ先にある線は、障害とみなさない")
 i_rrdef = input.float(2.0, "先に水準がない・遠すぎるときの TP ×R", 0.5, 10.0, 0.1, group = g3)
 i_rrfar = input.float(3.5, "直近の水準までの RR がこれを超えたら「遠すぎる」", 1.0, 20.0, 0.5, group = g3)
@@ -60,122 +83,258 @@ i_blk   = input.bool(true, "NY の見送り時間帯を使う", group = g4)
 i_blk0  = input.int(12, "見送り：開始（NY の時）", 0, 23, group = g4)
 i_blk1  = input.int(17, "見送り：終了（NY の時、含まない）", 1, 24, group = g4)
 i_maxL  = input.int(0, "表示する 1h の EQ の線の数（新しい順。0 ですべて）", 0, 200, group = g4, tooltip = "例：3 にすると、直近3本の Equal High/Low の線だけを残し、それより前の線・印・ラベルを消す")
-i_mark  = input.bool(true, "最初と最後のタッチに印を付ける", group = g4)
+i_mark  = input.bool(true, "2つのスイングに印を付ける", group = g4)
+i_cand  = input.bool(true, "まだブレイクされていない 1h の Equal（いちばん近いもの）を線で出す", group = g4)
 i_showSkip = input.bool(true, "見送りも表示する", group = g4)
 i_log   = input.bool(false, "検証用の記録を plot に出す", group = g4)
 
-// ───────────── 1h：EQ 水準の確定ブレイク（買い側の形で書き、売りは符号を反転した系列を渡す） ─────────────
-// タッチの足＝高値か実体の上端が、水準の帯（±そろう幅）にある足。離れた足＝終値が L − 押しの深さ 以下の足。空いた足＝高値が帯に届かない足。
-// 訪問＝離れた足のあとのタッチで始まり、そのあと離れた足が来て確定する。2回目からは、前のタッチのあとに空いた足も要る（となり合う足がそろうだけなら1回）。
-// 訪問の中に「反応の足」が1本もなければ数えない（第1.4版）。帯に触れたまま高値を切り下げていく足（下げの途中のヒゲ先）は反応ではない。
-// 形成の最初の足が帯の上から来ていたら（上から割ってきた動き）、空いた足が出るか、下で終えた足のあとに高値を切り上げて帯へ戻るまで、離れた足に数えない（第1.6版）。
-// EQ 水準＝確定した訪問が2回以上。または1回でも、タッチが i_clN 本以上で最初と最後が i_clS 本以上離れる（同じ高さで何本も止められている）。
-// 押しが来ないままブレイク足に届いた足（通過しただけの足）は数えない。低い水準から見て、訪問2回以上の水準を優先する。
-f_eq(float hi, float bt, float op, float cl, float a) =>
-    float bestL = na
-    int bestN = 0
-    int bestFirst = 0
-    int bestLast = 0
-    if not na(a) and cl > cl[1] and bar_index > i_n + i_k + 20
-        float tol = i_tol * a
-        float dep = i_dep * a
-        float loV = cl[1] - tol
-        float hiV = cl - tol
-        if hiV > loV
-            float[] cand = array.new_float()
-            for i = i_k + 1 to i_n
-                bool pw = true
-                bool pb = true
-                for j = 1 to i_k
-                    if hi[i] < hi[i + j] or hi[i] < hi[i - j]
-                        pw := false
-                    if bt[i] < bt[i + j] or bt[i] < bt[i - j]
-                        pb := false
-                if pw and i_line != "body" and hi[i] >= loV and hi[i] < hiV
-                    cand.push(hi[i])
-                if pb and i_line != "wick" and bt[i] >= loV and bt[i] < hiV
-                    cand.push(bt[i])
-            cand.sort(order.ascending)
-            int m = cand.size()
-            if m > 0
-                for c = 0 to m - 1
-                    float L = cand.get(c)
-                    int S0 = i_n
-                    for i = 1 to i_n
-                        if cl[i] > L + tol
-                            S0 := i - 1
-                            break
-                    if S0 >= 1
-                        float zone = L - tol
-                        float top = L + tol
-                        float thr = L - dep
-                        bool armed = false
-                        bool clr = true
-                        int cF = 0
-                        int cL = 0
-                        int cN = 0
-                        int nV = 0
-                        int firstOff = 0
-                        int lastOff = 0
-                        int v1N = 0
-                        bool prevT = false
-                        bool cR = false
-                        bool cross = i_cross and op[S0] > top    // 形成の最初の足が帯の上（ブレイク側）から来た（第1.6版）
-                        for i = S0 to 1
-                            if cross and hi[i] < zone            // (a) 帯から一度離れた
-                                cross := false
-                            else if cross and i < S0 and hi[i] >= zone and hi[i] >= hi[i + 1] and cl[i + 1] <= thr
-                                cross := false                   // (b) 下で終えた足のあと、高値を切り上げて帯へ戻ってきた
-                                armed := true
-                            bool away = cl[i] <= thr and not cross
-                            bool touch = (hi[i] >= zone and hi[i] <= top) or (bt[i] >= zone and bt[i] <= top)
-                            // 反応の足（第1.4版）：1本前の足も帯に触れていて、それより高値が低い足（帯に触れたまま高値を切り下げて離れていく足）は除く
-                            bool react = touch and not (prevT and hi[i] < hi[i + 1])
-                            if cF != 0
-                                if touch
-                                    cL := i
-                                    cN += 1
-                                    cR := cR or react
-                                if away
-                                    if cR      // 反応の足が1本もない訪問は数えない
-                                        nV += 1
-                                        if firstOff == 0
-                                            firstOff := cF
-                                        lastOff := cL
-                                        if nV == 1
-                                            v1N := cN
-                                    cF := 0
-                                    armed := true
-                            else if armed and touch
-                                if clr or nV == 0
-                                    cF := i
-                                    cL := i
-                                    cN := 1
-                                    cR := react
-                                else
-                                    lastOff := i
-                                    if nV == 1
-                                        v1N += 1
-                            else if away
-                                armed := true
-                            if touch
-                                clr := false
-                            else if hi[i] < zone
-                                clr := true
-                            prevT := touch
-                        bool okV = nV >= 2 or (nV == 1 and v1N >= i_clN and firstOff - lastOff >= i_clS)
-                        if okV and firstOff - lastOff >= i_sep and lastOff <= i_recent
-                            if bestN == 0 or (nV >= 2 and bestN < 2)
-                                bestL := L
-                                bestN := nV
-                                bestFirst := firstOff
-                                bestLast := lastOff
-                            if bestN >= 2
-                                break
-    bool gap = bestN > 0 and op > bestL + i_tol * a
-    [bestL, bestN, bestN > 0 ? time[bestFirst] : na, bestN > 0 ? time[bestLast] : na, gap]
+// ───────────── 1h：rebound-v6 の Equal High/Low と確定ブレイク（eq_rebound_v6.pine と同じ処理。1h の足で request.security の中で動かす） ─────────────
+const float EPS = 0.05
+const int GAP_MS = 6 * 3600 * 1000
 
-// TP 用の 1h の水準：確定した山（高値・実体の上端）で、その後の終値で越えられていないもの。終値より上の近い順に6つ（同じ値は1つにまとめる）
+type Sw
+    int p
+    float v
+    float a
+    float body
+    float yl
+    float mx
+    float mn
+    float mx4
+    int r = na
+    int nxt
+
+type RSt
+    array<Sw> pend
+    array<Sw> act
+    int lb = na
+    float ll = na
+
+type Res
+    float top
+    float bot
+    Sw a
+    Sw e
+
+float atrv = ta.sma(ta.tr(true), 14)
+
+// d = 1 は価格そのまま（上抜けの形）、d = -1 は上下を反転した価格。
+// 過去の値は組み込みの系列（open・high・low・close・time）からだけ取る（関数の中で自作の系列の過去を参照すると、TradingView では結果がずれた）
+fH(int d, int i) => d == 1 ? high[i] : -low[i]
+fL(int d, int i) => d == 1 ? low[i] : -high[i]
+fC(int d, int i) => d == 1 ? close[i] : -close[i]
+fG(int i) => time[i] - time[i + 1] > GAP_MS     // 週明けの窓の足
+fB(int d, int i) => fG(i) ? fC(d, i) : (d == 1 ? math.max(open[i], close[i]) : -math.min(open[i], close[i]))   // 実体の端（週明けの足は終値だけ）
+
+// 足 p（この足の r_k 本前）がスイングの候補か。候補なら Sw を返す
+fSwing(int d) =>
+    int b = bar_index
+    int p = b - r_k
+    int o = r_k
+    Sw res = na
+    float A = atrv[o + 1]
+    if p >= r_k + 1 and not na(A) and A > 0
+        float hp = fH(d, o)
+        float bp = fB(d, o)
+        bool pkH = true
+        bool pkB = true
+        for j = 1 to r_k
+            if fH(d, o + j) > hp or fH(d, o - j) > hp
+                pkH := false
+            if fB(d, o + j) > bp or fB(d, o - j) > bp
+                pkB := false
+        if pkH or pkB
+            int i0 = fG(o) ? p : p - 1
+            int i1 = fG(o - 1) ? p + 1 : p + 2
+            float v = -1e18
+            for j = i0 to i1 - 1
+                v := math.max(v, fB(d, b - j))
+            float mnl = 1e18
+            for j = math.max(p - r_ml, 0) to p
+                mnl := math.min(mnl, fL(d, b - j))
+            if hp - bp <= r_wm * A and v - bp <= r_os * A and mnl <= v - r_y * A
+                float mn12 = 1e18
+                for j = math.max(p - 12, 0) to p
+                    mn12 := math.min(mn12, fL(d, b - j))
+                float mx = -1e18
+                float mx4 = -1e18
+                if r_k >= 2
+                    for q = p + 1 to b - 1
+                        mx := math.max(mx, fC(d, b - q))
+                        if q <= p + r_HL - 1
+                            mx4 := math.max(mx4, fC(d, b - q))
+                res := Sw.new(p, v, A, bp, (v - mn12) / A, mx, 1e18, mx4, na, p + 1)
+    res
+
+// Equal の候補（束ごと）。needBreak のときは、この足の終値で線を越えたものだけ
+fPairs(array<Sw> act, int d, float A, bool needBreak) =>
+    int b = bar_index
+    array<Res> out = array.new<Res>()
+    array<Sw> live = array.new<Sw>()
+    array<float> vs = array.new<float>()
+    for s in act
+        if s.r < b
+            live.push(s)
+            vs.push(s.v)
+    int nl = live.size()
+    if nl >= 2
+        array<int> idx = vs.sort_indices(order.ascending)
+        float c0 = fC(d, 0)
+        float c1 = fC(d, 1)
+        int st = 0
+        for j = 1 to nl
+            bool cut = j == nl
+            if not cut
+                cut := live.get(idx.get(j)).v - live.get(idx.get(j - 1)).v > r_g * A
+            if cut
+                if j - st >= 2
+                    float top = live.get(idx.get(j - 1)).v
+                    bool okb = needBreak ? (c0 > top and c1 <= top + 0.3 * A) : c0 <= top + EPS * A
+                    if okb
+                        array<Sw> mem = array.new<Sw>()
+                        array<int> ps = array.new<int>()
+                        float bot = top
+                        for t = st to j - 1
+                            Sw s = live.get(idx.get(t))
+                            if top - s.v <= r_w * A
+                                mem.push(s)
+                                ps.push(s.p)
+                                bot := math.min(bot, s.v)
+                        array<int> pidx = ps.sort_indices(order.ascending)
+                        int nm = mem.size()
+                        Sw pa = na
+                        Sw pe = na
+                        float pg = na
+                        for u = 0 to nm - 1
+                            Sw a = mem.get(pidx.get(u))
+                            if a.yl >= r_yL and a.mx4 <= a.v + EPS * a.a and a.mx <= top + EPS * A and u + 1 <= nm - 1
+                                for z = u + 1 to nm - 1
+                                    Sw e = mem.get(pidx.get(z))
+                                    int dp = e.p - a.p
+                                    if dp >= r_sp and dp <= r_gmax and a.r <= e.p and b - e.p <= r_age
+                                        float gap = math.abs(a.body - e.body)
+                                        if na(pg) or gap <= pg
+                                            pa := a
+                                            pe := e
+                                            pg := gap
+                        if not na(pa)
+                            out.push(Res.new(top, bot, pa, pe))
+                st := j
+    out
+
+fRemoveP(array<Sw> arr, int p) =>
+    if arr.size() > 0
+        for i = arr.size() - 1 to 0
+            if arr.get(i).p == p
+                arr.remove(i)
+
+// 1本分の処理。ブレイクがあれば Res を返す
+fStep(RSt st, int d) =>
+    int b = bar_index
+    Res ev = na
+    // 1) スイングの候補を登録
+    Sw ns = fSwing(d)
+    if not na(ns)
+        st.pend.push(ns)
+    // 2) 反発の確定待ちを進める
+    int i = 0
+    while i < st.pend.size()
+        Sw s = st.pend.get(i)
+        bool dead = false
+        for q = s.nxt to b
+            if q > s.p + r_m
+                dead := true
+                break
+            float cq = fC(d, b - q)
+            if cq > s.v + EPS * s.a
+                dead := true
+                break
+            s.mn := math.min(s.mn, cq)
+            if cq <= s.v - r_x * s.a or (q >= s.p + r_H - 1 and s.mn <= s.v - r_x2 * s.a)
+                s.r := q
+                break
+        s.nxt := b + 1
+        if not na(s.r)
+            st.act.push(s)
+            st.pend.remove(i)
+        else if dead
+            st.pend.remove(i)
+        else
+            i += 1
+    // 3) 使えなくなったスイングを外し、ブレイクを判定
+    float A = atrv[1]
+    if not na(A)
+        if st.act.size() > 0
+            for j = st.act.size() - 1 to 0
+                Sw s = st.act.get(j)
+                if s.r < b and (b - s.p > r_n or s.mx > s.v + 0.3 * math.max(A, s.a))
+                    st.act.remove(j)
+        if fC(d, 0) > fC(d, 1)
+            array<Res> cs = fPairs(st.act, d, A, true)
+            Res best = na
+            for r in cs
+                if na(best) or r.top < best.top
+                    best := r
+            if not na(best)
+                bool locked = false
+                if r_lock > 0 and not na(st.lb) and b - st.lb <= r_lock
+                    bool back = false
+                    if st.lb + 1 <= b - 1
+                        for z = st.lb + 1 to b - 1
+                            if fC(d, b - z) < st.ll
+                                back := true
+                    locked := not back
+                if not locked
+                    st.lb := b
+                    st.ll := best.top
+                    ev := best
+                    fRemoveP(st.act, best.a.p)
+                    fRemoveP(st.act, best.e.p)
+    // 4) この足の終値を、各スイングのその後の最高の終値に入れる
+    float c0 = fC(d, 0)
+    for s in st.act
+        if b > s.p
+            s.mx := math.max(s.mx, c0)
+            if b <= s.p + r_HL - 1
+                s.mx4 := math.max(s.mx4, c0)
+    for s in st.pend
+        if b > s.p
+            s.mx := math.max(s.mx, c0)
+            if b <= s.p + r_HL - 1
+                s.mx4 := math.max(s.mx4, c0)
+    ev
+
+// 1h の足ごとに進め、ブレイクがあれば線の値・2つのスイングの時刻・窓を返す。まだブレイクされていない一番近い線も返す（表示用）
+f_reb() =>
+    var RSt su = RSt.new(array.new<Sw>(), array.new<Sw>())
+    var RSt sd = RSt.new(array.new<Sw>(), array.new<Sw>())
+    Res eu = fStep(su, 1)
+    Res ed = fStep(sd, -1)
+    float A = atrv[1]
+    float LL = na(eu) ? na : eu.top
+    float LS = na(ed) ? na : -ed.top
+    int t1L = na(eu) ? na : time[bar_index - eu.a.p]
+    int t2L = na(eu) ? na : time[bar_index - eu.e.p]
+    int t1S = na(ed) ? na : time[bar_index - ed.a.p]
+    int t2S = na(ed) ? na : time[bar_index - ed.e.p]
+    bool gL = not na(eu) and open > LL + r_gapA * A
+    bool gS = not na(ed) and open < LS - r_gapA * A
+    float cU = na
+    int cUt = na
+    float cD = na
+    int cDt = na
+    if not na(A)
+        for r in fPairs(su.act, 1, A, false)
+            if na(cU) or r.top < cU
+                cU := r.top
+                cUt := time[bar_index - r.a.p]
+        for r in fPairs(sd.act, -1, A, false)
+            if na(cD) or -r.top > cD
+                cD := -r.top
+                cDt := time[bar_index - r.a.p]
+    [LL, t1L, t2L, gL, LS, t1S, t2S, gS, cU, cUt, cD, cDt]
+
+// TP 用の 1h の水準：確定した山（高値・実体の上端）で、その後の終値で越えられていないもの。終値より上の近い順に20（同じ値は1つにまとめる。10 では XAUUSD で TP の水準を取りこぼすことがあった）
 f_levels(float hi, float bt, float cl) =>
     float[] lv = array.new_float()
     float runC = cl
@@ -200,19 +359,18 @@ f_levels(float hi, float bt, float cl) =>
             u.push(v)
     lv := u
     int n = lv.size()
-    [n > 0 ? lv.get(0) : na, n > 1 ? lv.get(1) : na, n > 2 ? lv.get(2) : na, n > 3 ? lv.get(3) : na, n > 4 ? lv.get(4) : na, n > 5 ? lv.get(5) : na]
+    [n > 0 ? lv.get(0) : na, n > 1 ? lv.get(1) : na, n > 2 ? lv.get(2) : na, n > 3 ? lv.get(3) : na, n > 4 ? lv.get(4) : na, n > 5 ? lv.get(5) : na, n > 6 ? lv.get(6) : na, n > 7 ? lv.get(7) : na, n > 8 ? lv.get(8) : na, n > 9 ? lv.get(9) : na, n > 10 ? lv.get(10) : na, n > 11 ? lv.get(11) : na, n > 12 ? lv.get(12) : na, n > 13 ? lv.get(13) : na, n > 14 ? lv.get(14) : na, n > 15 ? lv.get(15) : na, n > 16 ? lv.get(16) : na, n > 17 ? lv.get(17) : na, n > 18 ? lv.get(18) : na, n > 19 ? lv.get(19) : na]
 
 f_htf() =>
     float a = ta.sma(ta.tr, 14)[1]
     float btU = math.max(open, close)
     float btD = -math.min(open, close)
-    [LL, nL, t1L, t2L, gL] = f_eq(high, btU, open, close, a)
-    [LS, nS, t1S, t2S, gS] = f_eq(-low, btD, -open, -close, a)
-    [u1, u2, u3, u4, u5, u6] = f_levels(high, btU, close)
-    [d1, d2, d3, d4, d5, d6] = f_levels(-low, btD, -close)
-    [LL, nL, t1L, t2L, gL, -LS, nS, t1S, t2S, gS, a, high, low, close, u1, u2, u3, u4, u5, u6, -d1, -d2, -d3, -d4, -d5, -d6]
+    [LL, t1L, t2L, gL, LS, t1S, t2S, gS, cU, cUt, cD, cDt] = f_reb()
+    [u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13, u14, u15, u16, u17, u18, u19, u20] = f_levels(high, btU, close)
+    [d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15, d16, d17, d18, d19, d20] = f_levels(-low, btD, -close)
+    [LL, na(LL) ? 0 : 2, t1L, t2L, gL, LS, na(LS) ? 0 : 2, t1S, t2S, gS, a, high, low, close, u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13, u14, u15, u16, u17, u18, u19, u20, -d1, -d2, -d3, -d4, -d5, -d6, -d7, -d8, -d9, -d10, -d11, -d12, -d13, -d14, -d15, -d16, -d17, -d18, -d19, -d20, cU, cUt, cD, cDt, time]
 
-[hLL, hNL, hT1L, hT2L, hGL, hLS, hNS, hT1S, hT2S, hGS, hA, hHi, hLo, hCl, hU1, hU2, hU3, hU4, hU5, hU6, hD1, hD2, hD3, hD4, hD5, hD6] = request.security(syminfo.tickerid, "60", f_htf(), lookahead = barmerge.lookahead_off)
+[hLL, hNL, hT1L, hT2L, hGL, hLS, hNS, hT1S, hT2S, hGS, hA, hHi, hLo, hCl, hU1, hU2, hU3, hU4, hU5, hU6, hU7, hU8, hU9, hU10, hU11, hU12, hU13, hU14, hU15, hU16, hU17, hU18, hU19, hU20, hD1, hD2, hD3, hD4, hD5, hD6, hD7, hD8, hD9, hD10, hD11, hD12, hD13, hD14, hD15, hD16, hD17, hD18, hD19, hD20, hCU, hCUt, hCD, hCDt, hTb] = request.security(syminfo.tickerid, "60", f_htf(), lookahead = barmerge.lookahead_off)
 
 // ───────────── 1分足のデータ（チャートが1分足より長ければ、足の中の1分足を読む） ─────────────
 bool isLtf = timeframe.in_seconds() < 3600   // 1h 以上のチャートでは、1h の水準の線だけを描く（執行は動かさない）
@@ -226,10 +384,11 @@ int stepMs = (isLtf and timeframe.in_seconds() > 60 ? 60 : timeframe.in_seconds(
 float pLL = hLL[1], float pLS = hLS[1], float pA = hA[1], float pHi = hHi[1], float pLo = hLo[1], float pCl = hCl[1]
 int pNL = hNL[1], int pNS = hNS[1], int pT1L = hT1L[1], int pT2L = hT2L[1], int pT1S = hT1S[1], int pT2S = hT2S[1]
 bool pGL = hGL[1], bool pGS = hGS[1]
-float pU1 = hU1[1], float pU2 = hU2[1], float pU3 = hU3[1], float pU4 = hU4[1], float pU5 = hU5[1], float pU6 = hU6[1]
-float pD1 = hD1[1], float pD2 = hD2[1], float pD3 = hD3[1], float pD4 = hD4[1], float pD5 = hD5[1], float pD6 = hD6[1]
+int pT0 = na(hTb[1]) ? time : hTb[1] + 3600000      // 確定時刻＝ブレイク足の始まり＋1時間（研究の t0 と同じ。週明けや欠けた足でも同じ時刻から数える）
+float[] pU = array.from(hU1[1], hU2[1], hU3[1], hU4[1], hU5[1], hU6[1], hU7[1], hU8[1], hU9[1], hU10[1], hU11[1], hU12[1], hU13[1], hU14[1], hU15[1], hU16[1], hU17[1], hU18[1], hU19[1], hU20[1])
+float[] pD = array.from(hD1[1], hD2[1], hD3[1], hD4[1], hD5[1], hD6[1], hD7[1], hD8[1], hD9[1], hD10[1], hD11[1], hD12[1], hD13[1], hD14[1], hD15[1], hD16[1], hD17[1], hD18[1], hD19[1], hD20[1])
 
-// ───────────── 1分足の執行 v2.1：線の判定（買いの形。売りは符号を反転した配列を渡す） ─────────────
+// ───────────── 1分足の執行 v2.1：線の判定（買いの形。売りは符号を反転した配列を渡す。eq_break_exec_v21.pine と同じ） ─────────────
 // x の高さが Equal Highs かを調べる。返り値 [そろう足の数, 最初のタッチ]（だめなら [0, -1]）。
 // 形成：x を終値で上に抜いた最後の足の次から。タッチ：ref（ヒゲ先なら高値、実体なら実体の上端）が x − tol 以上（実体は x 以下も）。
 // pH0・pB0：範囲の1本前の足の高値・実体の上端（なければ na）。
@@ -277,6 +436,115 @@ f_chk21(float[] wH, float[] wB, float[] wL, float[] wC, int n, float x, bool use
     bool ok = cnt >= 2 and tL - tF >= sep and vis >= 2 and okPost
     [ok ? cnt : 0, ok ? tF : -1]
 
+// ───────────── 1分足の執行 eq17：1分足に 1h と同じ v1.7 の EQ 検出を当てる（買いの形。src/breakout/eqlevel.py の break_at・visits と同じ判定） ─────────────
+// 配列の最後（m−1）が判定する足 b。b が EQ の確定ブレイクなら [線, 最初のタッチ]、でなければ [na, -1]。
+// 山：左右 k 本のどれ以上でもある高値・実体の上端（右の k 本が b の前にそろうもの）。候補：b−1 の終値−帯 以上、b の終値−帯 未満の山の値。
+// 訪問：visits と同じ（タッチ＝高値か実体の上端が帯の中、離れた足＝終値が線−dep 以下、空いた足＝高値が帯の下、横切ってきた動きは数えない）。
+// 低い線から試し、訪問2回以上の線を優先（なければ、タッチの足が clu 本以上・cspan 本以上にわたる1回の訪問の線）。
+f_eq17(float[] H, float[] B, float[] C, float[] O, int m, float a, int k, int N, float tolm, float depm, int sepb, int recent, int clu, int cspan) =>
+    int b = m - 1
+    float best = na
+    int bestF = -1
+    int bestV = 0
+    if a > 0 and b >= 1 and C.get(b) > C.get(b - 1)
+        float tol = tolm * a
+        float dep = depm * a
+        float lo = C.get(b - 1) - tol
+        float hi = C.get(b) - tol
+        if hi > lo
+            int w0 = math.max(b - N, 0)
+            float[] cand = array.new_float()
+            if b - k - 1 >= w0
+                for q = w0 to b - k - 1
+                    if q >= k
+                        bool pkH = true
+                        bool pkB = true
+                        for j = 1 to k
+                            if H.get(q) < H.get(q - j) or H.get(q) < H.get(q + j)
+                                pkH := false
+                            if B.get(q) < B.get(q - j) or B.get(q) < B.get(q + j)
+                                pkB := false
+                        if pkH and H.get(q) >= lo and H.get(q) < hi
+                            cand.push(H.get(q))
+                        if pkB and B.get(q) >= lo and B.get(q) < hi
+                            cand.push(B.get(q))
+            cand.sort(order.ascending)
+            float prevL = na
+            for L in cand
+                if bestV >= 2
+                    break
+                if not na(prevL) and L == prevL
+                    continue
+                prevL := L
+                // 形成の始まり：線＋帯を終値で上に越えた最後の足の次
+                int start = w0
+                for i = b - 1 to w0
+                    if C.get(i) > L + tol
+                        start := i + 1
+                        break
+                float zone = L - tol
+                float top = L + tol
+                float thr = L - dep
+                int[] vF = array.new_int()
+                int[] vL = array.new_int()
+                int[] vC = array.new_int()
+                int cF = -1
+                int cL = -1
+                int cC = 0
+                bool cR = false
+                bool armed = false
+                bool clear = true
+                bool prev = false
+                bool cross = O.get(start) > top
+                if start <= b - 1
+                    for q = start to b - 1
+                        float hq = H.get(q)
+                        if cross and hq < zone
+                            cross := false
+                        else if cross and q > start and hq >= zone and hq >= H.get(q - 1) and C.get(q - 1) <= thr
+                            cross := false
+                            armed := true
+                        bool away = C.get(q) <= thr and not cross
+                        bool wick = zone <= hq and hq <= top
+                        bool touch = wick or (zone <= B.get(q) and B.get(q) <= top)
+                        bool react = touch and not (prev and q > 0 and hq < H.get(math.max(q - 1, 0)))
+                        if cF >= 0
+                            if touch
+                                cL := q
+                                cC += 1
+                                cR := cR or react
+                            if away
+                                if cR
+                                    vF.push(cF)
+                                    vL.push(cL)
+                                    vC.push(cC)
+                                cF := -1
+                                armed := true
+                        else if armed and touch
+                            if clear or vF.size() == 0
+                                cF := q
+                                cL := q
+                                cC := 1
+                                cR := react
+                            else
+                                vL.set(vL.size() - 1, q)
+                                vC.set(vC.size() - 1, vC.last() + 1)
+                        else if away
+                            armed := true
+                        if touch
+                            clear := false
+                        else if hq < zone
+                            clear := true
+                        prev := touch
+                int nv = vF.size()
+                if nv > 0
+                    bool ok = not (nv < 2 and (vC.get(0) < clu or vL.get(0) - vF.get(0) < cspan)) and vL.last() - vF.get(0) >= sepb and b - vL.last() <= recent
+                    if ok and (na(best) or (nv >= 2 and bestV < 2))
+                        best := L
+                        bestF := vF.get(0)
+                        bestV := nv
+    [best, bestF]
+
 // ───────────── 状態 ─────────────
 type St
     int dir = 0          // 待っている向き（0 なら待っていない）
@@ -309,7 +577,10 @@ type St
     int prevLoT = na
     int firstT = na      // 読んだ最初の1分足
     int lastT = na       // 最後に処理した1分足（同じ足を2度処理しない）
-    int rtT = na         // 確定のあとで、1h の水準の帯に戻った最後の1分足（再テスト）
+    int rtT = na         // 確定のあとで、1h の水準の帯に戻った最後の1分足（再テスト。v1.7 の執行だけ）
+    float sp = 0.0       // 取引のスプレッド（売りは ask で決済を判定する）
+    int tt0 = na         // 取引のもとになったブレイクの確定時刻（保有の期限はここから数える）
+    float lastC = na     // 1本前の1分足の終値
 
 var St S = St.new()
 var int[] bT = array.new_int(), var float[] bO = array.new_float(), var float[] bH = array.new_float(), var float[] bL = array.new_float(), var float[] bC = array.new_float()
@@ -359,7 +630,7 @@ f_step(int t, float o, float h, float l, float c) =>
     // 2) きっかけを待つ
     if S.dir != 0 and S.tDir == 0
         int d = S.dir
-        float spread = i_spread > 0 ? i_spread : 0.05 * S.A
+        float spread = i_spread > 0 ? i_spread : str.contains(syminfo.ticker, "EURUSD") ? 0.00008 : str.contains(syminfo.ticker, "XAUUSD") ? 0.35 : 0.05 * S.A
         float buf = i_buf * spread
         float rmin = math.max(i_rminc * spread, i_rmina * S.A)
         if t >= S.t0 + i_win * 60000
@@ -375,6 +646,7 @@ f_step(int t, float o, float h, float l, float c) =>
         else
             // 範囲（確定の i_look 分前から〔v2.1 は i_pre 分前から〕、いまの足の前まで）を、買いの形にそろえて取り出す
             bool v21 = i_exec == "v2.1"
+            bool e17 = i_exec == "eq17"
             float Lv = d * S.L
             int tLo = S.t0 - (v21 ? i_pre : i_look) * 60000
             int nB = bT.size()
@@ -451,7 +723,7 @@ f_step(int t, float o, float h, float l, float c) =>
                 sH.sort(order.descending)
                 // 候補＝範囲の中の高値（高い順）。条件を満たす最初の水準＝レンジの端（v1.7 の執行のときだけ）
                 for p = 0 to n - 1
-                    if v21
+                    if v21 or e17
                         break
                     float L = sH.get(p)
                     if L < ref
@@ -503,20 +775,45 @@ f_step(int t, float o, float h, float l, float c) =>
                         b1 := i0 + tF
                         org := i0 + (og >= 0 ? og : tF)
                         break
+            if e17 and not na(a1) and a1 > 0
+                // eq17：いまの足（b）が、1分足の v1.7 の EQ の確定ブレイクか（さかのぼる本数＋山の本数＋5本を読む）
+                int s = math.max(0, nB - e_n - e_k - 5)
+                int m = nB - s + 1
+                float[] eH = array.new_float(m), float[] eB = array.new_float(m), float[] eC = array.new_float(m), float[] eO = array.new_float(m)
+                for i = 0 to m - 1
+                    float qo = o
+                    float qh = h
+                    float ql = l
+                    float qc = c
+                    if i < m - 1
+                        qo := bO.get(s + i)
+                        qh := bH.get(s + i)
+                        ql := bL.get(s + i)
+                        qc := bC.get(s + i)
+                    eH.set(i, d == 1 ? qh : -ql)
+                    eB.set(i, d == 1 ? math.max(qo, qc) : -math.min(qo, qc))
+                    eC.set(i, d * qc)
+                    eO.set(i, d * qo)
+                [eL, eF] = f_eq17(eH, eB, eC, eO, m, a1, e_k, e_n, e_tol, e_dep, e_sep, e_rec, e_clu, e_csp)
+                if not na(eL)
+                    lvl := eL
+                    b1 := s + eF
+                    org := b1
+                    bw := math.max(spread, e_tol * a1)
             if not na(lvl)
                 S.seen := true
                 float cc = d * c
-                bool burst = v21 and i_burst > 0 and cc > lvl and (h - l) > i_burst * a1
+                bool burst = (v21 or e17) and i_burst > 0 and cc > lvl and (h - l) > i_burst * a1
                 if burst
                     S.nSkip += 1
-                    f_log(S.t0, d * 11, d * cc, na, na, S.L)
+                    f_log(S.t0, d * 13, d * cc, na, na, S.L)
                     f_note(t, d == 1 ? h : l, "見送り：急変（足の幅 " + str.tostring((h - l) / a1, "#.#") + "a）", cMute, d == 1)
                     S.dir := 0
                 else if cc > lvl
-                    float entry = cc
+                    float entry = cc + (d == 1 ? spread : 0.0)     // 買いは ask で入る（Python の simulate と同じ）
                     float s1 = d == 1 ? l : -h
-                    if v21
-                        // v2.1：きっかけの直前の、いちばん新しい1分足の谷（左右2本。右の2本目はいまの足でもよい）
+                    if v21 or e17
+                        // v2.1・eq17：きっかけの直前の、いちばん新しい1分足の谷（左右2本。右の2本目はいまの足でもよい）
                         float org2 = na
                         int qq = nB - 2
                         while qq > b1 and na(org2)
@@ -597,6 +894,10 @@ f_step(int t, float o, float h, float l, float c) =>
                                     break
                             if na(tp)
                                 tp := up.get(up.size() - 1) - buf
+                        bool capped = false
+                        if i_tpmax > 0 and (tp - entry) / R > i_tpmax
+                            tp := entry + i_tpmax * R
+                            capped := true
                         float rr = (tp - entry) / R
                         // 構造の線（最初のタッチから、抜けた足まで）
                         line.new(bT.get(b1), d * lvl, t, d * lvl, xloc = xloc.bar_time, color = color.new(color.blue, 0), width = 2)
@@ -612,33 +913,37 @@ f_step(int t, float o, float h, float l, float c) =>
                             S.tp := d * tp
                             S.cur := S.sl
                             S.tT := t
+                            S.tt0 := S.t0
+                            S.sp := spread
                             S.mfe := 0.0
                             f_log(S.t0, d * 1, S.entry, S.sl, S.tp, S.L)
                             S.bSL := box.new(t, S.entry, t + stepMs, S.sl, xloc = xloc.bar_time, border_color = na, bgcolor = color.new(color.red, 82))
                             S.bTP := box.new(t, S.tp, t + stepMs, S.entry, xloc = xloc.bar_time, border_color = na, bgcolor = color.new(color.teal, 82))
-                            label.new(t, S.sl, (d == 1 ? "BUY " : "SELL ") + str.tostring(S.entry, format.mintick) + "\nSL " + str.tostring(S.sl, format.mintick) + "（" + slType + "）\nTP " + str.tostring(S.tp, format.mintick) + (nearIsEq ? "（EQ の線）" : "") + "・RR " + str.tostring(rr, "#.##") + "\n確定から " + str.tostring((t + stepMs - S.t0) / 60000, "#") + "分", xloc = xloc.bar_time, style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(d == 1 ? cUp : cDn, 80), textcolor = d == 1 ? cUp : cDn, size = size.small)
+                            label.new(t, S.sl, (d == 1 ? "BUY " : "SELL ") + str.tostring(S.entry, format.mintick) + "\nSL " + str.tostring(S.sl, format.mintick) + "（" + slType + "）\nTP " + str.tostring(S.tp, format.mintick) + (capped ? "（上限）" : nearIsEq ? "（EQ の線）" : "") + "・RR " + str.tostring(rr, "#.##") + "\n確定から " + str.tostring((t + stepMs - S.t0) / 60000, "#") + "分", xloc = xloc.bar_time, style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(d == 1 ? cUp : cDn, 80), textcolor = d == 1 ? cUp : cDn, size = size.small)
                             alert((d == 1 ? "BUY " : "SELL ") + syminfo.ticker + " entry " + str.tostring(S.entry, format.mintick) + " SL " + str.tostring(S.sl, format.mintick) + " TP " + str.tostring(S.tp, format.mintick), alert.freq_once_per_bar_close)
                             S.dir := 0
 
-    // 3) 取引の管理（入った足の次から）
+    // 3) 取引の管理（入った足の次から）。Python の simulate と同じ順：期限 → SL → TP → 含み益の更新
     if S.tDir != 0 and t > S.tT
         float R = math.abs(S.entry - S.sl)
-        bool hitSL = S.tDir == 1 ? l <= S.cur : h >= S.cur
-        bool hitTP = S.tDir == 1 ? h >= S.tp : l <= S.tp
-        bool expired = t >= S.tT + i_hold * 3600000
+        float ex = S.tDir == 1 ? 0.0 : S.sp            // 売りは ask（＝bid＋スプレッド）で決済を判定する
+        bool expired = t >= S.tt0 + i_hold * 3600000
+        bool hitSL = S.tDir == 1 ? l <= S.cur : h + ex >= S.cur
+        bool hitTP = S.tDir == 1 ? h >= S.tp : l + ex <= S.tp
         float outR = na
         string res = ""
-        if hitSL
-            outR := S.tDir * (S.cur - S.entry) / R
+        if expired
+            outR := S.tDir * (S.lastC + ex - S.entry) / R    // 期限の直前の足の終値
+            res := "期限"
+        else if hitSL
+            float fill = S.tDir == 1 ? math.min(S.cur, o) : math.max(S.cur, o + ex)   // 窓で越えたら始値
+            outR := S.tDir * (fill - S.entry) / R
             res := S.cur == S.sl ? "SL" : "BE"
         else if hitTP
             outR := S.tDir * (S.tp - S.entry) / R
             res := "TP"
-        else if expired
-            outR := S.tDir * (c - S.entry) / R
-            res := "期限"
         else
-            S.mfe := math.max(S.mfe, S.tDir * ((S.tDir == 1 ? h : l) - S.entry) / R)
+            S.mfe := math.max(S.mfe, S.tDir * ((S.tDir == 1 ? h : l + ex) - S.entry) / R)
             if i_be > 0 and S.mfe >= i_be
                 S.cur := S.entry
         box.set_right(S.bSL, t + stepMs)
@@ -658,10 +963,11 @@ f_step(int t, float o, float h, float l, float c) =>
             label.new(t, S.tDir == 1 ? h : l, res + " " + str.tostring(outR, "+#.##;-#.##") + "R", xloc = xloc.bar_time, style = S.tDir == 1 ? label.style_label_down : label.style_label_up, color = color.new(outR > 0 ? color.teal : outR < 0 ? color.red : color.gray, 70), textcolor = color.white, size = size.small)
             S.tDir := 0
 
-    // 再テスト：待っているあいだに、1h の水準の帯へ戻った足（次の足から使う）
+    // 再テスト：待っているあいだに、1h の水準の帯へ戻った足（次の足から使う。v1.7 の執行だけ）
     if i_exec == "v1.7" and i_rt > 0 and S.dir != 0 and S.tDir == 0 and t >= S.t0 and (S.dir == 1 ? l <= S.L + i_rt * S.A : h >= S.L - i_rt * S.A)
         S.rtT := t
     // いまの足を、範囲に加える
+    S.lastC := c
     bT.push(t), bO.push(o), bH.push(h), bL.push(l), bC.push(c)
     if bT.size() > 600
         bT.shift(), bO.shift(), bH.shift(), bL.shift(), bC.shift()
@@ -685,7 +991,7 @@ if barstate.isconfirmed
         int d = not na(pLL) ? 1 : not na(pLS) ? -1 : 0
         if d != 0
             float L = d == 1 ? pLL : pLS
-            int hr = hour(time, "America/New_York")
+            int hr = hour(pT0, "America/New_York")
             bool blocked = i_blk and (i_blk0 <= i_blk1 ? (hr >= i_blk0 and hr < i_blk1) : (hr >= i_blk0 or hr < i_blk1))
             bool gap = i_gap and (d == 1 ? pGL : pGS)
             int tF = d == 1 ? pT1L : pT1S
@@ -697,7 +1003,13 @@ if barstate.isconfirmed
             dM2.push(i_mark ? label.new(tZ, L, "", xloc = xloc.bar_time, style = label.style_circle, color = d == 1 ? cUp : cDn, size = size.tiny) : label(na))
             string why = blocked ? "時間帯" : gap ? "窓" : ""
             bool canTrade = why == "" and isLtf and S.tDir == 0
-            string txt = (d == 1 ? "1h EQH ブレイク" : "1h EQL ブレイク") + "\n訪問 " + str.tostring(nTouch) + "・" + str.format_time(tF, "MM-dd HH:mm", syminfo.timezone) + " から" + (why != "" ? "\n見送り：" + why : "")
+            if why == "" and isLtf and S.tDir != 0         // 取引中に来たブレイク（1つずつしか持たない。Python は別々に計算する）
+                S.nSkip += 1
+                f_log(pT0, d * 11, na, na, na, L)
+            if canTrade and S.dir != 0                     // きっかけを待っているあいだに次のブレイク：前のものは置き換える
+                S.nSkip += 1
+                f_log(S.t0, S.dir * 12, na, na, na, S.L)
+            string txt = (d == 1 ? "1h EQH ブレイク" : "1h EQL ブレイク") + "\nスイング " + str.format_time(tF, "MM-dd HH:mm", syminfo.timezone) + "・" + str.format_time(tZ, "MM-dd HH:mm", syminfo.timezone) + (why != "" ? "\n見送り：" + why : "")
             color cc = why != "" ? cMute : d == 1 ? cUp : cDn
             dTxt.push(label.new(bar_index, d == 1 ? low : high, txt, style = d == 1 ? label.style_label_up : label.style_label_down, color = color.new(cc, 80), textcolor = cc, size = size.small))
             if i_maxL > 0
@@ -709,20 +1021,18 @@ if barstate.isconfirmed
             if why != ""
                 if isLtf
                     S.nSkip += 1
-                f_log(time, d * (blocked ? 9 : 10), na, na, na, L)
+                f_log(pT0, d * (blocked ? 9 : 10), na, na, na, L)
             else if canTrade
                 S.dir := d
                 S.L := L
                 S.A := pA
                 S.neg := d == 1 ? pLo : pHi
-                S.t0 := time
+                S.t0 := pT0
                 S.seen := false
                 S.rtT := na
                 sLv.clear()
-                if d == 1
-                    sLv.push(pU1), sLv.push(pU2), sLv.push(pU3), sLv.push(pU4), sLv.push(pU5), sLv.push(pU6)
-                else
-                    sLv.push(pD1), sLv.push(pD2), sLv.push(pD3), sLv.push(pD4), sLv.push(pD5), sLv.push(pD6)
+                for v in (d == 1 ? pU : pD)
+                    sLv.push(v)
                 sLvE.clear()
                 if eqL.size() > 0
                     for i = 0 to eqL.size() - 1
@@ -746,7 +1056,7 @@ if barstate.isconfirmed
 var table tb = table.new(position.top_right, 2, 7, border_width = 1)
 if barstate.islast
     int nT = S.nWin + S.nLoss + S.nBE + S.nExp
-    table.cell(tb, 0, 0, "EQ Break v1.7 / 執行 " + i_exec, text_size = size.small, bgcolor = color.new(color.gray, 80))
+    table.cell(tb, 0, 0, "EQ Break R6 / 執行 " + i_exec, text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 1, 0, "読み込んだ範囲", text_size = size.small, bgcolor = color.new(color.gray, 80))
     table.cell(tb, 0, 1, "取引", text_size = size.small), table.cell(tb, 1, 1, str.tostring(nT), text_size = size.small)
     table.cell(tb, 0, 2, "TP／SL／BE／期限", text_size = size.small), table.cell(tb, 1, 2, str.tostring(S.nWin) + "／" + str.tostring(S.nLoss) + "／" + str.tostring(S.nBE) + "／" + str.tostring(S.nExp), text_size = size.small)
@@ -755,10 +1065,10 @@ if barstate.islast
     table.cell(tb, 0, 5, "コスト", text_size = size.small), table.cell(tb, 1, 5, "含まない", text_size = size.small)
     table.cell(tb, 0, 6, "1分足の執行", text_size = size.small), table.cell(tb, 1, 6, not isLtf ? "1h 以上では動かさない（1分足のチャートで見る）" : na(S.firstT) ? "1分足を読めない（リプレイでは1分足のチャートで見る）" : str.format_time(S.firstT, "MM-dd HH:mm", syminfo.timezone) + " から" + (is1m ? "（チャートの足）" : ""), text_size = size.small)
 
-alertcondition(newHour and not na(pLL), "1h EQH 上抜け", "1h Equal Highs を実体で上抜け")
-alertcondition(newHour and not na(pLS), "1h EQL 下抜け", "1h Equal Lows を実体で下抜け")
+alertcondition(newHour and not na(pLL), "1h EQH 上抜け", "1h Equal High（rebound-v6）を終値で上抜け")
+alertcondition(newHour and not na(pLS), "1h EQL 下抜け", "1h Equal Low（rebound-v6）を終値で下抜け")
 
-// 検証用：最後の 48 本に、新しい順の記録を1本に1件ずつ出す（code：±1 取引、±4 RR不足、±5 SL近すぎ、±6 否定、±7 構造なし、±8 タイムアウト、±9 時間帯、±10 窓、±11 急変）
+// 検証用：最後の 48 本に、新しい順の記録を1本に1件ずつ出す（code：±1 取引、±4 RR不足、±5 SL近すぎ、±6 否定、±7 構造なし、±8 タイムアウト、±9 時間帯、±10 窓、±11 取引中、±12 次のブレイクで置き換え、±13 急変〔v2.1〕）
 int gi = bar_index % 48
 bool gOk = i_log and gi < gT.size()
 plot(gOk ? gi : na, "log_i", display = display.data_window)
@@ -769,3 +1079,16 @@ plot(gOk ? gEntry.get(gi) : na, "log_entry", display = display.data_window)
 plot(gOk ? gSL.get(gi) : na, "log_sl", display = display.data_window)
 plot(gOk ? gTP.get(gi) : na, "log_tp", display = display.data_window)
 plot(gOk ? gRes.get(gi) : na, "log_res", display = display.data_window)
+
+// まだブレイクされていない 1h の Equal（いちばん近いもの。確定した 1h の足の値）を、最新の足でだけ描き直す
+var line cLU = na, var line cLD = na, var label cTU = na, var label cTD = na
+if barstate.islast
+    line.delete(cLU), line.delete(cLD), label.delete(cTU), label.delete(cTD)
+    if i_cand
+        int tR = time + 30 * 60000
+        if not na(hCU[1]) and not na(hCUt[1])
+            cLU := line.new(hCUt[1], hCU[1], tR, hCU[1], xloc = xloc.bar_time, color = color.new(cUp, 30), style = line.style_dashed, width = 1)
+            cTU := label.new(tR, hCU[1], "EQH " + str.tostring(hCU[1], format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cUp, 85), textcolor = cUp, size = size.small)
+        if not na(hCD[1]) and not na(hCDt[1])
+            cLD := line.new(hCDt[1], hCD[1], tR, hCD[1], xloc = xloc.bar_time, color = color.new(cDn, 30), style = line.style_dashed, width = 1)
+            cTD := label.new(tR, hCD[1], "EQL " + str.tostring(hCD[1], format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cDn, 85), textcolor = cDn, size = size.small)

@@ -214,7 +214,7 @@
 - 表示は手順をそろえるためのもので、優位性を示すものではない。
 
 
-# 1h EQ ブレイク手法 v1.7 ＋ 1分足の執行 v2.1（候補）：`eq_break_exec_v21.pine`
+# 1h EQ ブレイク手法 v1.7 ＋ 1分足の執行 v2.1（候補）：`eq_break_exec_v21.pine`（2026-11-24 に `eq_break_v17_exec1m.pine` へ改名し、eq17 を加えた。下の節）
 
 `eq_break_method_v1.pine`（v1.7）を写し、1分足の執行だけを v2.1（[`docs/method/exec-1m-v2.md`](../../docs/method/exec-1m-v2.md)）に替えたもの。1h の検出・ブレイク・時間帯・窓・否定・TP・建値・表示は v1.7 と同じ。TradingView には「EQ Break v1.7 / exec v2.1」1.0 として保存した（2026-11-23、決定 X2-7）。
 
@@ -225,7 +225,7 @@
 - **Python との違い**：v1.7 と同じ（入値にスプレッドを足さない、取引中は次の確定ブレイクを受けない、TP の過去の EQ の線は読み込んだ範囲だけ）。
 - 探索期間の検証では、v2.1 の執行も平均がマイナス（`reports/2026-11-22-exec-1m-v2.md` §6）。表示は手順をそろえるためのもので、優位性を示すものではない。
 
-# EQ Break R6 v1.1 ＋ 1分足の執行 v2.1（候補）：`eq_break_r6_exec_v21.pine`
+# EQ Break R6 v1.1 ＋ 1分足の執行 v2.1（候補）：`eq_break_r6_exec_v21.pine`（2026-11-24 に `eq_break_r6_exec1m.pine` へ改名し、eq17 を加えた。下の節）
 
 本人の TradingView にある「EQ Break R6（反発v6＋1分足執行）」（題名「1h EQ Break（反発 v6 + 1分足の執行）v1.1」、TradingView の版 2.0。このリポジトリには入っていない）を写し、1分足の執行だけを v2.1 に替えたもの。1h の検出（rebound-v6、`claude/eurusd-rebound-v6-frozen-2026-11-18.md` の規則）・ブレイク・時間帯・窓・否定・TP（RR が下限以上になる最初の 1h の水準、上限 3R）・建値・保有の期限・スプレッドの扱い（買いは ask で入り、売りは ask で決済を判定）は R6 v1.1 のまま。TradingView には「EQ Break R6 / exec v2.1」1.0 として保存した（2026-11-23、決定 X2-8）。
 
@@ -234,3 +234,19 @@
 - **RR の下限の既定は 1.1**（v2.1 の決定 X2-5）。R6 v1.1 の既定は 1.2。TP の選び方にも同じ値を使う。
 - **検証用の記録の code**：急変は ±13（R6 では ±11 を「取引中」、±12 を「次のブレイクで置き換え」に使っているため）。
 - **確かめたこと**：TradingView でコンパイルが通り、`OANDA:XAUUSD` の1分足で実行時エラーなく動いた（2026-11-23）。記録には取引・RR 不足・タイムアウト・時間帯の見送りが出た。Python との照合はしていない（rebound-v6 と v2.1 の執行を組み合わせた Python の経路がまだない）。
+
+# 1分足の執行 eq17 の2本（候補、2026-11-24）：`eq_break_v17_exec1m.pine`・`eq_break_r6_exec1m.pine`
+
+上の2本（v1.7 の 1h 検出版と R6 v1.1 の 1h 検出版）に、1分足の執行 eq17（1h と同じ v1.7 の EQ 検出を1分足に当て、確定から30分以内に同じ向きの1分足の EQ ブレイクが起きた足で入る。`docs/method/exec-1m-v2.md`、決定 X2-9・X2-10）を加え、入力「1分足の執行」の既定にした。eq17・v2.1・v1.7 を切り替えられる。1h の検出・TP・管理はそれぞれ元のまま。SL・急変・RR の下限（1.1）は v2.1 と同じ。
+
+| ファイル | 1h の検出 | TradingView に保存した名前 |
+|---|---|---|
+| `eq_break_v17_exec1m.pine` | v1.7（`eqlevel`） | 「EQ Break v1.7 / exec eq17」1.0（2026-11-24） |
+| `eq_break_r6_exec1m.pine` | rebound-v6（R6 v1.1） | 「EQ Break R6 / exec eq17」1.0（2026-11-24） |
+
+v2.1 を既定にした前の版は、TradingView の「EQ Break v1.7 / exec v2.1」「EQ Break R6 / exec v2.1」として残っている。
+
+- **1分足の判定（`f_eq17`）**：`eqlevel.break_at`・`visits` を Pine に写したもの。同じ処理を1行ずつ Python に写した `pipelines/method_v1/exec_v2_cases/pine_eq17_parity.py` で本物の `break_at` と比べ、Dukascopy の1分足（XAUUSD・EURUSD、売り買い両方で計 23,996本、うちブレイク 955件）で1件も違わなかった。範囲は、いまの足の手前 n＋k＋5 本（既定 170本）。1分足の配列は 600本まで覚えるので、さかのぼる本数は 400 までにした。
+- **確かめたこと**：どちらも TradingView でコンパイルが通り、`OANDA:XAUUSD` の1分足で実行時エラーなく動き、取引・時間帯の見送り・構造なし・RR 不足の記録が出た（2026-11-24）。両方の版で、Python の取引との突き合わせはしていない。
+- **R6 版の成績は Python で計算していない**（rebound-v6 と1分足の執行を組み合わせた Python の経路がこのリポジトリにない）。
+
