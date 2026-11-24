@@ -23,6 +23,8 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--set", action="append", default=[])
     ap.add_argument("--skip-5m", action="store_true", help="5分足の近似（時間がかかる）を回さない")
+    ap.add_argument("--det", default="v17", choices=["v17", "r6"], help="1h の検出。r6 のときは、v1.7 の検出用の事例の突き合わせを回さない")
+    ap.add_argument("--tp", default="nearest", choices=["nearest", "next"])
     a = ap.parse_args()
     for kv in a.set:
         key, val = kv.split("=", 1)
@@ -37,7 +39,7 @@ def main():
     out = ROOT / "results/method-v1/trials" / a.name
     out.mkdir(parents=True, exist_ok=True)
     os.environ["METHOD_V1_OUT"] = str(out)
-    (out / "settings.json").write_text(json.dumps(dict(set=a.set, eq=E.P_EQ, exec=X.P_EXEC), ensure_ascii=False, indent=1) + "\n")
+    (out / "settings.json").write_text(json.dumps(dict(set=a.set, det=a.det, tp=a.tp, eq=E.P_EQ, exec=X.P_EXEC), ensure_ascii=False, indent=1) + "\n")
 
     import check_cases
     import check_eur_may  # noqa: F401
@@ -47,6 +49,12 @@ def main():
     from cases_eur_may import CASES as CE, FORCE_1H as FE
     from cases_eur_v15 import CASES as CV, FORCE_1H as FV
     from check_eur_v15 import TITLE as TV
+    runs = [["--tf", "1m"], ["--tf", "1m", "--sym", "JPNIDXJPY"]] + ([] if a.skip_5m else [["--tf", "5m"]])
+    if a.det == "r6":
+        for args in runs:
+            sys.argv = ["run.py"] + args + ["--det", "r6", "--tp", a.tp]
+            run.main()
+        return
     check_cases.main()
     check_nikkei.main()
     check_gold_may.main()

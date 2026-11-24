@@ -22,6 +22,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from breakout import eqlevel as E  # noqa: E402
+from breakout import eqrebound as RB  # noqa: E402
 from breakout import exec_ltf as X  # noqa: E402
 from breakout.data import load_bars, load_ltf_columns  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
@@ -38,9 +39,10 @@ def load_ltf(sym, tf):
     return load_ltf_columns(sym, tf)
 
 
-def run_symbol(sym, tf, p):
+def run_symbol(sym, tf, p, det="v17"):
+    """det：1h の検出。v17＝eqlevel（手法 v1.7）、r6＝eqrebound（EQ Break R6 v1.1 の rebound-v6）。"""
     bars = load_bars(ROOT / f"data/ohlcv-1h-dukascopy/{sym}.json")
-    ev, _ = E.detect(bars)
+    ev, _ = (RB.detect(bars) if det == "r6" else E.detect(bars))
     ltf = load_ltf(sym, tf)
     h1 = {k: np.array([b[k] for b in bars], float) for k in "ohlc"}
     rows = []
@@ -81,21 +83,23 @@ def main():
     ap.add_argument("--tf", default="5m", choices=["1m", "5m"])
     ap.add_argument("--tp", default="nearest", choices=["nearest", "next"])
     ap.add_argument("--sym", nargs="*", default=DEFAULT_SYMS)
+    ap.add_argument("--det", default="v17", choices=["v17", "r6"], help="1h の検出（r6＝EQ Break R6 v1.1 の rebound-v6）")
     a = ap.parse_args()
     p = dict(X.P_EXEC, tp_mode=a.tp)
     rng = np.random.default_rng(SEED)
     rows = []
     for sym in a.sym:
-        rows += run_symbol(sym, a.tf, p)
+        rows += run_symbol(sym, a.tf, p, a.det)
     out_dir = Path(os.environ.get("METHOD_V1_OUT") or OUT)   # 設定を試すとき（trial.py）は別の場所へ。trials.csv はいつも OUT に追記
     out_dir.mkdir(parents=True, exist_ok=True)
-    tag = a.tf + ("" if a.tp == "nearest" else "_" + a.tp) + ("" if a.sym == DEFAULT_SYMS else "_" + "-".join(a.sym))
+    in_trial = bool(os.environ.get("METHOD_V1_OUT"))           # trial.py のフォルダでは、TP の種類をファイル名に付けない（compare_versions がそのまま読める）
+    tag = a.tf + ("" if a.tp == "nearest" or in_trial else "_" + a.tp) + ("" if a.sym == DEFAULT_SYMS else "_" + "-".join(a.sym))
     with open(out_dir / f"trades_{tag}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
 
-    L = [f"# 手法 v1：探索期間の集計（下位足 {a.tf}、TP＝{a.tp}）", ""]
+    L = [f"# 手法 v1：探索期間の集計（下位足 {a.tf}、TP＝{a.tp}" + ("、1h の検出＝R6 v1.1〔rebound-v6〕" if a.det == "r6" else "") + "）", ""]
     if a.tf != "1m":
         L += ["**5分足による粗い近似。** 下位足の構造が5分単位になり、1分足の規則とは別物。パイプラインの動作確認として読み、手法の成績とはしない。", ""]
     L += ["期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15）のうちデータのある範囲。データ：Dukascopy（bid）。スプレッド："
@@ -129,7 +133,7 @@ def main():
         if new:
             w.writerow(["date", "split", "ltf", "eq_params", "exec_params", "sym", "n", "net", "lo", "hi"])
         for sym, n, m, lo, hi in trial:
-            w.writerow([dt.date.today().isoformat(), "explore", a.tf, json.dumps(E.P_EQ, sort_keys=True),
+            w.writerow([dt.date.today().isoformat(), "explore", a.tf, json.dumps(dict(RB.P_REB6, detector="r6") if a.det == "r6" else E.P_EQ, sort_keys=True),
                         json.dumps({k: v for k, v in p.items()}, sort_keys=True), sym, n, f"{m:.4f}", f"{lo:.4f}", f"{hi:.4f}"])
 
 

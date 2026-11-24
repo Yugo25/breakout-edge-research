@@ -248,5 +248,5 @@ v2.1 を既定にした前の版は、TradingView の「EQ Break v1.7 / exec v2.
 
 - **1分足の判定（`f_eq17`）**：`eqlevel.break_at`・`visits` を Pine に写したもの。同じ処理を1行ずつ Python に写した `pipelines/method_v1/exec_v2_cases/pine_eq17_parity.py` で本物の `break_at` と比べ、Dukascopy の1分足（XAUUSD・EURUSD、売り買い両方で計 23,996本、うちブレイク 955件）で1件も違わなかった。範囲は、いまの足の手前 n＋k＋5 本（既定 170本）。1分足の配列は 600本まで覚えるので、さかのぼる本数は 400 までにした。
 - **確かめたこと**：どちらも TradingView でコンパイルが通り、`OANDA:XAUUSD` の1分足で実行時エラーなく動き、取引・時間帯の見送り・構造なし・RR 不足の記録が出た（2026-11-24）。両方の版で、Python の取引との突き合わせはしていない。
-- **R6 版の成績は Python で計算していない**（rebound-v6 と1分足の執行を組み合わせた Python の経路がこのリポジトリにない）。
+- **R6 版の成績**：Pine から写した `src/breakout/eqrebound.py` で計算した（2026-11-24、`reports/2026-11-22-exec-1m-v2.md` §8）。インジケーターの既定（eq17・RR 1.1・TP 上限 3R）で、探索期間 893取引・−0.109R（−0.180〜−0.036）。
 

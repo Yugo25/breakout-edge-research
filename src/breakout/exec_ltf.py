@@ -54,6 +54,7 @@ P_EXEC = dict(
     # --- eq17（2026-11-24、本人の案）：1分足に 1h と同じ v1.7 の EQ 検出（eqlevel.break_at）を当て、確定から window_min 分以内に
     #     1分足の EQ の確定ブレイクが起きた足で入る。ATR・本数は1分足のもの。SL・急変・RR は v2.1 と同じ（v2_sl_piv・v2_sl_buf・v2_burst）
     eq17=None,          # eqlevel.P_EQ を上書きする値（dict）。None ならそのまま
+    tp_cap=None,        # TP の上限 ×R。決めた TP がこれより遠ければ 入値＋この倍率×R にする（R6 v1.1 の既定 3。2026-11-24）。None で使わない
 )
 
 
@@ -372,6 +373,8 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
             return dict(skip="SL近すぎ", wait=wait)
         R = entry - sl
         tp, tp_type, rr_near = target(R)
+        if p.get("tp_cap") and (tp - entry) / R > p["tp_cap"]:
+            tp, tp_type = entry + p["tp_cap"] * R, "上限"
         rr = (tp - entry) / R
         base = dict(wait=wait, entry=entry, sl=sl, tp=tp, R=R, rr=rr, sl_type=sl_type, tp_type=tp_type,
                     r_atr=R / A, spread_r=spread / R, eq=lvl, rr_near=rr_near)
