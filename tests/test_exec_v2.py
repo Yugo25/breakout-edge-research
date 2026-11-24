@@ -89,3 +89,20 @@ def test_eq17_enters_on_1m_eq_break_within_window():
 def test_eq17_ignores_break_after_window():
     r, _, _ = _eq17_case(lead_min=40, window_min=30)       # ブレイクは確定から40分後：待つ時間の外
     assert r["skip"] == "構造なし"
+
+
+# --- r6m：1分足に R6 v1.1 の 1h 検出（eqrebound）を当てる執行（2026-11-24、本人の案）
+def test_r6m_enters_on_the_1m_r6_break():
+    """1分足の系列全体に eqrebound を通したときのブレイク足で入る（確定の200本前から当てても同じ足）。"""
+    from breakout import eqrebound as R
+    ROOT = Path(__file__).resolve().parents[1]
+    import gzip, json
+    b = json.load(gzip.open(ROOT / "data/ohlcv-oanda-2026-11/EURUSD_1h.json.gz"))["bars"]   # 1h の足を1分足に見立てる
+    O, H, L_, C = (np.array(b[k], float) for k in "ohlc")
+    t = np.array([60.0 * i for i in range(len(C))]) + 3600 * 1000
+    brk = [x for x in R._run(t, O, H, L_, C, R._atr(H, L_, C), R.P_REB6) if 400 < x[0] < len(C) - 100]
+    jb, top = brk[0][0], brk[0][1]
+    e = dict(tb=t[jb] - 3600 - 60 * 3, L=float(L_[jb - 300:jb].min()), A=1.0, Lb=-1e9)
+    p = dict(X.P_EXEC, struct="r6m", ny_block=None, skip_gap=False, rr_min=0.1, rmin_c=0.0, v2_burst=None)
+    r = X.simulate(t, O, H, L_, C, 1, e, (np.array([]), np.array([])), 0.00001, 1, p)
+    assert r.get("j") == jb and abs(r["eq"] - top) < 1e-12

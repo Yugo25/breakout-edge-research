@@ -54,6 +54,9 @@ P_EXEC = dict(
     # --- eq17（2026-11-24、本人の案）：1分足に 1h と同じ v1.7 の EQ 検出（eqlevel.break_at）を当て、確定から window_min 分以内に
     #     1分足の EQ の確定ブレイクが起きた足で入る。ATR・本数は1分足のもの。SL・急変・RR は v2.1 と同じ（v2_sl_piv・v2_sl_buf・v2_burst）
     eq17=None,          # eqlevel.P_EQ を上書きする値（dict）。None ならそのまま
+    r6m=None,           # r6m（2026-11-24、本人の案）：1分足に R6 v1.1 の 1h 検出（eqrebound、rebound-v6）を当て、確定から window_min 分以内に
+                        #   同じ向きの1分足の R6 の確定ブレイクが起きた足で入る。値は eqrebound.P_REB6 を上書き（dict）。SL・急変・RR は v2.1 と同じ
+    r6m_warm=200,       # r6m：確定の何本前から1分足に当てるか（スイングを覚えるのは160本まで。状態をそろえるため）
     tp_cap=None,        # TP の上限 ×R。決めた TP がこれより遠ければ 入値＋この倍率×R にする（R6 v1.1 の既定 3。2026-11-24）。None で使わない
 )
 
@@ -292,13 +295,24 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
         s0, s1 = max(0, j0 - q_eq["n"] - q_eq["k"] - 20), min(jw, iend - 1)
         Hs, Bs, Cs, Os = H[s0:s1], Bt[s0:s1], C[s0:s1], O[s0:s1]
         sp = [(x, _pivots(x, q_eq["k"])) for x in {"wick": [Hs], "body": [Bs], "both": [Hs, Bs]}[q_eq["line"]]]
+    if p.get("struct") == "r6m":                             # 1分足の R6 の検出：確定の r6m_warm 本前から、待つ時間の終わりまで1本ずつ進める
+        from .eqrebound import P_REB6, _atr, _run
+        q_r6 = dict(P_REB6, **(p.get("r6m") or {}))
+        s0, s1 = max(0, j0 - p["r6m_warm"]), min(jw, iend - 1)
+        A1 = _atr(H[s0:s1], L_[s0:s1], C[s0:s1])
+        brk = {b_ + s0: (top, f1 + s0) for b_, top, f1, _f2, _bot in _run(t[s0:s1], O[s0:s1], H[s0:s1], L_[s0:s1], C[s0:s1], A1, q_r6)}
     rt = -1                                                  # 確定のあとで、1h の水準の帯に戻った最後の足（再テスト）
     for j in range(j0, min(jw, iend - 1)):
         if L_[j] < e["Lb"]:
             return dict(skip="否定")
         if p.get("retest_tol") is not None and j > j0 and L_[j - 1] <= Lv + p["retest_tol"] * A:
             rt = j - 1
-        if p.get("struct") == "eq17":
+        if p.get("struct") == "r6m":
+            a = atr_ltf(H, L_, C, j)
+            e1 = brk.get(j)
+            eq = None if e1 is None else (e1[0], e1[1], e1[1])  # 線、1つ目のスイング（SL の谷を探す範囲の始まり）
+            tol = max(spread, 0.15 * a)                         # TP の下限（いま抜けた帯）に使う幅。eq17 と同じ 0.15a
+        elif p.get("struct") == "eq17":
             a = atr_ltf(H, L_, C, j)                          # 1分足の ATR（j の1本前まで。eqlevel の atr[b−1] と同じ）
             e1 = break_at(Hs, Bs, Cs, Os, sp, a, j - s0, q_eq)
             eq = None if e1 is None else (e1["L"], e1["first"] + s0, e1["first"] + s0)
@@ -345,7 +359,7 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
                     return v - buf, "直近" if n_ == 0 else "先", near
             return up[-1] - buf, "先", near
 
-        if p.get("struct", "v17") in ("v2", "v21", "eq17"):
+        if p.get("struct", "v17") in ("v2", "v21", "eq17", "r6m"):
             if p["v2_burst"] is not None and H[j] - L_[j] > p["v2_burst"] * a:
                 return dict(skip="急変", wait=wait)
             m = p["v2_sl_piv"]                                # きっかけの直前の、いちばん新しい谷（左右 m 本）
