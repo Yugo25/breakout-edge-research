@@ -54,7 +54,7 @@ def run_symbol(sym, tf, p, det="v17"):
         o1, hh, ll, cc = X.orient(h1["o"], h1["h"], h1["l"], h1["c"], d)
         lv = X.tp_levels(h1["o"], h1["h"], h1["l"], h1["c"], ev, e["b"], d, p)
         r = X.simulate(ltf["t"], O, H, L_, C, int(tf[:-1]), dict(tb=bars[e["b"]]["t"], L=d * e["L"], A=e["atr"], Lb=ll[e["b"]], gap=e["gap"]),
-                       lv, SPREADS[sym], d, p)
+                       lv, SPREADS[sym], d, dict(p, sl_min_abs=(p.get("sl_min") or {}).get(sym)))
         if r is None:
             continue
         t0 = bars[e["b"]]["t"] + 3600

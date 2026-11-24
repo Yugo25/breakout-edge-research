@@ -40,3 +40,17 @@ def test_tp_cap_limits_target():
     finally:
         X.P_EXEC.clear()
         X.P_EXEC.update(old)
+
+
+def test_sl_min_widens_narrow_stop():
+    """sl_min_abs：構造から決めた SL がこれより狭ければ、入値からこの幅に広げて入る（2026-11-24 本人）。"""
+    import test_exec_v2 as T
+    r0, _, _ = T._eq17_case(lead_min=5)
+    old = dict(X.P_EXEC)
+    try:
+        X.P_EXEC.update(sl_min_abs=(r0["R"] + 1.0))
+        r, _, _ = T._eq17_case(lead_min=5)
+        assert r["sl_type"] == "最低幅" and abs(r["R"] - (r0["R"] + 1.0)) < 1e-9 and r["j"] == r0["j"]
+    finally:
+        X.P_EXEC.clear()
+        X.P_EXEC.update(old)

@@ -57,6 +57,8 @@ P_EXEC = dict(
     r6m=None,           # r6m（2026-11-24、本人の案）：1分足に R6 v1.1 の 1h 検出（eqrebound、rebound-v6）を当て、確定から window_min 分以内に
                         #   同じ向きの1分足の R6 の確定ブレイクが起きた足で入る。値は eqrebound.P_REB6 を上書き（dict）。SL・急変・RR は v2.1 と同じ
     r6m_warm=200,       # r6m：確定の何本前から1分足に当てるか（スイングを覚えるのは160本まで。状態をそろえるため）
+    sl_min=None,        # SL の最低幅（銘柄 → 価格の幅の dict。run.py が sl_min_abs に入れる）。2026-11-24 本人：XAUUSD 8ドル（1pip＝1ドル）・EURUSD 4pips
+    sl_min_abs=None,    # この事象の SL の最低幅（価格）。構造から決めた SL がこれより狭ければ、入値からこの幅に広げて入る（見送らない）。None で使わない
     tp_cap=None,        # TP の上限 ×R。決めた TP がこれより遠ければ 入値＋この倍率×R にする（R6 v1.1 の既定 3。2026-11-24）。None で使わない
 )
 
@@ -379,7 +381,10 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
             s_org = L_[p0:j + 1].min() - buf                   # 起点：直近の押し安値の外
         pk = i0 + int(np.argmax(H[i0:j0]))
         s_lvl = min(Lv, L_[pk:j + 1].min()) - buf              # 水準の外：1h の水準（と、ブレイク足の高値以降の安値）の外
-        if entry - s_org >= rmin:
+        smin = max(p["sl_min_abs"], rmin) if p.get("sl_min_abs") else None
+        if smin is not None:                                   # 最低幅：構造の SL が狭ければ、入値から最低幅まで広げる
+            sl, sl_type = (s_org, "起点") if entry - s_org >= smin else (entry - smin, "最低幅")
+        elif entry - s_org >= rmin:
             sl, sl_type = s_org, "起点"
         elif entry - s_lvl >= rmin:
             sl, sl_type = s_lvl, "水準の外"
