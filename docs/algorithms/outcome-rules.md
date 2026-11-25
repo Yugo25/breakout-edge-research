@@ -2,7 +2,7 @@
 
 > 実装：[`src/breakout/outcomes.py`](../../src/breakout/outcomes.py)（`trade_for`・`hit_kr`・`extension_for`）・ 検査：[`tests/test_outcomes.py`](../../tests/test_outcomes.py)
 
-事象（またはランダムな足）について、ブレイク足の終値で入ったとしたときの成果を計算する。売買ルールの全体は [`docs/strategy-rules.md`](../strategy-rules.md)。ここでは検証用に固定した Entry A（ブレイク足の確定時に入る）を扱う。
+事象（またはランダムな足）について、ブレイク足の終値で入ったとしたときの成果を計算する。売買ルールの全体は [`studies/00-early-exploration/design/strategy-rules.md`](../../studies/00-early-exploration/design/strategy-rules.md)。ここでは検証用に固定した Entry A（ブレイク足の確定時に入る）を扱う。
 
 ## 1. エントリー・SL・R
 
@@ -64,7 +64,7 @@ v0.7 の主な成果。+1R の到達（§2）は、R がブレイク足の大き
 | `denied` | 24本以内に否定されたら1 |
 | `dist` | 否定までの距離：（エントリー − D）÷ A_f |
 
-- 否定の線はブレイク足で決まるので、`dist` はブレイク足の実体とほぼ同じ情報を持つ。分析では `dist` を共変量に入れ、AOIとブレイク足の特徴が、距離で説明できる分を超えて伸びを予測するかを見る（[検証プロトコル 段階4（v0.7）](../research-plans/001-protocol.md#段階4v07伸びの予測探索期間)）。
+- 否定の線はブレイク足で決まるので、`dist` はブレイク足の実体とほぼ同じ情報を持つ。分析では `dist` を共変量に入れ、AOIとブレイク足の特徴が、距離で説明できる分を超えて伸びを予測するかを見る（[検証プロトコル 段階4（v0.7）](../../studies/01-rp001-aoi-breakbar-sem/protocol.md#段階4v07伸びの予測探索期間)）。
 - 感度分析：否定の線をエントリー − 1×A_f に固定した版（`ext_fixed` など）。ブレイク足の大きさにも抜け幅にも依存しない。
 - スプレッドはエントリーに入るので、`ext` はスプレッド込み。
 

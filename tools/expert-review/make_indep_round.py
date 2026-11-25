@@ -7,7 +7,7 @@
 
 消す理由 A：独立した反応点が1つだけ（続く反発の間に、線から 1.0×ATR 以上離れていない）。
 消す理由 B：最後の反応点のあと線から 3.0×ATR 以上離れてからブレイクし、反応点が3つ未満（久しぶりに戻ってそのまま抜けた）。
-使い方: python3 tools/expert-review/make_indep_round.py [--round 1] [--dir results/aoi-v8/indep_review]
+使い方: python3 tools/expert-review/make_indep_round.py [--round 1] [--dir studies/06-aoi-v8-detection/results/indep_review]
 """
 import argparse
 import csv
@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "pipelines/aoi_v8"))
+sys.path.insert(0, str(ROOT / "studies/06-aoi-v8-detection/pipeline"))
 sys.path.insert(0, str(HERE))
 import tip_aoi as T  # noqa: E402
 from breakout.data import load_bars, atr_series  # noqa: E402
@@ -28,7 +28,7 @@ from make_return_round import TEXT as RET_TEXT, SEEN_DIRS as RET_SEEN  # noqa: E
 
 P = T.PARAMS_V82
 Q = dict(P, indep_x=1.0, far_f=3.0, far_rule="need3", approach_k=5, min_points=2)
-SEEN_DIRS = RET_SEEN + ["results/aoi-v8/return_review"]
+SEEN_DIRS = RET_SEEN + ["studies/06-aoi-v8-detection/results/return_review"]
 CONFLICT = ["v1-q04", "v1-q06", "v1-q09", "v1-q19", "v1-q10", "v1-q11", "v1-q12", "v1-q16", "v1-q25"]
 PAD_BEFORE, MIN_BARS, GAP = 20, 80, 24
 TEXT = [(o, n.replace("久しぶりに戻って抜けた形の判定", "独立した反応点の判定").replace("aoi_return_r", "aoi_indep_r"))
@@ -54,7 +54,7 @@ def reason(lg, e):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=int, default=1)
-    ap.add_argument("--dir", default=str(ROOT / "results/aoi-v8/indep_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/06-aoi-v8-detection/results/indep_review"))
     a = ap.parse_args()
     out = Path(a.dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -67,7 +67,7 @@ def main():
     for d in SEEN_DIRS:
         for f in (ROOT / d).glob("round*_key.csv"):
             seen |= {int(r["b"]) for r in csv.DictReader(open(f))}
-    v82 = {k["id"]: k for k in csv.DictReader(open(ROOT / "results/aoi-v8/v82_review/round1_key.csv"))}
+    v82 = {k["id"]: k for k in csv.DictReader(open(ROOT / "studies/06-aoi-v8-detection/results/v82_review/round1_key.csv"))}
     chosen = []
     for qid in CONFLICT:
         k = v82[qid]

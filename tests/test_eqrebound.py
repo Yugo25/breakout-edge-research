@@ -6,7 +6,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "pipelines/method_v1"))
+sys.path.insert(0, str(ROOT / "studies/09-eq-break-method/pipeline"))
 from breakout import eqrebound as R  # noqa: E402
 from breakout import exec_ltf as X  # noqa: E402
 

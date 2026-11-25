@@ -1,6 +1,6 @@
-"""第8.1版・第8.2版の候補（pipelines/aoi_v8/tip_aoi.py の PARAMS・PARAMS_V82、--version）が検出した AOI を、本人が「AOI と呼べるか」判定するページを作る（探索、2026-11-09）。
+"""第8.1版・第8.2版の候補（studies/06-aoi-v8-detection/pipeline/tip_aoi.py の PARAMS・PARAMS_V82、--version）が検出した AOI を、本人が「AOI と呼べるか」判定するページを作る（探索、2026-11-09）。
 
-使い方: python3 tools/expert-review/make_v81_round.py [--version v81|v82] [--round 1] [--n 30] [--dir results/aoi-v8/v81_review]
+使い方: python3 tools/expert-review/make_v81_round.py [--version v81|v82] [--round 1] [--n 30] [--dir studies/06-aoi-v8-detection/results/v81_review]
 出力（--dir に作る）:
     round<N>_items.json  ページに埋め込むチャートのデータ
     round<N>_key.csv     出題と事象の対応（判定が終わるまで見ない）
@@ -21,14 +21,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "pipelines/aoi_v8"))
+sys.path.insert(0, str(ROOT / "studies/06-aoi-v8-detection/pipeline"))
 import tip_aoi as T  # noqa: E402
 from breakout.data import load_bars  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
-SEEN_DIRS = ["results/rp001/stage0_review", "results/rp003/break_review", "results/rp004/stage0_review",
-             "results/rp004/quality_review", "results/aoi-v8/compare_review"]
-SEEN_DIRS_V82 = SEEN_DIRS + ["results/aoi-v8/v81_review", "results/aoi-v8/poke_review"]   # 第8.2版では、第8.1版の判定・浅い抜けの判定で見た足も除く
+SEEN_DIRS = ["studies/01-rp001-aoi-breakbar-sem/results/stage0_review", "studies/03-rp003-break-confirmation/results/break_review", "studies/04-rp004-break-quality/results/stage0_review",
+             "studies/04-rp004-break-quality/results/quality_review", "studies/06-aoi-v8-detection/results/compare_review"]
+SEEN_DIRS_V82 = SEEN_DIRS + ["studies/06-aoi-v8-detection/results/v81_review", "studies/06-aoi-v8-detection/results/poke_review"]   # 第8.2版では、第8.1版の判定・浅い抜けの判定で見た足も除く
 GAP = 24
 PAD_BEFORE = 20
 MIN_BARS = 80
@@ -55,7 +55,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--n", type=int, default=30)
-    ap.add_argument("--dir", default=str(ROOT / "results/aoi-v8/v81_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/06-aoi-v8-detection/results/v81_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
     ap.add_argument("--version", choices=["v81", "v82"], default="v81")
     a = ap.parse_args()

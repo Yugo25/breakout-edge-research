@@ -3,7 +3,7 @@
 本人の TradingView のスクリプト「EQ Break R6（反発v6＋1分足執行）」（TradingView の版 2.0、`tools/tradingview/eq_break_r6_exec1m.pine`
 の 1h の部分と同じ）を、同じ処理の順で写したもの（2026-11-24）。2026-11-18 に作った元の Python（eqrebound.py、P_REB6）は、
 このリポジトリに入っていなかったので、Pine から作り直した。規則は `claude/eurusd-rebound-v6-frozen-2026-11-18.md` §2。
-照合：`pipelines/method_v1/r6_check.py`（OANDA:EURUSD 1h の検出一覧〔同 §5〕と比べる）。
+照合：`studies/09-eq-break-method/pipeline/r6_check.py`（OANDA:EURUSD 1h の検出一覧〔同 §5〕と比べる）。
 
 足を1本ずつ確定させる形で書く（足 b の判定には、足 b までの値だけを使う）。上抜けの形で書き、下抜けは価格の符号を反転して同じ処理を通す。
 """

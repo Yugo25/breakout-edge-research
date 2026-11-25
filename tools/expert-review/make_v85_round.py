@@ -1,6 +1,6 @@
 """AOI の強さを本人が伏せて評価するページ（第8.5版の準備、2026-11-10）。
 
-背景：5分足の検証（reports/2026-11-10-aoi-v84-exec-5m.md §5）で、線に届いた直後の成果は「はみ出した足のない線」
+背景：5分足の検証（studies/06-aoi-v8-detection/reports/2026-11-10-aoi-v84-exec-5m.md §5）で、線に届いた直後の成果は「はみ出した足のない線」
 「最後の反応のあと深く離れて戻ってきた線」で高かった。本人の方針は「1h足の確定ブレイクを待つ」（決定 No.21）。
 規則を直す前に、第8.4版の確定ブレイクを 2×2（はみ出し なし／あり × 離れた深さ 深い／浅い）から同じ数ずつ選び、
 どの区分かを伏せて、本人に AOI の強さを評価してもらう。ブレイク足より後の値動きは見せない。
@@ -9,7 +9,7 @@
   離れた深さ：最後の反応の足からブレイク足の前までに、線からいちばん離れた幅 ÷ ATR（dep_last）。銘柄ごとの中央値で分ける
 
 使い方: python3 tools/expert-review/make_v85_round.py [--round 1] [--per-cell 4]   （先に diagnose_v84.py を2銘柄で実行）
-出力:   results/aoi-v8/v85_review/round<N>.html、round<N>_items.json、round<N>_key.csv（評価が終わるまで見ない）
+出力:   studies/06-aoi-v8-detection/results/v85_review/round<N>.html、round<N>_items.json、round<N>_key.csv（評価が終わるまで見ない）
 """
 import argparse
 import csv
@@ -25,10 +25,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from breakout.data import load_bars  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
-SEEN_DIRS = ["results/rp001/stage0_review", "results/rp003/break_review", "results/rp004/stage0_review",
-             "results/rp004/quality_review", "results/aoi-v8/compare_review", "results/aoi-v8/v81_review",
-             "results/aoi-v8/poke_review", "results/aoi-v8/v82_review", "results/aoi-v8/return_review",
-             "results/aoi-v8/indep_review", "results/aoi-v8/v85_review"]
+SEEN_DIRS = ["studies/01-rp001-aoi-breakbar-sem/results/stage0_review", "studies/03-rp003-break-confirmation/results/break_review", "studies/04-rp004-break-quality/results/stage0_review",
+             "studies/04-rp004-break-quality/results/quality_review", "studies/06-aoi-v8-detection/results/compare_review", "studies/06-aoi-v8-detection/results/v81_review",
+             "studies/06-aoi-v8-detection/results/poke_review", "studies/06-aoi-v8-detection/results/v82_review", "studies/06-aoi-v8-detection/results/return_review",
+             "studies/06-aoi-v8-detection/results/indep_review", "studies/06-aoi-v8-detection/results/v85_review"]
 PAD_BEFORE, MIN_BARS, GAP = 20, 80, 24
 
 TEXT = [
@@ -66,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--per-cell", type=int, default=4, help="銘柄 × 区分ごとの件数（買い・売り半分ずつ）")
-    ap.add_argument("--dir", default=str(ROOT / "results/aoi-v8/v85_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/06-aoi-v8-detection/results/v85_review"))
     a = ap.parse_args()
     out = Path(a.dir)
     out.mkdir(parents=True, exist_ok=True)

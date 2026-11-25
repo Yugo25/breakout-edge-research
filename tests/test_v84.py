@@ -1,8 +1,8 @@
-"""第8.4版の候補（pipelines/aoi_v8/v84.py）の規則の検査。線 L=100、ATR=1 の作り物の足で確かめる。"""
+"""第8.4版の候補（studies/06-aoi-v8-detection/pipeline/v84.py）の規則の検査。線 L=100、ATR=1 の作り物の足で確かめる。"""
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipelines/aoi_v8"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studies/06-aoi-v8-detection/pipeline"))
 import v84  # noqa: E402
 
 L, A = 100.0, 1.0

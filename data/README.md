@@ -5,13 +5,13 @@
 | フォルダ | 提供元 | 価格 | 銘柄・期間 | 用途 |
 |---|---|---|---|---|
 | `ohlcv-1h-dukascopy/` | Dukascopy | bid | XAUUSD：2015-01-01〜2026-10-30（70,062本） | RP-001 の標準データ |
-| 同上 | Dukascopy | bid | EURUSD：2015-01-01〜2026-10-30（73,758本）。2026-11-10 追加。OANDA（2026-07〜11 の2,109本）と時刻が一致し、終値の差は中央値 0.2pips・95パーセンタイル 1.0pips | 第8.4版の候補の検証（`pipelines/aoi_v8/diagnose_v84.py EURUSD`・`level_test.py EURUSD`） |
+| 同上 | Dukascopy | bid | EURUSD：2015-01-01〜2026-10-30（73,758本）。2026-11-10 追加。OANDA（2026-07〜11 の2,109本）と時刻が一致し、終値の差は中央値 0.2pips・95パーセンタイル 1.0pips | 第8.4版の候補の検証（`studies/06-aoi-v8-detection/pipeline/diagnose_v84.py EURUSD`・`level_test.py EURUSD`） |
 | `ohlcv-1h-oanda/` | TradingView（OANDAフィード） | — | 14銘柄。指数4銘柄・金は 2025-01〜、FX8銘柄・BTCは 2026-01〜、いずれも 2026-10-28 まで | 第1回探索分析・箱の2要素モデル。RP-001 では照合用 |
-| `ohlcv-5m-dukascopy/` | Dukascopy | bid | 5分足。XAUUSD：2015-01-01〜2026-10-30（838,710本）、EURUSD：同期間（884,887本）。gzip した列形式のJSON。2026-11-10 追加 | 執行足としての検証（`pipelines/aoi_v8/exec_5m.py`） |
+| `ohlcv-5m-dukascopy/` | Dukascopy | bid | 5分足。XAUUSD：2015-01-01〜2026-10-30（838,710本）、EURUSD：同期間（884,887本）。gzip した列形式のJSON。2026-11-10 追加 | 執行足としての検証（`studies/06-aoi-v8-detection/pipeline/exec_5m.py`） |
 | `ohlcv-1h/` | TradingView（フィード混在） | — | 14銘柄、2026-07-15〜10-23 | 初期の分析用 |
-| `ohlcv-oanda-2026-11/` | TradingView（OANDAフィード） | — | 17銘柄。1h は 2026-07-01〜11-06、5分足は 2026-10-11〜11-06（取得できる最も古い日）。gzip した列形式のJSON | 実トレード記録の分析（`pipelines/journal/`） |
+| `ohlcv-oanda-2026-11/` | TradingView（OANDAフィード） | — | 17銘柄。1h は 2026-07-01〜11-06、5分足は 2026-10-11〜11-06（取得できる最も古い日）。gzip した列形式のJSON | 実トレード記録の分析（`studies/05-trade-journal/pipeline/`） |
 | `trades-2026-10.csv` | 手動記録 | — | 実トレード23件 | トレード分析 |
-| `trades-journal-2026-11.csv` | Notion の記録と画像 | — | 実トレード41件（2026-10-04〜11-05）。エントリー・SL・TP・結果・本人のAOI評価と、画像と OANDA の足で特定したブレイク足の時刻（UTC） | `pipelines/journal/` |
+| `trades-journal-2026-11.csv` | Notion の記録と画像 | — | 実トレード41件（2026-10-04〜11-05）。エントリー・SL・TP・結果・本人のAOI評価と、画像と OANDA の足で特定したブレイク足の時刻（UTC） | `studies/05-trade-journal/pipeline/` |
 | `ohlcv-1h-dukascopy/`、`ohlcv-5m-dukascopy/`、`ohlcv-1m-dukascopy/` | Dukascopy | bid | 日経（`JPNIDXJPY`＝JPN.IDX/JPY）：2026-01-01〜11-16。1h 5,152本、5分足 59,673本、1分足 295,942本。本人が取得した CSV を変換。2026-11-16 追加 | 手法 v1 の検出と、1分足の執行の確認。本人のチャート（Spreadex）とは価格が数十ポイントずれる |
 | `ohlcv-1m-dukascopy/` | Dukascopy | bid | 1分足。XAUUSD：2025-01-01〜2026-10-30（649,999本）、EURUSD：同期間（681,823本）。本人が取得した CSV を変換。2026-11-16 追加 | 手法 v1 の1分足での検証用（今後の検証のために保管。まだ集計には使っていない）。2025-01〜2026-04-27 は探索期間、2026-05-01〜08-28 は保留期間、2026-09-01〜10-30 は探索期間 |
 | `ohlcv-1m-dukascopy/<銘柄>_2015-2024.json.gz` | Dukascopy | bid | 1分足。XAUUSD：2015-01-01〜2024-12-31（3,541,446本）、EURUSD：同期間（3,727,605本）。本人が取得した CSV（dukascopy-node、2026-11-17）を変換。2026-11-17 追加 | 手法 v1 の1分足での検証。2015〜2022 は探索期間、**2023〜2024 は確認期間（事前登録まで成果を計算しない）**。読み込みは `breakout.data.load_ltf_columns` で、2025年以降のファイルとつなげる |

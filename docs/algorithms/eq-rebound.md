@@ -1,7 +1,7 @@
 # 1h の反発スイングの Equal High/Low（rebound-v6）とブレイク：EQ Break R6 v1.1 の 1h の検出
 
 コード：`src/breakout/eqrebound.py`（`detect`、`P_REB6`）。インジケーター：`tools/tradingview/eq_break_r6_exec1m.pine`（1h の部分）。
-検査：`tests/test_eqrebound.py`。照合：`pipelines/method_v1/r6_check.py`。
+検査：`tests/test_eqrebound.py`。照合：`studies/09-eq-break-method/pipeline/r6_check.py`。
 
 ## 規則（上抜けの形。下抜けは価格の上下を反転して同じ規則を当てる。ATR は ATR(14)＝真の値幅の単純平均）
 

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ブレイク足の形（RP-002）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 方針：RP-001 のページと同じ配色（金＝AOI、緑・赤＝上昇・下降、青＝指標）。研究ノートとして読む1列のページ */
+:root {
+  --bg: #f4f3ef; --panel: #ffffff; --ink: #1d2126; --muted: #646a72; --line: #d9d6cd;
+  --accent: #a2741f; --up: #14896a; --down: #c4453a; --blue: #3a6fb0; --soft: rgba(64, 110, 170, .10);
+  --font-body: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9aa0a8; --line: #33373d;
+    --accent: #d6a548; --up: #4fb08f; --down: #e06b5c; --blue: #79a3d9; --soft: rgba(110, 150, 210, .14); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9aa0a8; --line: #33373d;
+  --accent: #d6a548; --up: #4fb08f; --down: #e06b5c; --blue: #79a3d9; --soft: rgba(110, 150, 210, .14); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.7 var(--font-body); }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; display: grid; gap: 40px; }
+h1 { font-size: 26px; line-height: 1.35; margin: 0; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0; display: flex; gap: 10px; align-items: baseline; text-wrap: balance; }
+h2 .no { font: 500 14px var(--font-num); color: var(--accent); }
+h3 { font-size: 16px; margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+section { display: grid; gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+svg { display: block; width: 100%; height: auto; }
+.scroll { overflow-x: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button, .nav button { font: 500 13px var(--font-body); padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nav button { border-radius: 8px; }
+button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.chartwrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; }
+@media (max-width: 760px) { .chartwrap { grid-template-columns: 1fr; } }
+.facts { display: grid; gap: 4px; font-size: 13px; align-content: start; }
+.facts .row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px dotted var(--line); padding: 2px 0; }
+.facts .row span:last-child { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.facts .head { font-weight: 700; margin-top: 8px; }
+.result { font-weight: 700; font-size: 16px; padding: 6px 10px; border-radius: 8px; text-align: center; }
+.result.win { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+.result.lose { background: color-mix(in srgb, var(--down) 16%, transparent); color: var(--down); }
+.result.none { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 12px; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.lg-zone::before { background: var(--accent); opacity: .3; }
+.lg-brk::before { background: var(--soft); border: 1px solid var(--line); }
+.lg-entry::before { border-top: 2px solid var(--ink); height: 0 !important; vertical-align: 3px !important; }
+.lg-up::before { border-top: 2px dashed var(--up); height: 0 !important; vertical-align: 3px !important; }
+.lg-dn::before { border-top: 2px dashed var(--down); height: 0 !important; vertical-align: 3px !important; }
+.lg-deny::before { border-top: 2px solid var(--down); opacity: .45; height: 0 !important; vertical-align: 3px !important; }
+.verdict { justify-self: start; font-size: 13px; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--down); color: var(--down); font-weight: 700; }
+ul.tight { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 500; }
+td { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+td.txt { font-family: var(--font-body); }
+</style>
+</head>
+<body>
+<main>
+  <header style="display:grid;gap:10px">
+    <p class="muted small num">RP-002（探索）・ XAUUSD 1h（Dukascopy bid）・ 学習用 2015〜2022年 ・ 2026-11-06</p>
+    <h1>ブレイク足の形（ヒゲと実体のバランス）は、ブレイク後の値動きを予測するか</h1>
+    <p>「ブレイク方向のヒゲが長い足や、コマ足のようなブレイク足は勝てていない」という印象を、探索的に確かめました。成果は、エントリーから <b>+1×ATR(形成時間) と −1×ATR(形成時間) のどちらに先に届くか</b>（24本以内）です。目標も否定の線もエントリーからの固定の幅なので、ブレイク足の形や大きさと、SL・目標の位置が切り離されます。確認期間（2023〜2024年）と内部確認用の年は使っていません。</p>
+  </header>
+
+  <section aria-labelledby="s1">
+    <h2 id="s1"><span class="no">1</span>結論</h2>
+    <div class="card" style="border-left:4px solid var(--accent)">
+      <span class="verdict">形の情報は見つからない（事前に決めた基準）</span>
+      <ul class="tight" id="summary"></ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="s2">
+    <h2 id="s2"><span class="no">2</span>チャートで見る</h2>
+    <p>学習用の事象から、形のグループごとに買い4件・売り4件を選びました（乱数シード固定）。緑と赤の点線が ±1×ATR(形成時間)、薄い赤の実線は参考のブレイク足否定（実際の SL に近い線）です。</p>
+    <div class="tabs" id="tabs" role="group" aria-label="形のグループ"></div>
+    <div class="card">
+      <div class="nav">
+        <button type="button" id="prev">前へ</button>
+        <button type="button" id="next">次へ</button>
+        <span class="num small muted" id="pos"></span>
+        <span class="small" id="when"></span>
+      </div>
+      <div class="chartwrap">
+        <div class="scroll"><svg id="chart" viewBox="0 0 760 400" role="img" aria-label="事象のローソク足チャート"></svg></div>
+        <div class="facts" id="facts"></div>
+      </div>
+      <div class="legend">
+        <span class="lg-zone">AOIの価格帯</span><span class="lg-brk">ブレイク足</span><span class="lg-entry">エントリー</span>
+        <span class="lg-up">+1×ATR(形成時間)</span><span class="lg-dn">−1×ATR(形成時間)</span><span class="lg-deny">ブレイク足否定（参考）</span>
+      </div>
+      <p class="small muted">● は先に届いた線と、その足。線は bid のチャート上で判定される位置です（買いは ask で入り、売りは ask で決済するため、0.35ドルずれます）。</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="s3">
+    <h2 id="s3"><span class="no">3</span>形の地図</h2>
+    <div class="card">
+      <p>横が実体の比率、縦がブレイク方向のヒゲの比率です（残りが反対側のヒゲ）。左上ほどコマ足・長いヒゲ、右下ほど実体だけの足（ヒゲのない大陽線・大陰線）です。数字は +1 が先に届いた割合と件数で、色は全体の割合（<span class="num" id="base"></span>）からの差です。</p>
+      <div class="tabs" id="maptabs" role="group" aria-label="向き"></div>
+      <div class="scroll"><svg id="map" viewBox="0 0 560 520" role="img" aria-label="形の地図" style="max-width:560px"></svg></div>
+      <p class="small muted">件数が少ないマス（20件未満）は薄く表示しています。割合のばらつきは大きいので、色の濃さだけで判断しないでください。</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="s4">
+    <h2 id="s4"><span class="no">4</span>指標の10分位</h2>
+    <div class="card">
+      <p>各指標で事象を10等分し、+1 が先に届いた割合を示します（左が小、右が大）。点線は全体の割合です。下の数字は上位10%と下位10%の差と95%信頼区間（12通りの比較で、多重性は補正していません）。</p>
+      <div class="tabs" id="dectabs" role="group" aria-label="向き"></div>
+      <div class="grid4" id="decs"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s4b">
+    <h2 id="s4b"><span class="no">4b</span>事後の確認：ブレイク方向のヒゲ比率</h2>
+    <div class="card" style="border-left:4px solid var(--blue)">
+      <p>本人の質問「ブレイク方向のヒゲ比率に傾向はないか」を受けて、10分位の図を見たあとで数え直したものです（事前に決めた分析ではないので、判定には使いません）。</p>
+      <ul class="tight">
+        <li><b>ヒゲがとても長い足（≥ 0.55）</b>：売りでは低い（29%、それ以外 44%）。ただし41件しかなく、信頼区間は0をわずかにまたぐ。買いでは逆向き。</li>
+        <li><b>ブレイク方向のヒゲがほとんどない足（下位30%、高値・安値の近くで引けた足）</b>：全体で低く、共変量や実体の比率で調整しても差が残る。売りで目立つ。</li>
+        <li>売りでは、ヒゲが中くらいの足が最もよく、ヒゲがない足もヒゲがとても長い足も低い「山型」に見える（§4 の10分位を「売り」に切り替えると分かる）。</li>
+        <li>境目（下位30%）は図を見て決めたので、差は実際より大きく見えている可能性が高い。確かめるには、確認期間での検定が必要。</li>
+      </ul>
+      <pre class="num small" id="posthoc" style="white-space:pre-wrap;margin:0;background:var(--bg);padding:10px;border-radius:8px;overflow-x:auto"></pre>
+    </div>
+  </section>
+
+  <section aria-labelledby="s5">
+    <h2 id="s5"><span class="no">5</span>「勝てない形」の定義を探す</h2>
+    <div class="card">
+      <p>事前に決めた27通りの定義（実体が小さい／ブレイク方向のヒゲが長い／その両方）について、「それ以外 − 該当」の差を示します。差が大きいほど、その形が勝てていないことを意味します。薄い棒は、該当が5%未満で選ぶ対象から外した定義です。</p>
+      <div class="scroll"><svg id="defs" viewBox="0 0 900 520" role="img" aria-label="定義ごとの差"></svg></div>
+      <h3>年をまたぐ評価（探したことによる楽観を取り除いた結果）</h3>
+      <p>1年を外して残り7年で最も差が大きい定義を選び、外した年に当てました。</p>
+      <div class="scroll"><table id="oof"></table></div>
+      <p id="oofsum"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="s6">
+    <h2 id="s6"><span class="no">6</span>同じ事象でも、測り方で見え方が変わる</h2>
+    <div class="card">
+      <div class="grid2">
+        <svg id="lens" viewBox="0 0 440 280" role="img" aria-label="実体の比率の5分位ごとの2つの成果"></svg>
+        <div style="display:grid;gap:10px;align-content:start">
+          <p>実体の比率で事象を5等分し、2つの成果を並べました。</p>
+          <p id="lenstext1"></p>
+          <p id="lenstext2"></p>
+          <p>実体が小さい足は、終値が否定の線（ブレイク足の安値・高値）に近く、<b>否定までの距離が短い</b>ためです（各段の下の d）。否定までの距離で調整すると、ブレイク足否定での差も小さくなりました（§1）。</p>
+        </div>
+      </div>
+      <p class="small muted">学習用の事象を実体の比率で5等分した記述。段の下の d は、否定までの距離の中央値（ATR(形成時間)単位）。</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="s7">
+    <h2 id="s7"><span class="no">7</span>考えるための材料</h2>
+    <div class="card">
+      <ul class="tight">
+        <li>コマ足やヒゲの長いブレイクが「負けやすく見える」のは、主に SL がブレイク足の外にあって近いからで、固定の線で測ったブレイク後の値動きは、コマ足でも変わらなかった。</li>
+        <li>逆に言えば、SL をブレイク足の外に置く限り、実体の小さいブレイクは「勝率は低いが R も小さい」。+1R の到達率（RP-001）では、ヒゲの長いブレイクは悪くなかった。勝率だけで判断すると、形の効果を見誤る。</li>
+        <li>固定の線では、むしろ実体が大きくヒゲのないブレイク足の成績が低めだった。特に売りで目立つ（実体の比率 上位10% − 下位10%：<span class="num" id="shortbody"></span>）。直感とは逆向きで、12通りの比較の中の1つなので、偶然の可能性もある。</li>
+        <li>値幅の大きいブレイク足（値幅 ÷ ATR(14) の上位）も、やや成績が悪い傾向（<span class="num" id="sizediff"></span>）。勢いのあるブレイクほど、その後に戻されやすい可能性がある。</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="small muted">
+    <p>作り方：studies/02-rp002-breakbar-shape/pipeline/（Yugo25/1h-break-strategy）。計画 studies/02-rp002-breakbar-shape/plan.md、レポート studies/02-rp002-breakbar-shape/reports/2026-11-06-rp002-breakbar-shape.md。</p>
+  </footer>
+</main>
+
+<script>
+const DATA = /*DATA*/null;
+const R = DATA.res;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = (v, d = 2) => Number(v).toFixed(d);
+const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
+const pt = v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1);
+const DIRS = {all: '全体', long: '買い', short: '売り'};
+const DNAME = {'全体': 'all', '買い': 'long', '売り': 'short'};
+const NAMES = {wick_brk: 'ブレイク方向のヒゲ比率', wick_opp: '反対側のヒゲ比率', body_r: '実体の比率', size: '値幅 ÷ ATR(14)'};
+const BASE = R.overall[0].rate;
+
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; }
+function axis(x, y, t, a = 'middle', s = 11) { return `<text x="${x}" y="${y}" font-size="${s}" text-anchor="${a}" font-family="IBM Plex Mono, monospace" fill="${css('--muted')}">${t}</text>`; }
+
+/* 1. 結論 */
+function drawSummary() {
+  const o = R.oof, c = R.confirm, sb = R.deciles.body_r['売り'], sz = R.deciles.size['全体'];
+  $('summary').innerHTML = [
+    `学習用 ${DATA.n.toLocaleString()}件で、+1 が −1 より先に届いた割合は ${pct(R.overall[0].rate)}（買い ${pct(R.overall[1].rate)}・売り ${pct(R.overall[2].rate)}）。`,
+    `27通りの定義から「勝てない形」を探して、学習に使っていない年に当てると、差は ${pt(o.diff)}ポイント（95%信頼区間 ${pt(o.lo)}〜${pt(o.hi)}）。基準（下限 > 0 かつ 5ポイント以上）に届かない。`,
+    `8年すべてで最も差が大きかった定義は「${c.name}」だが、差は ${pt(c.diff)}ポイント（${pt(c.lo)}〜${pt(c.hi)}）。コマ足（実体の比率 ≤ 0.30）やヒゲの長いブレイクも、固定の線では負けていない（§5）。`,
+    `実際の SL に近い「ブレイク足否定」で見ると、同じ定義の差は ${pt(c.sec_diff)}ポイントに広がる。ただし、否定までの距離で調整するとオッズ比は ${fmt(c.sec_or_nodist)} → ${fmt(c.sec_or)}（95%信頼区間 ${fmt(c.sec_lo)}〜${fmt(c.sec_hi)}）に縮む。印象の正体は、主に SL の近さ（§6）。`,
+  ].map(x => `<li>${x}</li>`).join('');
+  $('shortbody').textContent = `${pt(sb.diff)}pt（${pt(sb.lo)}〜${pt(sb.hi)}）`;
+  $('sizediff').textContent = `全体 ${pt(sz.diff)}pt（${pt(sz.lo)}〜${pt(sz.hi)}）`;
+  $('base').textContent = pct(BASE);
+}
+
+/* 2. チャート */
+let group = Object.keys(DATA.groups)[0], idx = 0;
+const list = () => DATA.items.filter(x => x.group === group);
+function drawChart(it) {
+  const W = 760, H = 400, L = 8, Rr = 120, T = 14, B = 28;
+  const n = it.t.length, cw = (W - L - Rr) / n, lvs = Object.values(it.lv);
+  const lo = Math.min(...it.l, it.zone[0], ...lvs), hi = Math.max(...it.h, it.zone[1], ...lvs);
+  const pad = (hi - lo) * .05, y0 = lo - pad, y1 = hi + pad;
+  const Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B), X = i => L + (i + .5) * cw;
+  const muted = css('--muted'), line = css('--line'), acc = css('--accent'), up = css('--up'), dn = css('--down'), ink = css('--ink'), soft = css('--soft');
+  let s = '';
+  const step = niceStep((y1 - y0) / 6);
+  for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) s += `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${line}" opacity=".6"/>`;
+  [0, it.brk, n - 1].forEach(i => { const d = new Date(it.t[i] * 1000).toISOString(); s += axis(Math.min(Math.max(X(i), 40), W - Rr - 40), H - 8, `${d.slice(5, 10)} ${d.slice(11, 16)}`); });
+  s += `<rect x="${X(it.brk + 1) - cw / 2}" y="${T}" width="${(n - it.brk - 1) * cw}" height="${H - T - B}" fill="${soft}" opacity=".5"/>`;
+  s += `<rect x="${X(it.brk) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="${soft}" stroke="${line}"/>`;
+  s += `<rect x="${L}" y="${Y(it.zone[1])}" width="${X(it.brk) - L}" height="${Math.max(3, Y(it.zone[0]) - Y(it.zone[1]))}" fill="${acc}" opacity=".28"/>`;
+  for (let i = 0; i < n; i++) {
+    const o = it.o[i], c = it.c[i], col = c >= o ? up : dn, wide = i === it.brk ? .5 : .35;
+    s += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(it.h[i])}" y2="${Y(it.l[i])}" stroke="${col}" stroke-width="${i === it.brk ? 2 : 1}"/>`;
+    s += `<rect x="${X(i) - cw * wide}" y="${Y(Math.max(o, c))}" width="${cw * wide * 2}" height="${Math.max(1, Math.abs(Y(o) - Y(c)))}" fill="${col}"/>`;
+  }
+  it.reacts.forEach(r => s += `<circle cx="${X(r.i)}" cy="${Y(r.p)}" r="5" fill="none" stroke="${acc}" stroke-width="2"/>`);
+  const x0 = X(it.brk) - cw / 2, x1 = W - Rr;
+  const hl = (v, col, dash, label, op = 1) => {
+    s += `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.8" opacity="${op}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
+    s += `<text x="${x1 + 4}" y="${Y(v) + 4}" font-size="11" font-family="IBM Plex Mono, monospace" fill="${col}" opacity="${op}">${label}</text>`;
+  };
+  hl(it.lv.deny, dn, '', 'ブレイク足否定', .45);
+  hl(it.lv.up, up, '6 4', '+1×ATR'); hl(it.lv.dn, dn, '6 4', '−1×ATR'); hl(it.lv.entry, ink, '', 'エントリー');
+  if (it.first !== null) {
+    const v = it.kind === 'win' ? it.lv.up : it.lv.dn, col = it.kind === 'win' ? up : dn;
+    s += `<line x1="${X(it.first)}" x2="${X(it.first)}" y1="${T}" y2="${H - B}" stroke="${col}" stroke-dasharray="3 3" opacity=".7"/>`;
+    s += `<circle cx="${X(it.first)}" cy="${Y(v)}" r="5" fill="${col}" stroke="${css('--panel')}" stroke-width="1.5"/>`;
+  }
+  $('chart').innerHTML = s;
+}
+function drawFacts(it) {
+  const f = it.f, row = (k, v) => `<div class="row"><span>${k}</span><span>${v}</span></div>`;
+  const lab = {win: '+1 が先', lose: '−1 が先', none: 'どちらも届かない'}[it.kind];
+  $('facts').innerHTML = `<div class="result ${it.kind}">${lab}</div>` +
+    `<div class="head">ブレイク足の形</div>` + row('ブレイク方向のヒゲ', fmt(f.wick_brk)) + row('反対側のヒゲ', fmt(f.wick_opp)) +
+    row('実体の比率', fmt(f.body_r)) + row('値幅 ÷ ATR(14)', fmt(f.size)) +
+    `<div class="head">参考</div>` + row('ATR(形成時間)', fmt(f.a_f)) + row('否定までの距離', fmt(f.dist)) +
+    row('ブレイク足否定では', f.ext_hit1 ? '+1 に到達' : '+1 の前に否定');
+}
+function render() {
+  const Ls = list(), it = Ls[idx];
+  drawChart(it); drawFacts(it);
+  $('pos').textContent = `${idx + 1} / ${Ls.length}`;
+  $('when').textContent = `${it.time} UTC ・ ${it.dir === 'long' ? '買い（上抜け）' : '売り（下抜け）'}`;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === group)));
+}
+Object.entries(DATA.groups).forEach(([k, v]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.g = k; b.id = 'tab-' + k; b.textContent = v;
+  b.onclick = () => { group = k; idx = 0; render(); }; $('tabs').appendChild(b);
+});
+$('prev').onclick = () => { idx = (idx - 1 + list().length) % list().length; render(); };
+$('next').onclick = () => { idx = (idx + 1) % list().length; render(); };
+document.addEventListener('keydown', e => { if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
+
+/* 3. 形の地図 */
+let mapDir = 'all';
+function drawMap() {
+  const cs = 88, L = 70, T = 20;
+  const pos = css('--blue'), neg = css('--down');
+  let s = '';
+  R.cells.forEach(c => {
+    const v = mapDir === 'all' ? c.rate : c[mapDir];
+    const x = L + c.i * cs, y = T + (4 - c.j) * cs;
+    if (v === null || v === undefined) { s += `<rect x="${x}" y="${y}" width="${cs - 3}" height="${cs - 3}" fill="${css('--line')}" opacity=".3"/>`; return; }
+    const dlt = v - BASE, op = Math.min(.85, Math.abs(dlt) * 4 + .06) * (c.n < 20 ? .4 : 1);
+    s += `<rect x="${x}" y="${y}" width="${cs - 3}" height="${cs - 3}" rx="4" fill="${dlt >= 0 ? pos : neg}" opacity="${op}"/>`;
+    s += `<text x="${x + cs / 2 - 1}" y="${y + cs / 2}" font-size="15" font-weight="700" text-anchor="middle" fill="${css('--ink')}">${Math.round(v * 100)}%</text>`;
+    s += `<text x="${x + cs / 2 - 1}" y="${y + cs / 2 + 18}" font-size="11" text-anchor="middle" font-family="IBM Plex Mono, monospace" fill="${css('--muted')}">${c.n}件</text>`;
+  });
+  for (let i = 0; i <= 5; i++) { s += axis(L + i * cs - 1, T + 5 * cs + 16, (i * .2).toFixed(1)); s += axis(L - 8, T + (5 - i) * cs + 4, (i * .2).toFixed(1), 'end'); }
+  s += axis(L + 2.5 * cs, T + 5 * cs + 36, '実体の比率 →（右ほど実体だけの足）', 'middle', 12);
+  s += `<text x="16" y="${T + 2.5 * cs}" font-size="12" text-anchor="middle" transform="rotate(-90 16 ${T + 2.5 * cs})" fill="${css('--muted')}">ブレイク方向のヒゲ比率 →</text>`;
+  s += `<text x="${L + 3.6 * cs}" y="${T + 0.9 * cs}" font-size="12" fill="${css('--muted')}">（ヒゲ + 実体 > 1 は存在しない）</text>`;
+  $('map').innerHTML = s;
+  document.querySelectorAll('#maptabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === mapDir)));
+}
+Object.entries(DIRS).forEach(([k, v]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.d = k; b.id = 'map-' + k; b.textContent = v; b.onclick = () => { mapDir = k; drawMap(); }; $('maptabs').appendChild(b); });
+
+/* 4. 10分位 */
+let decDir = '全体';
+function drawDecs() {
+  const box = $('decs'); box.innerHTML = '';
+  const base = {'全体': R.overall[0].rate, '買い': R.overall[1].rate, '売り': R.overall[2].rate}[decDir];
+  Object.keys(NAMES).forEach(k => {
+    const r = R.deciles[k][decDir], W = 240, H = 150, L = 30, Rr = 6, T = 8, B = 22, lo = .2, hi = .65;
+    const Y = v => T + (hi - v) / (hi - lo) * (H - T - B), gw = (W - L - Rr) / 10;
+    let s = '';
+    [.3, .4, .5, .6].forEach(v => s += `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--line')}"/>` + axis(L - 4, Y(v) + 4, Math.round(v * 100), 'end', 10));
+    r.rates.forEach((v, j) => s += `<rect x="${L + j * gw + gw * .12}" y="${Y(v)}" width="${gw * .76}" height="${Y(lo) - Y(v)}" fill="${css('--blue')}" opacity=".85"/>`);
+    s += `<line x1="${L}" x2="${W - Rr}" y1="${Y(base)}" y2="${Y(base)}" stroke="${css('--ink')}" stroke-dasharray="3 3"/>`;
+    s += axis(L + gw / 2, H - 6, fmt(r.edges[0]), 'middle', 9) + axis(W - Rr - gw / 2, H - 6, fmt(r.edges[10]), 'middle', 9);
+    const sig = r.lo > 0 || r.hi < 0;
+    const div = document.createElement('div'); div.className = 'card'; div.style.padding = '10px';
+    div.innerHTML = `<b style="font-size:13px">${NAMES[k]}</b><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${NAMES[k]}の10分位">${s}</svg>` +
+      `<div class="small num ${sig ? '' : 'muted'}">上位−下位 ${pt(r.diff)}pt（${pt(r.lo)}〜${pt(r.hi)}）</div>`;
+    box.appendChild(div);
+  });
+  document.querySelectorAll('#dectabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === decDir)));
+}
+['全体', '買い', '売り'].forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.dataset.d = k; b.id = 'dec-' + DNAME[k]; b.textContent = k; b.onclick = () => { decDir = k; drawDecs(); }; $('dectabs').appendChild(b); });
+
+/* 5. 定義の探索 */
+function drawDefs() {
+  const ds = R.defs, W = 900, rowH = 17, L = 330, Rr = 70, T = 24, H = T + ds.length * rowH + 30;
+  const lo = -.12, hi = .12, X = v => L + (v - lo) / (hi - lo) * (W - L - Rr);
+  let s = '';
+  [-.1, -.05, 0, .05, .1].forEach(v => { s += `<line x1="${X(v)}" x2="${X(v)}" y1="${T - 6}" y2="${H - 26}" stroke="${v === 0 ? css('--ink') : css('--line')}"/>` + axis(X(v), H - 10, (v > 0 ? '+' : '') + Math.round(v * 100) + 'pt'); });
+  s += `<line x1="${X(.05)}" x2="${X(.05)}" y1="${T - 6}" y2="${H - 26}" stroke="${css('--accent')}" stroke-dasharray="4 3"/>`;
+  s += `<text x="${X(.05) + 4}" y="${T - 10}" font-size="11" fill="${css('--accent')}">基準 5pt</text>`;
+  ds.forEach((d, i) => {
+    const y = T + i * rowH, v = Math.max(lo, Math.min(hi, d.diff)), best = d.name === R.best_name;
+    s += `<text x="${L - 8}" y="${y + 12}" font-size="12" text-anchor="end" fill="${css('--ink')}" opacity="${d.eligible ? 1 : .45}" font-weight="${best ? 700 : 400}">${d.fam}　${d.name}（${(d.share * 100).toFixed(1)}%）</text>`;
+    s += `<rect x="${Math.min(X(0), X(v))}" y="${y + 3}" width="${Math.abs(X(v) - X(0))}" height="${rowH - 6}" fill="${d.diff >= 0 ? css('--blue') : css('--down')}" opacity="${d.eligible ? .85 : .25}"/>`;
+    s += axis(Math.max(X(0), X(v)) + 4, y + 12, (d.diff >= 0 ? '+' : '') + (d.diff * 100).toFixed(1), 'start', 10);
+  });
+  $('defs').setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('defs').innerHTML = s;
+  const o = R.oof;
+  let h = '<tr><th>外した年</th><th>残り7年で選んだ定義</th><th>外した年で該当</th><th>外した年での差</th></tr>';
+  o.chosen.forEach(c => h += `<tr><td>${c.year}</td><td class="txt">${c.name}</td><td>${c.flagged} / ${c.n}件</td><td>${pt(c.diff)}pt</td></tr>`);
+  $('oof').innerHTML = h;
+  $('oofsum').innerHTML = `まとめると、該当 ${o.n_flag}件の割合 ${pct(o.r_flag)}、それ以外 ${pct(o.r_rest)}、<b>差 ${pt(o.diff)}ポイント（95%信頼区間 ${pt(o.lo)}〜${pt(o.hi)}）</b>。選ばれる定義も年によって変わり、安定した「勝てない形」は見つからなかった。`;
+}
+
+/* 6. 測り方による見え方 */
+function drawLens() {
+  const W = 440, H = 280, L = 40, Rr = 100, T = 14, B = 46, lo = .2, hi = .65;
+  const Y = v => T + (hi - v) / (hi - lo) * (H - T - B), gw = (W - L - Rr) / 5, bw = gw * .36;
+  const c1 = css('--blue'), c2 = css('--accent');
+  let s = '';
+  [.3, .4, .5, .6].forEach(v => s += `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--line')}"/>` + axis(L - 6, Y(v) + 4, Math.round(v * 100) + '%', 'end'));
+  DATA.lens.forEach((g, k) => {
+    const x = L + k * gw + gw * .12;
+    s += `<rect x="${x}" y="${Y(g.fx)}" width="${bw}" height="${Y(lo) - Y(g.fx)}" fill="${c1}"/>`;
+    s += `<rect x="${x + bw + 2}" y="${Y(g.deny)}" width="${bw}" height="${Y(lo) - Y(g.deny)}" fill="${c2}"/>`;
+    s += axis(x + bw, H - B + 14, ['小', '2', '3', '4', '大'][k]);
+    s += axis(x + bw, H - B + 28, 'd ' + g.dist.toFixed(2), 'middle', 10);
+  });
+  s += axis((L + W - Rr) / 2, H - 4, '実体の比率（5分位）', 'middle', 11);
+  [['固定の線', c1], ['ブレイク足否定', c2]].forEach(([nm, col], j) => s += `<rect x="${W - Rr + 10}" y="${T + 10 + j * 20}" width="10" height="10" fill="${col}"/><text x="${W - Rr + 24}" y="${T + 19 + j * 20}" font-size="11" fill="${css('--ink')}">${nm}</text>`);
+  s += `<text x="${W - Rr + 10}" y="${T + 70}" font-size="10" fill="${css('--muted')}">+1 が先に</text><text x="${W - Rr + 10}" y="${T + 84}" font-size="10" fill="${css('--muted')}">届いた割合</text>`;
+  $('lens').innerHTML = s;
+  const g = DATA.lens, others = a => g.slice(1).map(x => Math.round(x[a] * 100));
+  $('lenstext1').innerHTML = `<b>ブレイク足否定</b>（実際の SL に近い基準）で見ると、実体が最も小さい5分の1だけ低く（${Math.round(g[0].deny * 100)}%、ほかは${Math.min(...others('deny'))}〜${Math.max(...others('deny'))}%）、「コマ足は勝てない」という印象と合います。`;
+  $('lenstext2').innerHTML = `ところが<b>固定の線</b>で見ると、実体が最も小さい5分の1は ${Math.round(g[0].fx * 100)}% で、ほかと変わりません。むしろ実体が最も大きい5分の1が最も低くなっています（${Math.round(g[4].fx * 100)}%）。`;
+}
+
+function drawAll() { $('posthoc').textContent = DATA.posthoc; drawSummary(); render(); drawMap(); drawDecs(); drawDefs(); drawLens(); }
+drawAll();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', drawAll);
+new MutationObserver(drawAll).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+</script>
+</body>
+</html>

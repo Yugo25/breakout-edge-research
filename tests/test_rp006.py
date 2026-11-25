@@ -1,11 +1,11 @@
-"""RP-006（pipelines/rp006/analyze.py）の検査。"""
+"""RP-006（studies/08-rp006-entry-timing/pipeline/analyze.py）の検査。"""
 import sys
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "pipelines/rp006"))
+sys.path.insert(0, str(ROOT / "studies/08-rp006-entry-timing/pipeline"))
 from analyze import first_hit, wait_bin  # noqa: E402
 
 

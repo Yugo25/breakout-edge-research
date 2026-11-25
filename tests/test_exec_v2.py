@@ -1,4 +1,4 @@
-"""1分足の執行 v2 の候補（exec_ltf.eq_structure_v2、docs/method/exec-1m-v2.md）の検査。"""
+"""1分足の執行 v2 の候補（exec_ltf.eq_structure_v2、docs/algorithms/exec-1m-v2.md）の検査。"""
 import sys
 from pathlib import Path
 

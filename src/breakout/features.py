@@ -114,7 +114,7 @@ def breakbar(x, d, edge, A):
 
 
 # RP-004 §4.8：ブレイク足の形の点数。重みは本人の判断（続伸する形のすり合わせ 第1〜5回の初見140件）から決めた。
-# 成果のデータは使っていない。再計算：pipelines/rp004/fit_quality_score.py → results/rp004/quality_score.json
+# 成果のデータは使っていない。再計算：studies/04-rp004-break-quality/pipeline/fit_quality_score.py → studies/04-rp004-break-quality/results/quality_score.json
 QUALITY_COEF = dict(const=-0.56, log_ratio=1.516, log_body_atr=-0.524)
 QUALITY_FLOOR = 0.02
 

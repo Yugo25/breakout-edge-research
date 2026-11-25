@@ -1,7 +1,7 @@
 """期間の分割（RP-001 §9）。
 
 探索期間では何度試してもよい。確認期間と保留期間は、事前登録してから1回だけ開ける。
-前向き期間（forward、2026-11-16 以降）は RP-006 の事前登録した検定に使う（docs/research-plans/006-entry-timing.md §4）。
+前向き期間（forward、2026-11-16 以降）は RP-006 の事前登録した検定に使う（studies/08-rp006-entry-timing/plan.md §4）。
 成果の観測期間（ブレイク足の後 horizon 本）が区分の境界をまたぐ事象は除外する（purged）。
 """
 import datetime as dt

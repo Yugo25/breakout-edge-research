@@ -1,6 +1,6 @@
 # 1h EQ ブレイク手法 v1.7（候補）：MT5 の EA `EQBreakEA.mq5`
 
-規則は [`docs/method/1h-eq-break-method.md`](../../docs/method/1h-eq-break-method.md)（第1.7版）。Python の実装（`src/breakout/eqlevel.py`・`exec_ltf.py`）と、TradingView のインジケーター（`tools/tradingview/eq_break_method_v1.pine`、版 12.0）を、MT5 で発注できる形に写したもの。**研究の数値は Python の実装で作る。この EA は実行用。**
+規則は [`docs/algorithms/eq-break-method-v1.md`](../../docs/algorithms/eq-break-method-v1.md)（第1.7版）。Python の実装（`src/breakout/eqlevel.py`・`exec_ltf.py`）と、TradingView のインジケーター（`tools/tradingview/archive/eq_break_method_v1.pine`、版 12.0）を、MT5 で発注できる形に写したもの。**研究の数値は Python の実装で作る。この EA は実行用。**
 
 ## 何をするか
 
@@ -38,7 +38,7 @@
 - 置き場所：`MetaQuotes/Terminal/Common/Files`。Windows では `%APPDATA%\MetaQuotes\Terminal\Common\Files`。Mac の MT5 では `~/Library/Application Support/net.metaquotes.wine.metatrader5/drive_c/users/<名前>/AppData/Roaming/MetaQuotes/Terminal/Common/Files`（`<名前>` は環境で違う。見つからなければ、ターミナルで `find ~/Library/Application\ Support/net.metaquotes.wine.metatrader5 -name "EQB_*.csv"`）。
 - 最適化モードでは記録が残らないことがある。突き合わせには、最適化を「無効」にした1回のテストで作る。
 - テストのたびに上書きされる。残したいときは、次のテストの前に別の名前で保存する。
-- 突き合わせ：`python3 pipelines/method_v1/compare_ea.py EQB_EURUSD.csv --sym EURUSD`。研究の記録のある探索期間だけを比べ、確認期間・保留期間の行は件数だけ数える。
+- 突き合わせ：`python3 studies/09-eq-break-method/pipeline/compare_ea.py EQB_EURUSD.csv --sym EURUSD`。研究の記録のある探索期間だけを比べ、確認期間・保留期間の行は件数だけ数える。
 
 ## 設定で注意すること
 
@@ -55,14 +55,14 @@
 
 ## 研究との突き合わせの結果（EURUSD 2025年、1.62、2026-11-17）
 
-本人が MetaQuotes-Demo のデータ（実際のティック）で 2025-01〜12 を1回テストした記録（`results/method-v1/ea_runs/EQB_EURUSD_2025_v162.csv`）を、研究の実装（Dukascopy・1分足）と突き合わせた（`results/method-v1/ea_check_EURUSD.md`）。
+本人が MetaQuotes-Demo のデータ（実際のティック）で 2025-01〜12 を1回テストした記録（`studies/09-eq-break-method/results/ea_runs/EQB_EURUSD_2025_v162.csv`）を、研究の実装（Dukascopy・1分足）と突き合わせた（`studies/09-eq-break-method/results/ea_check_EURUSD.md`）。
 
 - 1h の確定ブレイク：EA 539件、研究 520件のうち、同じ確定時刻・同じ向きは 432件（約8割）。残りは価格データの違いで片方だけが拾った。
 - 両方で同じブレイクを拾い、両方で取引した 76件の平均 Net R は、研究 +0.010R、EA −0.016R でほぼ同じ。**同じ場面なら、EA は研究と同じ取引をしている。**
 - 差は、片方だけの取引から来ている。EA だけの取引は 40件・平均 −0.27R、研究だけの取引は 24件・平均 +0.11R。どちらも件数が少なく、偶然の範囲を出ない。
 - 全体：EA 116取引・−0.095R、研究 100取引・+0.034R。研究の EURUSD は探索期間全体でも 166取引・−0.010R で、EURUSD での優位性は研究でも示せていない。
 
-**XAUUSD 2025年（1.63）**（`results/method-v1/ea_runs/EQB_XAUUSD_2025_v163.csv`、`results/method-v1/ea_check_XAUUSD.md`）
+**XAUUSD 2025年（1.63）**（`studies/09-eq-break-method/results/ea_runs/EQB_XAUUSD_2025_v163.csv`、`studies/09-eq-break-method/results/ea_check_XAUUSD.md`）
 
 - 1h の確定ブレイク：EA 461件、研究 452件のうち、同じものは 388件（約85%）。
 - 両方で取引した 98件：研究 +0.252R、EA +0.255R。

@@ -1,6 +1,6 @@
 # 5分足の確認エントリーとブレイク足の形（実トレード記録の分析用）
 
-版：第1版（2026-11-08）。コードは `pipelines/journal/common.py`（`shape`、`resolve`、`entries_5m`）、検査は `tests/test_journal.py`。
+版：第1版（2026-11-08）。コードは `studies/05-trade-journal/pipeline/common.py`（`shape`、`resolve`、`entries_5m`）、検査は `tests/test_journal.py`。
 
 本人の案「ブレイク足が確定したあと、その足の極値（買いなら高値）を5分足の実体で越えたのを確かめてから入る」を、機械的な規則にしたもの。探索のための規則で、固定した定義ではない。
 

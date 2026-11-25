@@ -1,8 +1,8 @@
-"""pipelines/journal/common.py の5分足のエントリー規則（docs/algorithms/journal-5m-entry.md）の検査。"""
+"""studies/05-trade-journal/pipeline/common.py の5分足のエントリー規則（docs/algorithms/journal-5m-entry.md）の検査。"""
 import importlib.util
 from pathlib import Path
 
-_spec = importlib.util.spec_from_file_location("journal_common", Path(__file__).resolve().parents[1] / "pipelines/journal/common.py")
+_spec = importlib.util.spec_from_file_location("journal_common", Path(__file__).resolve().parents[1] / "studies/05-trade-journal/pipeline/common.py")
 _m = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_m)
 entries_5m, resolve, shape = _m.entries_5m, _m.resolve, _m.shape

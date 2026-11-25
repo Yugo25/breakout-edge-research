@@ -6,7 +6,7 @@
 // 1分足：確定から30分以内に、同じ向きの「1分足の EQ の確定ブレイク」が起きた足の終値で入る。1分足の EQ の検出は二択。
 //        eq17 ＝ v1.7 の EQ 検出（src/breakout/eqlevel.py の break_at）を1分足に当てる（exec_ltf.py の struct="eq17"）
 //        R6   ＝ rebound-v6 の検出（eqrebound）を1分足に当てる（exec_ltf.py の struct="r6m"）
-// SL・急変・TP・建値・保有の期限は exec_ltf.simulate と同じ（docs/method/exec-1m-v2.md）。
+// SL・急変・TP・建値・保有の期限は exec_ltf.simulate と同じ（docs/algorithms/exec-1m-v2.md）。
 //
 // 執行は1分足のチャートでだけ動く。ほかの足のチャートでは 1h の線だけを描く。
 // 表示用。研究の数値は Python の実装で作る。版の経緯は tools/tradingview/README.md。

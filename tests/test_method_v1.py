@@ -1,4 +1,4 @@
-"""手法 v1（1h の EQ 水準のブレイク → 下位足の執行）の検査。仕様：docs/method/1h-eq-break-method.md。"""
+"""手法 v1（1h の EQ 水準のブレイク → 下位足の執行）の検査。仕様：docs/algorithms/eq-break-method-v1.md。"""
 import sys
 from pathlib import Path
 

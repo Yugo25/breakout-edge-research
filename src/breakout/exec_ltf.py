@@ -1,4 +1,4 @@
-"""手法 v1 の執行（下位足）。仕様は docs/method/1h-eq-break-method.md §4〜§7。
+"""手法 v1 の執行（下位足）。仕様は docs/algorithms/eq-break-method-v1.md §4〜§7。
 
 1h の EQ 水準の確定ブレイク（eqlevel.detect）のあと、下位足（本来は1分足）の Equal Highs を終値で抜けた足で入り、
 SL を直近の押し安値の外（近すぎれば水準の外）、TP を直近の 1h の水準（山と、過去の EQ 水準）の手前に置く。
@@ -39,7 +39,7 @@ P_EXEC = dict(
     tp_near_a=0.0,      # （試して採らなかった）TP の上限にする 1h の山は、入値からこの幅×A より先のものだけ。0.15 は XAUUSD 05-27 21:00 の「左のヒゲで RR 不足」を消した
     tp_near_struct=True,  # TP の上限にする 1h の山は、いま抜けた1分足の構造の帯（線 + 帯の幅）より先のものだけ。同じ高さの山は、いま抜けている帯の一部とみる。第1.7版。False で第1.6版と同じ
     retest_tol=0.15,    # 確定のあと、下位足が 1h の水準の帯（L ± この幅×A）に戻ったら、それより後にも触れられている構造だけを使う。None で使わない（第1.4版）
-    # --- 1分足の執行 v2 の候補（2026-11-22。docs/method/exec-1m-v2.md）。struct="v2" のときだけ使う。a＝下位足の ATR(14)
+    # --- 1分足の執行 v2 の候補（2026-11-22。docs/algorithms/exec-1m-v2.md）。struct="v2" のときだけ使う。a＝下位足の ATR(14)
     struct="v17",       # v17：eq_structure（第1.3〜1.7版）／v2：eq_structure_v2／v21：eq_structure_v21
     v2_pre=30,          # M1 線を探す範囲（確定の何分前から）
     v2_tol=0.6,         # M2 タッチの帯 ×a
@@ -132,7 +132,7 @@ def atr_ltf(H, L_, C, j, n=14):
 
 
 def eq_structure_v2(H, L_, j0, j, lo, a, tol, bounce, span, piv, post=True):
-    """足 j の時点（j−1 までの足）で見える、下位足の Equal Highs（v2 の候補。docs/method/exec-1m-v2.md）。
+    """足 j の時点（j−1 までの足）で見える、下位足の Equal Highs（v2 の候補。docs/algorithms/exec-1m-v2.md）。
     返り値 (水準, 最初のタッチの足) か None。
 
     M1 線     ：lo（確定の v2_pre 分前）から j−1 までの最高値 x（いまのレンジの端）。
@@ -170,7 +170,7 @@ def eq_structure_v2(H, L_, j0, j, lo, a, tol, bounce, span, piv, post=True):
 
 
 def eq_structure_v21(H, Bt, L_, C, j0, j, lo, a, tol, bounce, span, piv, post=False, body=True, body_win=2.0):
-    """v2.1（2026-11-22、本人の答えを反映。docs/method/exec-1m-v2.md）。返り値 (水準, 最初のタッチの足) か None。
+    """v2.1（2026-11-22、本人の答えを反映。docs/algorithms/exec-1m-v2.md）。返り値 (水準, 最初のタッチの足) か None。
 
     v2 との違い：
       - 線はレンジの端に限らない。範囲（lo〜j−1）の高値と実体の上端を、高いほうから線の候補として試し、

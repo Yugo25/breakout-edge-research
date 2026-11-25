@@ -1,7 +1,7 @@
 """indicator へのフィードバック（「なぜ検出しない／する」）を、研究の実装（aoi.py）で再現して調べる。
 
 使い方: python3 tools/feedback/diagnose.py 銘柄 開始(UTC, YYYY-MM-DDTHH) [追加の足のJSON]
-  例: python3 tools/feedback/diagnose.py SPX500USD 2026-11-05T14 results/aoi-feedback/data/SPX500USD_1h_2026-11-05_2026-11-09.json
+  例: python3 tools/feedback/diagnose.py SPX500USD 2026-11-05T14 studies/06-aoi-v8-detection/feedback/data/SPX500USD_1h_2026-11-05_2026-11-09.json
 data/ohlcv-oanda-2026-11/ の1h足に、追加の足（列形式 t/o/h/l/c、TradingView OANDA から取得）を足して使う。
 開始以降の足・反応・ブレイク事象を、トロント時間で表示する。最後の足は形成中のことがある。
 """

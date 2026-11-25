@@ -84,7 +84,7 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 
 ## 5. 版の経緯
 
-規則の多くは、判定のフィードバックから来ている。判定の各回の回答は [`results/rp001/stage0_review/`](../../results/rp001/stage0_review/)。
+規則の多くは、判定のフィードバックから来ている。判定の各回の回答は [`studies/01-rp001-aoi-breakbar-sem/results/stage0_review/`](../../studies/01-rp001-aoi-breakbar-sem/results/stage0_review/)。
 
 | 版 | 主な規則 | 判定 | フィードバックと、次の版での変更 |
 |---|---|---|---|
@@ -102,13 +102,13 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 
 ### 5.1 変種：ブレイクの抜け幅（RP-003、2026-11-06）
 
-[RP-003](../research-plans/003-break-confirmation.md) では、ブレイクに求める終値の抜け幅 `brk` を 0.1（第6版）・0.3・0.5・1.0×ATR に変えて、事象を検出し直す。`brk` を大きくすると、上端を越えて引けても抜け幅が `brk` 未満の足は「まだ抜けていない」とみなし、リセット（R5）と有効性（R8）の判定にも同じ基準を使う。反応・AOIのまとめ方・ヒゲの反応・形成期間は変えない。
+[RP-003](../../studies/03-rp003-break-confirmation/plan.md) では、ブレイクに求める終値の抜け幅 `brk` を 0.1（第6版）・0.3・0.5・1.0×ATR に変えて、事象を検出し直す。`brk` を大きくすると、上端を越えて引けても抜け幅が `brk` 未満の足は「まだ抜けていない」とみなし、リセット（R5）と有効性（R8）の判定にも同じ基準を使う。反応・AOIのまとめ方・ヒゲの反応・形成期間は変えない。
 
 これは探索のための変種で、第6版の定義は変えていない。変種を使う基準として採るときは、§6 の手順に従い、「ブレイクと呼べるか」の判定をやり直す。検査：`tests/test_aoi.py::test_deeper_break_threshold_waits_for_a_deeper_close`。
 
 ### 5.2 変種：AOIの価格から測る抜け幅（RP-003 §5b、2026-11-06）
 
-ブレイク判断のすり合わせ（[RP-003 §5b](../research-plans/003-break-confirmation.md)、第1・2回の60件）で、本人が「抜けた」と見るかは、帯の上端からの抜け幅より、**AOIの価格（ヒゲの反応も含む反応の中央値）からの抜け幅**でよく分かれた。そこで、次の規則を候補（`PARAMS_BREAK_V1`：`brk=0`、`brk_price=0.32`）とする。
+ブレイク判断のすり合わせ（[RP-003 §5b](../../studies/03-rp003-break-confirmation/plan.md)、第1・2回の60件）で、本人が「抜けた」と見るかは、帯の上端からの抜け幅より、**AOIの価格（ヒゲの反応も含む反応の中央値）からの抜け幅**でよく分かれた。そこで、次の規則を候補（`PARAMS_BREAK_V1`：`brk=0`、`brk_price=0.32`）とする。
 
 - **ブレイク（R7 の代わり）**：足 b の終値が、上端を越え、**かつ** AOIの価格 + 0.32×ATR を越える。つまり終値の線は `max(上端 + brk×ATR, 価格 + brk_price×ATR)`（売りは対称に min）。関数 `close_line`。
 - **実体でのブレイク（R4）**：終値が同じ線を越える、または実体が上端 + max(body_tol, brk)×ATR を越える。実体の基準（0.3ATR）は第6版のまま。
@@ -122,16 +122,16 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 
 §5.2 の規則が最終確認を通過したので、本人の決定（[決定の記録](../decision-log.md) RP-003 No. 15・17、RP-004 No. 1）により、既定の版にした。変えたのはブレイクの規則（`brk = 0`、`brk_price = 0.32`）だけで、反応・AOIのまとめ方・ヒゲの反応・形成期間・リセットの考え方は第6版と同じ。
 
-- **第6版との違い**（全期間）：第6版 2,156件 → 第7版 1,957件。帯が第6版と同じ事象 1,778件のうち、同じ足でブレイク 1,593件、遅れて確定 180件。第6版にない帯 179件（浅い抜けでリセットされなくなり、反応の数え方が変わったもの）。[`results/rp004/stage0_detect.out`](../../results/rp004/stage0_detect.out)
+- **第6版との違い**（全期間）：第6版 2,156件 → 第7版 1,957件。帯が第6版と同じ事象 1,778件のうち、同じ足でブレイク 1,593件、遅れて確定 180件。第6版にない帯 179件（浅い抜けでリセットされなくなり、反応の数え方が変わったもの）。[`studies/04-rp004-break-quality/results/stage0_detect.out`](../../studies/04-rp004-break-quality/results/stage0_detect.out)
 - **先読みの点検**：50件中、不一致0件。
-- **再現**：`PARAMS_V6`・`VERSION_V6` で第6版を、`PARAMS_V7`（= `PARAMS`）で第7版を検出する。回帰テストの指紋は、第6版が [`results/rp001/fingerprints.json`](../../results/rp001/fingerprints.json)、第7版が [`results/rp004/fingerprints.json`](../../results/rp004/fingerprints.json)。
-- **AOI判定（段階0のやり直し）**：変わった事象を厚めにした50件で「呼べる」42件（84%、95%信頼区間 71〜92%）。基準80%を満たし、2026-11-07 に固定した。ただし第6版にない帯（探索期間の約9%）は 10/15（67%）で、「別の価格の方がふさわしい」が多かった（[RP-004 §3.1](../research-plans/004-break-quality.md)）。
+- **再現**：`PARAMS_V6`・`VERSION_V6` で第6版を、`PARAMS_V7`（= `PARAMS`）で第7版を検出する。回帰テストの指紋は、第6版が [`studies/01-rp001-aoi-breakbar-sem/results/fingerprints.json`](../../studies/01-rp001-aoi-breakbar-sem/results/fingerprints.json)、第7版が [`studies/04-rp004-break-quality/results/fingerprints.json`](../../studies/04-rp004-break-quality/results/fingerprints.json)。
+- **AOI判定（段階0のやり直し）**：変わった事象を厚めにした50件で「呼べる」42件（84%、95%信頼区間 71〜92%）。基準80%を満たし、2026-11-07 に固定した。ただし第6版にない帯（探索期間の約9%）は 10/15（67%）で、「別の価格の方がふさわしい」が多かった（[RP-004 §3.1](../../studies/04-rp004-break-quality/plan.md)）。
 
 ### 5.4 第8版の候補（探索中、2026-11-09〜）
 
 第7版は固定したまま、本人のフィードバックと判定ページで、ヒゲ先・接触で引く線の AOI を探っている（第8版〜第8.4版の候補）。
-固定していないので、この仕様書の規則（§3）は第7版のまま。候補の規則は、コードの説明（`pipelines/aoi_v8/tip_aoi.py`、`pipelines/aoi_v8/v84.py`）と
-[レポート](../../reports/2026-11-09-aoi-v8-prototype.md)（§7・§10・§12〜§14）、決めたことは [決定記録](../decision-log.md)「AOI検出 第8版の準備」にある。
+固定していないので、この仕様書の規則（§3）は第7版のまま。候補の規則は、コードの説明（`studies/06-aoi-v8-detection/pipeline/tip_aoi.py`、`studies/06-aoi-v8-detection/pipeline/v84.py`）と
+[レポート](../../studies/06-aoi-v8-detection/reports/2026-11-09-aoi-v8-prototype.md)（§7・§10・§12〜§14）、決めたことは [決定記録](../decision-log.md)「AOI検出 第8版の準備」にある。
 候補を固定するときは、この仕様書に第8版として書き、§6 の手順に従う。
 
 ## 6. 変えるときの手順
@@ -140,7 +140,7 @@ ATR は1h足の ATR(14)（真の値幅の単純平均、[`data.py`](../../src/br
 2. この文書の §3・§5 を更新し、版を上げる。
 3. 新しい規則の検査を [`tests/test_aoi.py`](../../tests/test_aoi.py) に加える。
 4. 段階0（判定によるAOIの妥当性の確認）をやり直す。
-5. 固定したら、回帰テストの基準に新しい版の指紋を加える（第6版は [`results/rp001/fingerprints.json`](../../results/rp001/fingerprints.json)、第7版は [`results/rp004/fingerprints.json`](../../results/rp004/fingerprints.json)）。前の版の指紋は消さない。
+5. 固定したら、回帰テストの基準に新しい版の指紋を加える（第6版は [`studies/01-rp001-aoi-breakbar-sem/results/fingerprints.json`](../../studies/01-rp001-aoi-breakbar-sem/results/fingerprints.json)、第7版は [`studies/04-rp004-break-quality/results/fingerprints.json`](../../studies/04-rp004-break-quality/results/fingerprints.json)）。前の版の指紋は消さない。
 
 ## 7. 限界
 

@@ -1,4 +1,4 @@
-"""1h の Equal Highs/Lows（EQ 水準）の検出と、その確定ブレイク。手法 v1 の 1h 側（docs/method/1h-eq-break-method.md §3）。
+"""1h の Equal Highs/Lows（EQ 水準）の検出と、その確定ブレイク。手法 v1 の 1h 側（docs/algorithms/eq-break-method-v1.md §3）。
 
 買い（Equal Highs の上抜け）で書き、売りは足を上下反転して同じ処理を通す。A＝ブレイク足の1本前の ATR(14)。b＝ブレイク足。
 

@@ -1,10 +1,10 @@
-"""RP-005 の LGM 推定（pipelines/rp005/lgm.py）の検査：既知のモデルから作ったデータで、値を取り戻せること。"""
+"""RP-005 の LGM 推定（studies/07-rp005-post-break-trajectory/pipeline/lgm.py）の検査：既知のモデルから作ったデータで、値を取り戻せること。"""
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipelines/rp005"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studies/07-rp005-post-break-trajectory/pipeline"))
 from lgm import LAM_LOG, LGM, lr_var_test  # noqa: E402
 
 

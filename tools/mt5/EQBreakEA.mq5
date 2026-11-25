@@ -2,9 +2,9 @@
 //| EQBreakEA.mq5                                                    |
 //| 1h EQ ブレイク手法 v1.7（候補）の EA                              |
 //|                                                                  |
-//| 規則：docs/method/1h-eq-break-method.md（第1.7版）               |
+//| 規則：docs/algorithms/eq-break-method-v1.md（第1.7版）               |
 //| もとの実装：src/breakout/eqlevel.py・exec_ltf.py、               |
-//|            tools/tradingview/eq_break_method_v1.pine（版 10.0）  |
+//|            tools/tradingview/archive/eq_break_method_v1.pine（版 10.0）  |
 //|                                                                  |
 //| 1) 1h の足が確定するたびに、Equal Highs/Lows（EQ 水準）を実体で  |
 //|    抜けたかを判定する（買い・売り。同じ足で両方なら買い）。       |
