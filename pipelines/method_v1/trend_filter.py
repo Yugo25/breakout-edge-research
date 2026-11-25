@@ -7,10 +7,12 @@
   T3 日足の SMA50：前日（NY 17:00 で区切った日足）の終値が、その日までの日足 SMA(50) より、ブレイクの向きの側にある
 取引は、既存の試行（trials/ の trades）をそのまま使い、フィルターに合う取引（順張り）と合わない取引（逆張り）に分ける。
 区間：日単位ブートストラップ 2,000回（シード 20261125）。差（順張り − 逆張り）も同じ日の取引をまとめて引く。
-使い方: python3 pipelines/method_v1/trend_filter.py > results/method-v1/trend_filter_2026-11-25.txt
+使い方: python3 pipelines/method_v1/trend_filter.py [--record] > results/method-v1/trend_filter_2026-11-25.txt
+（--record：順張りに絞った各組み合わせを results/method-v1/trials.csv に追記する）
 """
 import csv
 import datetime as dt
+import json
 import sys
 from pathlib import Path
 
@@ -86,6 +88,8 @@ def diff_boot(xa, da, xb, db, rng, B=2000):
 
 def main():
     rng = np.random.default_rng(20261125)
+    record = "--record" in sys.argv
+    trial_rows = []
     tabs = {}
     print("# トレンドのフィルター（1h＋1分足、探索期間）\n")
     for nm, f, syms in SETS:
@@ -117,7 +121,13 @@ def main():
                 print(f"| {fname} | {len(al)} | {g(al).mean():+.3f}R（{a_lo:+.3f}〜{a_hi:+.3f}） | {gr(al).mean():+.3f}R | {len(co)} | "
                       f"{g(co).mean():+.3f}R（{c_lo:+.3f}〜{c_hi:+.3f}） | {g(al).mean() - g(co).mean():+.3f}R（{d_lo:+.3f}〜{d_hi:+.3f}） | "
                       f"{len(p1)}・{g(p1).mean():+.3f}R | {len(p2)}・{g(p2).mean():+.3f}R |")
+                trial_rows.append([dt.date.today().isoformat(), "explore", "1m", json.dumps({"detector": nm}, ensure_ascii=False),
+                                   json.dumps({"base": f.split("/")[0], "trend_filter": fname, "side": "順張りだけ"}, ensure_ascii=False),
+                                   sym, len(al), f"{g(al).mean():.4f}", f"{a_lo:.4f}", f"{a_hi:.4f}"])
             print()
+    if record:
+        with open(ROOT / "results/method-v1/trials.csv", "a", newline="") as fo:
+            csv.writer(fo).writerows(trial_rows)
 
 
 if __name__ == "__main__":
