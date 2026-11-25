@@ -1,5 +1,6 @@
 """R6 の 2つの候補（R6＋eq17、R6＋r6m）で、優位性が出ない理由を調べる（2026-11-24、探索期間だけ）。
 使い方: python3 pipelines/method_v1/diag_r6.py > results/method-v1/diag_r6_2026-11-24.txt
+　　　　python3 pipelines/method_v1/diag_r6.py SPXUSD > results/method-v1/diag_r6_spx_2026-11-25.txt（銘柄を指定すると A・B だけ）
 A. 1h の信号：ブレイク足の終値から +kA と −kA のどちらに先に届くか（24本以内）。R6・v1.7・ランダムな足を比べる。
 B. 1h の信号：ブレイク足の終値から h 本後までの、抜けた向きへの値動き（×ATR）の平均。
 C. 執行：取引の負け方（SL までの時間、含み益の大きさ）、スプレッドの重さ。
@@ -16,7 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "pipelines/method_v1"))
 from breakout import eqlevel as E  # noqa: E402
 from breakout import eqrebound as RB  # noqa: E402
-from breakout.data import atr_series, load_bars  # noqa: E402
+from breakout.data import atr_series, h1_path, load_bars  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
 rng = np.random.default_rng(1)
@@ -45,8 +46,9 @@ def share(v):
 
 
 print("# A・B. 1h の信号（探索期間。ブレイク足の終値から）\n")
-for sym in ("XAUUSD", "EURUSD"):
-    bars = load_bars(ROOT / f"data/ohlcv-1h-dukascopy/{sym}.json")
+SYMS = sys.argv[1:] or ["XAUUSD", "EURUSD"]
+for sym in SYMS:
+    bars = load_bars(h1_path(sym))
     atr = atr_series(bars)
     H, L, C = (np.array([b[k] for b in bars]) for k in "hlc")
     ev = {"R6": RB.detect(bars)[0], "v1.7": E.detect(bars)[0]}
@@ -71,6 +73,8 @@ for sym in ("XAUUSD", "EURUSD"):
             print(f"- {nm} の抜けた向きへの平均の値動き：" + "、".join(out))
         print()
 
+if sys.argv[1:]:
+    sys.exit(0)
 print("# C. 執行（探索期間の XAUUSD＋EURUSD の取引）\n")
 T = ROOT / "results/method-v1/trials"
 for nm, d in (("R6＋eq17", "exec-r6-eq17"), ("R6＋r6m", "exec-r6-r6m"), ("R6＋eq17＋SL最低幅", "exec-r6-eq17-slmin")):

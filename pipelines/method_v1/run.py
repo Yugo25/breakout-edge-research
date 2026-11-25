@@ -24,11 +24,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from breakout import eqlevel as E  # noqa: E402
 from breakout import eqrebound as RB  # noqa: E402
 from breakout import exec_ltf as X  # noqa: E402
-from breakout.data import load_bars, load_ltf_columns  # noqa: E402
+from breakout.data import data_src, h1_path, load_bars, load_ltf_columns  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
 SPREADS = {"XAUUSD": 0.35, "EURUSD": 0.00008,   # 決定 No.17
-           "JPNIDXJPY": 10.0}                     # 仮（本人の記録の 1pip＝10 に合わせた。実際のスプレッドは未確認）
+           "JPNIDXJPY": 10.0,                     # 仮（本人の記録の 1pip＝10 に合わせた。実際のスプレッドは未確認）
+           "SPXUSD": 0.5}                         # 仮（規則書 §2 の SPX500USD と同じ。本人の口座の値は未確認。2026-11-25）
 DEFAULT_SYMS = ["XAUUSD", "EURUSD"]
 SEED = 20261116
 OUT = ROOT / "results/method-v1"
@@ -41,7 +42,7 @@ def load_ltf(sym, tf):
 
 def run_symbol(sym, tf, p, det="v17"):
     """det：1h の検出。v17＝eqlevel（手法 v1.7）、r6＝eqrebound（EQ Break R6 v1.1 の rebound-v6）。"""
-    bars = load_bars(ROOT / f"data/ohlcv-1h-dukascopy/{sym}.json")
+    bars = load_bars(h1_path(sym))
     ev, _ = (RB.detect(bars) if det == "r6" else E.detect(bars))
     ltf = load_ltf(sym, tf)
     h1 = {k: np.array([b[k] for b in bars], float) for k in "ohlc"}
@@ -102,7 +103,8 @@ def main():
     L = [f"# 手法 v1：探索期間の集計（下位足 {a.tf}、TP＝{a.tp}" + ("、1h の検出＝R6 v1.1〔rebound-v6〕" if a.det == "r6" else "") + "）", ""]
     if a.tf != "1m":
         L += ["**5分足による粗い近似。** 下位足の構造が5分単位になり、1分足の規則とは別物。パイプラインの動作確認として読み、手法の成績とはしない。", ""]
-    L += ["期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15）のうちデータのある範囲。データ：Dukascopy（bid）。スプレッド："
+    L += ["期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15）のうちデータのある範囲。データ："
+          + "、".join(f"{s_} {'HistData' if data_src(s_) == 'histdata' else 'Dukascopy（bid）'}" for s_ in a.sym) + "。スプレッド："
           + "、".join(f"{s_} {SPREADS[s_]:g}" for s_ in a.sym) + "（往復1回ぶんを入値に含む）。",
           "区間：日単位ブートストラップ 95%（2,000回、シード固定）。", "",
           "| 銘柄 | 1h の確定ブレイク | 見送り：時間帯 | 窓 | 否定 | 構造なし | タイムアウト | SL近すぎ | RR不足 | 取引 |", "|---|---|---|---|---|---|---|---|---|---|"]

@@ -7,6 +7,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 XAUUSD_DUKASCOPY = ROOT / "data/ohlcv-1h-dukascopy/XAUUSD.json"
+# 銘柄ごとの提供元（data/ohlcv-<足>-<提供元>/）。書いていない銘柄は Dukascopy。1つの銘柄の中では提供元を混ぜない。
+DATA_SRC = {"SPXUSD": "histdata"}   # S&P 500：Dukascopy から取れなかったため HistData（2026-11-25、data/README.md）
+
+
+def data_src(sym):
+    return DATA_SRC.get(sym, "dukascopy")
+
+
+def h1_path(sym):
+    """銘柄の 1h 足のファイル。"""
+    return ROOT / f"data/ohlcv-1h-{data_src(sym)}/{sym}.json"
 
 
 def load_bars(path=XAUUSD_DUKASCOPY):
@@ -29,12 +40,12 @@ def atr_series(bars, n=14):
 
 
 def load_ltf_columns(sym, tf="1m"):
-    """Dukascopy の下位足（data/ohlcv-<tf>-dukascopy/）を、時刻順の配列 dict(t, o, h, l, c) で返す。
+    """下位足（data/ohlcv-<tf>-<提供元>/。提供元は data_src）を、時刻順の配列 dict(t, o, h, l, c) で返す。
     `<銘柄>.json.gz`（2025年以降）と、取得の時期で分けた `<銘柄>_<期間>.json.gz`（2015〜2024 など）をつなげる。
     同じ時刻の足が重なれば、新しく取得したファイル（`<銘柄>.json.gz`）を残す。"""
     import gzip
     import numpy as np
-    d = ROOT / f"data/ohlcv-{tf}-dukascopy"
+    d = ROOT / f"data/ohlcv-{tf}-{data_src(sym)}"
     parts = sorted(d.glob(f"{sym}_*.json.gz")) + [d / f"{sym}.json.gz"]
     cols = {k: [] for k in "tohlc"}
     for p in parts:
