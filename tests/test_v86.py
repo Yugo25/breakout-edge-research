@@ -1,10 +1,10 @@
-"""第8.6版の候補（pipelines/aoi_v8/v86.py）の検査：ヒゲ先の線と、5分足の執行。"""
+"""第8.6版の候補（studies/06-aoi-v8-detection/pipeline/v86.py）の検査：ヒゲ先の線と、5分足の執行。"""
 import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipelines/aoi_v8"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studies/06-aoi-v8-detection/pipeline"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import v86  # noqa: E402
 

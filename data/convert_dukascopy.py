@@ -8,6 +8,7 @@
     → data/ohlcv-1h-dukascopy/XAUUSD.json
     5分足（-t m5 で取得）: python3 data/convert_dukascopy.py <CSV> --symbol XAUUSD --interval 5m
     → data/ohlcv-5m-dukascopy/XAUUSD.json.gz
+    1分足（-t m1 で取得）: --interval 1m → data/ohlcv-1m-dukascopy/<銘柄>.json.gz
 
 CSVの列: timestamp（UTC・ミリ秒）, open, high, low, close, volume。価格は bid。
 """
@@ -22,12 +23,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("csv")
     ap.add_argument("--symbol", required=True)
-    ap.add_argument("--interval", default="1h", help="足の長さ（1h / 5m）。5m のときは出力先と gzip が既定で切り替わる")
+    ap.add_argument("--interval", default="1h", help="足の長さ（1h / 5m / 1m）。5m・1m のときは出力先と gzip が既定で切り替わる")
     ap.add_argument("--out-dir", default=None)
     a = ap.parse_args()
-    gz = a.interval == "5m"
+    gz = a.interval in ("5m", "1m")
     if a.out_dir is None:
-        a.out_dir = "data/ohlcv-5m-dukascopy" if gz else "data/ohlcv-1h-dukascopy"
+        a.out_dir = f"data/ohlcv-{a.interval}-dukascopy"
 
     bars = {k: [] for k in "tohlcv"}
     with open(a.csv, newline="") as f:

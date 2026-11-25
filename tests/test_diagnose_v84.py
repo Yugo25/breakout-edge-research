@@ -1,11 +1,11 @@
-"""pipelines/aoi_v8/diagnose_v84.py の検査：売買の形の計算が、成果の計算規則（outcomes.hit_kr）と一致すること。"""
+"""studies/06-aoi-v8-detection/pipeline/diagnose_v84.py の検査：売買の形の計算が、成果の計算規則（outcomes.hit_kr）と一致すること。"""
 import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "pipelines/aoi_v8"))
+sys.path.insert(0, str(ROOT / "studies/06-aoi-v8-detection/pipeline"))
 sys.path.insert(0, str(ROOT / "src"))
 
 import diagnose_v84 as D  # noqa: E402

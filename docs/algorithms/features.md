@@ -1,6 +1,6 @@
 # ブレイク足の指標と共変量
 
-> 実装：[`src/breakout/features.py`](../../src/breakout/features.py) ・ 使う場所：[`pipelines/rp001/build_table.py`](../../pipelines/rp001/build_table.py)
+> 実装：[`src/breakout/features.py`](../../src/breakout/features.py) ・ 使う場所：[`studies/01-rp001-aoi-breakbar-sem/pipeline/build_table.py`](../../studies/01-rp001-aoi-breakbar-sem/pipeline/build_table.py)
 
 ## 1. ブレイク足の3指標
 
@@ -76,5 +76,5 @@ AOIで価格がどう押し返されたかを、**接触した足**から測る�
 - ヒゲが抜け幅に比べて長いほど、実体が小さいほど点数が上がる（0〜1。大きいほど「続伸しない形」）。売りは上下を反転して同じ式。
 - 終値が AOIの価格を越えていない足（第7版のブレイクでは起きない）は計算しない。
 - 本人の判断との対応（AUC）：当てはめ 0.83、回ごとに外した交差検証 0.80（比だけでは 0.82・0.78）。実体の係数は p = 0.018。
-- 関数：`src/breakout/features.py` の `break_quality`。重みの再計算：`pipelines/rp004/fit_quality_score.py`（[`results/rp004/quality_score.json`](../../results/rp004/quality_score.json)）。検査：`tests/test_features.py::test_break_quality_score_rises_with_wick_relative_to_penetration_and_small_body`。
+- 関数：`src/breakout/features.py` の `break_quality`。重みの再計算：`studies/04-rp004-break-quality/pipeline/fit_quality_score.py`（[`studies/04-rp004-break-quality/results/quality_score.json`](../../studies/04-rp004-break-quality/results/quality_score.json)）。検査：`tests/test_features.py::test_break_quality_score_rises_with_wick_relative_to_penetration_and_small_body`。
 

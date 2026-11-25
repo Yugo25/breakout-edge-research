@@ -2,7 +2,7 @@
 
 使い方:
     python3 tools/expert-review/make_round.py --round 6 [--n 30] \
-        [--events work/rp001/aoi_events.json] [--dir results/rp001/stage0_review]
+        [--events work/rp001/aoi_events.json] [--dir studies/01-rp001-aoi-breakbar-sem/results/stage0_review]
 出力（--dir に作る）:
     round<N>_items.json  ページに埋め込むチャートのデータ（特徴量や成果につながる情報は含めない）
     round<N>_key.csv     出題と事象の対応・特徴量（判定が終わるまで見ない）
@@ -35,7 +35,7 @@ def main():
     ap.add_argument("--round", type=int, required=True)
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--events", default=str(ROOT / "work/rp001/aoi_events.json"))
-    ap.add_argument("--dir", default=str(ROOT / "results/rp001/stage0_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/01-rp001-aoi-breakbar-sem/results/stage0_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
     ap.add_argument("--exclude", nargs="*", default=[], help="出題済みの足を除くフォルダ（round*_key.csv）")
     ap.add_argument("--strata", choices=["v7"], default=None)

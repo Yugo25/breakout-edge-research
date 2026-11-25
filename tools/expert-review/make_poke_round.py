@@ -4,7 +4,7 @@
 一方、第8.1版の判定 第1回で「呼べる」とした q02・q06・q09・q26 にも、線を 0.13〜0.29×ATR 越えて引けた足がある。
 どこからを「実体でのブレイク」と見るかを決めるため、その4件と、第8.2版の候補の事象のうち同じ形のもの8件を出題する。
 
-使い方: python3 tools/expert-review/make_poke_round.py [--round 1] [--dir results/aoi-v8/poke_review]
+使い方: python3 tools/expert-review/make_poke_round.py [--round 1] [--dir studies/06-aoi-v8-detection/results/poke_review]
 出力：round<N>_items.json・round<N>_key.csv・round<N>.html。チャートは線と、線を越えて引けた足（丸、終値の位置）を示す。
 """
 import argparse
@@ -17,14 +17,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "pipelines/aoi_v8"))
+sys.path.insert(0, str(ROOT / "studies/06-aoi-v8-detection/pipeline"))
 import tip_aoi as T  # noqa: E402
 from breakout.data import load_bars  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
 P = dict(T.PARAMS, min_react=1, min_tips=1, min_rebound=2, theta_rb=0.5, tip=0.15)
-SEEN_DIRS = ["results/rp001/stage0_review", "results/rp003/break_review", "results/rp004/stage0_review",
-             "results/rp004/quality_review", "results/aoi-v8/compare_review", "results/aoi-v8/v81_review"]
+SEEN_DIRS = ["studies/01-rp001-aoi-breakbar-sem/results/stage0_review", "studies/03-rp003-break-confirmation/results/break_review", "studies/04-rp004-break-quality/results/stage0_review",
+             "studies/04-rp004-break-quality/results/quality_review", "studies/06-aoi-v8-detection/results/compare_review", "studies/06-aoi-v8-detection/results/v81_review"]
 FROM_V81 = ["v1-q02", "v1-q06", "v1-q09", "v1-q26"]
 PAD_BEFORE, MIN_BARS, GAP = 20, 80, 24
 
@@ -60,7 +60,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--n", type=int, default=8)
-    ap.add_argument("--dir", default=str(ROOT / "results/aoi-v8/poke_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/06-aoi-v8-detection/results/poke_review"))
     a = ap.parse_args()
     out = Path(a.dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -72,7 +72,7 @@ def main():
         for f in (ROOT / d).glob("round*_key.csv"):
             seen |= {int(r["b"]) for r in csv.DictReader(open(f))}
     chosen = []
-    v81 = {k["id"]: k for k in csv.DictReader(open(ROOT / "results/aoi-v8/v81_review/round1_key.csv"))}
+    v81 = {k["id"]: k for k in csv.DictReader(open(ROOT / "studies/06-aoi-v8-detection/results/v81_review/round1_key.csv"))}
     for qid in FROM_V81:
         k = v81[qid]
         b, A = int(k["b"]), float(k["atr"])

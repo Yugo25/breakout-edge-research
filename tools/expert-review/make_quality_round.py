@@ -2,7 +2,7 @@
 
 使い方:
     python3 tools/expert-review/make_quality_round.py --round 1 [--events work/rp004/aoi_events.json] \\
-        [--dir results/rp004/quality_review]
+        [--dir studies/04-rp004-break-quality/results/quality_review]
 出力（--dir に作る）:
     round<N>_items.json  ページに埋め込むチャートのデータ（形の数値・成果は含めない）
     round<N>_key.csv     出題と事象の対応・ブレイク足の形（判定が終わるまで見ない）
@@ -29,7 +29,7 @@ from breakout.features import bar_shape, break_quality  # noqa: E402
 
 PAD_BEFORE = 20
 MIN_BARS = 80
-SEEN_DIRS = ["results/rp001/stage0_review", "results/rp003/break_review", "results/rp004/stage0_review"]
+SEEN_DIRS = ["studies/01-rp001-aoi-breakbar-sem/results/stage0_review", "studies/03-rp003-break-confirmation/results/break_review", "studies/04-rp004-break-quality/results/stage0_review"]
 LAYERS = [("W", lambda f: f["wick_brk"] >= 0.35),
           ("S", lambda f: f["body_r"] < 0.40),
           ("T", lambda f: f["size"] < 0.8),
@@ -96,7 +96,7 @@ def main():
     ap.add_argument("--round", type=int, required=True)
     ap.add_argument("--per-layer", type=int, default=6)
     ap.add_argument("--events", default=str(ROOT / "work/rp004/aoi_events.json"))
-    ap.add_argument("--dir", default=str(ROOT / "results/rp004/quality_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/04-rp004-break-quality/results/quality_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--design", choices=["layers", *DESIGNS], default="layers")

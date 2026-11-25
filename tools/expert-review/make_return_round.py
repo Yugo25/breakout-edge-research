@@ -6,7 +6,7 @@ AOI のブレイクとは言えない。前の高値で一回反応した価格�
 その「呼べる」6件と、同じ形の新しい事象6件、同じ形でない新しい事象2件（対照）を出題する。
 
 形 R：線から最後に 2.5×ATR 以上離れた後（その間の安値で測る）、ブレイクまでに数えた反発が1回以下。
-使い方: python3 tools/expert-review/make_return_round.py [--round 1] [--dir results/aoi-v8/return_review]
+使い方: python3 tools/expert-review/make_return_round.py [--round 1] [--dir studies/06-aoi-v8-detection/results/return_review]
 """
 import argparse
 import csv
@@ -18,16 +18,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).parent
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "pipelines/aoi_v8"))
+sys.path.insert(0, str(ROOT / "studies/06-aoi-v8-detection/pipeline"))
 import tip_aoi as T  # noqa: E402
 from breakout.data import load_bars, atr_series  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
 P = T.PARAMS_V82
 FAR = 2.5
-SEEN_DIRS = ["results/rp001/stage0_review", "results/rp003/break_review", "results/rp004/stage0_review",
-             "results/rp004/quality_review", "results/aoi-v8/compare_review", "results/aoi-v8/v81_review",
-             "results/aoi-v8/poke_review", "results/aoi-v8/v82_review"]
+SEEN_DIRS = ["studies/01-rp001-aoi-breakbar-sem/results/stage0_review", "studies/03-rp003-break-confirmation/results/break_review", "studies/04-rp004-break-quality/results/stage0_review",
+             "studies/04-rp004-break-quality/results/quality_review", "studies/06-aoi-v8-detection/results/compare_review", "studies/06-aoi-v8-detection/results/v81_review",
+             "studies/06-aoi-v8-detection/results/poke_review", "studies/06-aoi-v8-detection/results/v82_review"]
 FROM_V82 = ["v1-q02", "v1-q03", "v1-q13", "v1-q20", "v1-q24", "v1-q30"]
 PAD_BEFORE, MIN_BARS, GAP = 20, 80, 24
 
@@ -71,7 +71,7 @@ def shape_r(bs, atr, e, lg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=int, default=1)
-    ap.add_argument("--dir", default=str(ROOT / "results/aoi-v8/return_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/06-aoi-v8-detection/results/return_review"))
     a = ap.parse_args()
     out = Path(a.dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -85,7 +85,7 @@ def main():
         for f in (ROOT / d).glob("round*_key.csv"):
             seen |= {int(r["b"]) for r in csv.DictReader(open(f))}
     chosen = []
-    v82 = {k["id"]: k for k in csv.DictReader(open(ROOT / "results/aoi-v8/v82_review/round1_key.csv"))}
+    v82 = {k["id"]: k for k in csv.DictReader(open(ROOT / "studies/06-aoi-v8-detection/results/v82_review/round1_key.csv"))}
     for qid in FROM_V82:
         k = v82[qid]
         e = next(x for x in ev if x["dir"] == k["dir"] and x["b"] == int(k["b"]) and abs(x["L"] - float(k["line"])) < 1e-6)

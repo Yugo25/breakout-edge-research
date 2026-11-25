@@ -1,0 +1,47 @@
+{
+ "set": [
+  "eq.cross=true",
+  "exec.sep_min=3"
+ ],
+ "eq": {
+  "line": "both",
+  "k": 5,
+  "n": 160,
+  "tol": 0.15,
+  "sep": 2,
+  "dep": 0.2,
+  "recent": 50,
+  "cluster": 3,
+  "cluster_span": 4,
+  "cross": true,
+  "cross_mode": "rise"
+ },
+ "exec": {
+  "window_min": 30,
+  "look_min": 90,
+  "form_min": 30,
+  "skip_gap": true,
+  "sw_min": 2,
+  "sep_min": 3,
+  "eq_depth": 0.15,
+  "eq_tol": 0.1,
+  "sl_origin": "structure",
+  "buf": 1.0,
+  "rmin_c": 4.0,
+  "rmin_a": 0.0,
+  "rr_min": 1.0,
+  "tp_mode": "nearest",
+  "rr_far": 3.5,
+  "rr_default": 2.0,
+  "lvl_k": 3,
+  "lvl_n": 360,
+  "tp_eq": true,
+  "be": 0.8,
+  "horizon_h": 24,
+  "ny_block": [
+   12,
+   17
+  ],
+  "retest_tol": 0.15
+ }
+}

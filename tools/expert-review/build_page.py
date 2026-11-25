@@ -1,7 +1,7 @@
 """template.html に出題データを埋め込んで、判定ページ（1つのHTML）を作る。
 
-使い方: python3 tools/expert-review/build_page.py --round 6 [--dir results/rp001/stage0_review]
-        python3 tools/expert-review/build_page.py --kind break --round 1 [--dir results/rp003/break_review]
+使い方: python3 tools/expert-review/build_page.py --round 6 [--dir studies/01-rp001-aoi-breakbar-sem/results/stage0_review]
+        python3 tools/expert-review/build_page.py --kind break --round 1 [--dir studies/03-rp003-break-confirmation/results/break_review]
 出力:   <dir>/round<N>.html。回答はページの保存先（AOI判定はコレクション aoi_review_r<N>、
         ブレイク判定は break_review_r<N>）に保存される。
 
@@ -51,8 +51,8 @@ ap.add_argument("--dir")
 ap.add_argument("--neutral", action="store_true")
 ap.add_argument("--v7", action="store_true", help="RP-004 段階0：題名・保存先・理由のタグを第7版の点検用にする")
 a = ap.parse_args()
-d = Path(a.dir or ROOT / dict(aoi="results/rp001/stage0_review", brk="results/rp003/break_review",
-                             quality="results/rp004/quality_review").get(a.kind, "results/rp003/break_review"))
+d = Path(a.dir or ROOT / dict(aoi="studies/01-rp001-aoi-breakbar-sem/results/stage0_review", brk="studies/03-rp003-break-confirmation/results/break_review",
+                             quality="studies/04-rp004-break-quality/results/quality_review").get(a.kind, "studies/03-rp003-break-confirmation/results/break_review"))
 
 page = (HERE / "template.html").read_text()
 if a.kind == "break":

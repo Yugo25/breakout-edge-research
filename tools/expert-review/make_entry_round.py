@@ -1,7 +1,7 @@
 """1h の確定ブレイクのあと、5分足のスイング抜けで入る場面を、本人が1件ずつ検討するページ（2026-11-11）。
 
 背景：本人の方針（決定 No.21・25）は「1h 足で AOI の確定ブレイクを確認し、5分足に落としてエントリーのタイミングをはかる」。
-5分足のスイングハイ（売りはスイングロー）を終値で抜けた足で入る形（pipelines/aoi_v8/entry_5m_swing.py、k=3、RR 1:1.5）を土台に、
+5分足のスイングハイ（売りはスイングロー）を終値で抜けた足で入る形（studies/06-aoi-v8-detection/pipeline/entry_5m_swing.py、k=3、RR 1:1.5）を土台に、
 数より1件ずつの考察で要素を言葉にする。物語の後付けを防ぐため、次のようにする。
   ・入った後の値動きは見せない。本人は「この足で入る／別の所で入る／見送る」と理由を先に書き、結果はそのあとで見る
   ・勝ち（TP）と負け（SL）を、見た目の条件が近いものどうしで対にして出す（どれが対かは伏せ、順番も混ぜる）
@@ -10,7 +10,7 @@
   ・層：銘柄2 × 起点の位置2（前回、起点が線より下の取引だけがコストなしでプラスだった）、各層 PAIRS 組
 
 使い方: python3 tools/expert-review/make_entry_round.py [--round 1] [--pairs 2]   （先に entry_5m_swing.py を実行）
-出力:   results/aoi-v8/entry_review/round<N>.html、round<N>_items.json、round<N>_key.csv（評価が終わるまで見ない）
+出力:   studies/06-aoi-v8-detection/results/entry_review/round<N>.html、round<N>_items.json、round<N>_key.csv（評価が終わるまで見ない）
 """
 import argparse
 import csv
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).parent
 sys.argv_saved = sys.argv
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "pipelines/aoi_v8"))
+sys.path.insert(0, str(ROOT / "studies/06-aoi-v8-detection/pipeline"))
 from breakout.data import load_bars  # noqa: E402
 
 K = 3
@@ -52,10 +52,10 @@ def main():
     ap.add_argument("--round", type=int, default=1)
     ap.add_argument("--pairs", type=int, default=2, help="層（銘柄 × 起点の位置）ごとの対の数")
     a = ap.parse_args(sys.argv_saved[1:])
-    out = ROOT / "results/aoi-v8/entry_review"
+    out = ROOT / "studies/06-aoi-v8-detection/results/entry_review"
     out.mkdir(parents=True, exist_ok=True)
     rnd = random.Random(20261111 + 100 * a.round)
-    T = pd.read_csv(ROOT / "results/aoi-v8/entry_5m_swing/trades.csv.gz")
+    T = pd.read_csv(ROOT / "studies/06-aoi-v8-detection/results/entry_5m_swing/trades.csv.gz")
     T = T[(T.k == K) & (T.spread > 0) & (T.skip.isna() | (T.skip == "")) & T.res.isin(["TP", "SL"])].copy()
     seen = set()
     f = out / f"round{a.round}_key.csv"

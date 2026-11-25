@@ -1,0 +1,4 @@
+date,stage,setting,reason,result_seen
+2026-11-12,design,change loadings free -> fixed log-time (0.5..18h midpoints),free loadings weakly identified in simulation when change variance small,no
+2026-11-12,implementation,estimator: alpha/Gamma concentrated out by closed-form GLS (Potthoff-Roy); only covariance params optimized,joint L-BFGS did not converge with 26 predictors and was too slow for 500 bootstrap fits; same likelihood (tests pass),no (stage 3-4 not yet computed)
+2026-11-12,stage1b,added OLS of mean z on group dummies controlling break-bar size/body/wicks then context,to separate AOI from big-bar effect on post-break expansion,yes (decided after stages 1-4)

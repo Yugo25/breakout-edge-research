@@ -2,7 +2,7 @@
 
 使い方:
     python3 tools/expert-review/make_break_round.py --round 1 [--per-bin 6] [--design bins|r2|final] \\
-        [--events work/rp003/events_k0.0.json] [--dir results/rp003/break_review]
+        [--events work/rp003/events_k0.0.json] [--dir studies/03-rp003-break-confirmation/results/break_review]
 出力（--dir に作る）:
     round<N>_items.json  ページに埋め込むチャートのデータ（抜け幅などの数値は含めない）
     round<N>_key.csv     出題と事象の対応・抜け幅・形（判定が終わるまで見ない）
@@ -62,7 +62,7 @@ def main():
     ap.add_argument("--round", type=int, required=True)
     ap.add_argument("--per-bin", type=int, default=6)
     ap.add_argument("--events", default=str(ROOT / "work/rp003/events_k0.0.json"))
-    ap.add_argument("--dir", default=str(ROOT / "results/rp003/break_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/03-rp003-break-confirmation/results/break_review"))
     ap.add_argument("--seen-from", default="2026-09-01")
     ap.add_argument("--design", choices=["bins", "final", *DESIGNS], default="bins")
     ap.add_argument("--events-v1", default=str(ROOT / "work/rp003/events_break_v1.json"))
@@ -75,7 +75,7 @@ def main():
     atr_all = atr_series(bars, 14)
     events = json.loads(Path(a.events).read_text())["events"]
     used = set()
-    for f in list(HERE.glob("round*_key.csv")) + list((ROOT / "results/rp001/stage0_review").glob("round*_key.csv")):
+    for f in list(HERE.glob("round*_key.csv")) + list((ROOT / "studies/01-rp001-aoi-breakbar-sem/results/stage0_review").glob("round*_key.csv")):
         if f.parent == HERE and f.name == f"round{a.round}_key.csv":
             continue
         used |= {int(r["b"]) for r in csv.DictReader(open(f))}

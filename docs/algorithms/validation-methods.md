@@ -1,14 +1,14 @@
 # 検証の方法
 
-このプロジェクトで使う検証の方法を、手順として書く。どの段階でどの方法を使い、何を通過基準にするかは、各研究計画の検証プロトコル（例：[RP-001](../research-plans/001-protocol.md)）で決める。
+このプロジェクトで使う検証の方法を、手順として書く。どの段階でどの方法を使い、何を通過基準にするかは、各研究計画の検証プロトコル（例：[RP-001](../../studies/01-rp001-aoi-breakbar-sem/protocol.md)）で決める。
 
 | 番号 | 方法 | 確かめること | 実装 |
 |---|---|---|---|
 | 1 | 先読みの検査 | アルゴリズムが未来のデータを使っていない | `breakout.aoi.check_lookahead`、`tests/test_aoi.py` |
 | 2 | 専門家による判定とフィードバック | 機械の検出が、裁量トレーダーの判断と一致する | `tools/expert-review/` |
 | 3 | 条件をそろえたランダムな足との比較 | 事象の成果が、偶然の足より良いか | `breakout.baseline` |
-| 4 | 日付ブロック・ブートストラップ | 同じ日の事象の依存を考えた信頼区間 | `pipelines/rp001/stage1_summary.py` |
-| 5 | 期間の分割と、結果を見ない仕組み | 探索で作ったものを、まだ見ていないデータで確かめる | `breakout.splits`、`pipelines/rp001/common.py` |
+| 4 | 日付ブロック・ブートストラップ | 同じ日の事象の依存を考えた信頼区間 | `studies/01-rp001-aoi-breakbar-sem/pipeline/stage1_summary.py` |
+| 5 | 期間の分割と、結果を見ない仕組み | 探索で作ったものを、まだ見ていないデータで確かめる | `breakout.splits`、`studies/01-rp001-aoi-breakbar-sem/pipeline/common.py` |
 | 6 | 回帰テスト | 整理や高速化で、固定した結果が変わっていない | `tests/test_regression.py` |
 | 7 | 試行の記録 | 探索で何通り試したか（多重検定の補正に使う） | `results/<研究>/trials.csv` |
 
@@ -64,7 +64,7 @@
 
 ## 6. 回帰テスト
 
-アルゴリズムを固定した時点の結果の指紋（事象の件数と、全事象の SHA-256）を [`results/rp001/fingerprints.json`](../../results/rp001/fingerprints.json) に残し、コードを変えるたびに一致を確かめる（`python3 -m pytest`。1〜2分）。速い検査だけなら `python3 -m pytest -m "not slow"`。
+アルゴリズムを固定した時点の結果の指紋（事象の件数と、全事象の SHA-256）を [`studies/01-rp001-aoi-breakbar-sem/results/fingerprints.json`](../../studies/01-rp001-aoi-breakbar-sem/results/fingerprints.json) に残し、コードを変えるたびに一致を確かめる（`python3 -m pytest`。1〜2分）。速い検査だけなら `python3 -m pytest -m "not slow"`。
 
 ## 7. 試行の記録
 

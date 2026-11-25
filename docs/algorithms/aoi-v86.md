@@ -1,11 +1,11 @@
 # AOI 第8.6版の候補：ヒゲ先の線・見送りの印・5分足の執行（探索中・未固定）
 
 2026-11-11。本人が第8.5版の indicator（`aoi_break_v85_mtf.pine`）でシミュレーションした10事例のフィードバック（Notion「v8.5feedback」）を規則にしたもの。
-検出（線・反応・独立した点・1h の確定ブレイク）は第8.4版の候補（`pipelines/aoi_v8/v84.py` の `PARAMS_V84`）のまま変えていない。
+検出（線・反応・独立した点・1h の確定ブレイク）は第8.4版の候補（`studies/06-aoi-v8-detection/pipeline/v84.py` の `PARAMS_V84`）のまま変えていない。
 
-- 実装：[`pipelines/aoi_v8/v86.py`](../../pipelines/aoi_v8/v86.py)（属性 `annotate`、執行 `exec_trade`、パラメータ `P86`）
-- 検証：[`pipelines/aoi_v8/v86_test.py`](../../pipelines/aoi_v8/v86_test.py)、結果は [レポート](../../reports/2026-11-11-aoi-v86-candidate.md)
-- indicator：[`tools/tradingview/aoi_break_v86.pine`](../../tools/tradingview/aoi_break_v86.pine)
+- 実装：[`studies/06-aoi-v8-detection/pipeline/v86.py`](../../studies/06-aoi-v8-detection/pipeline/v86.py)（属性 `annotate`、執行 `exec_trade`、パラメータ `P86`）
+- 検証：[`studies/06-aoi-v8-detection/pipeline/v86_test.py`](../../studies/06-aoi-v8-detection/pipeline/v86_test.py)、結果は [レポート](../../studies/06-aoi-v8-detection/reports/2026-11-11-aoi-v86-candidate.md)
+- indicator：[`tools/tradingview/archive/aoi_break_v86.pine`](../../tools/tradingview/archive/aoi_break_v86.pine)
 - 検査：[`tests/test_v86.py`](../../tests/test_v86.py)
 
 買い（上抜け）で書き、売りは上下を反転する。A＝ブレイク足の1本前までの 1h足の ATR(14)。L＝第8.4版が選んだ線。b＝ブレイク足。
@@ -41,7 +41,7 @@
 | TP | 直近 TP_LOOK 本の5分足の山（左右 TP_PIV 本より高い高値）のうち、入値 + TP_MIN×R 以上でいちばん近いもの。なければ、または TP_FAR×R より遠ければ、入値 + TP_DEFAULT×R | TP_PIV 12、TP_LOOK 1440、TP_MIN 1、TP_FAR 3、TP_DEFAULT 2 |
 | 決済 | 同じ5分足で SL と TP の両方なら SL。期限は確定から24時間（最後の5分足の終値） | — |
 
-建値（`be`、既定なし）：5分足の高値（売りは安値。出口の価格）が 入値 + be×R に届いたら、次の5分足から SL を入値に移す。検証は [レポート §7](../../reports/2026-11-11-aoi-v86-candidate.md)。
+建値（`be`、既定なし）：5分足の高値（売りは安値。出口の価格）が 入値 + be×R に届いたら、次の5分足から SL を入値に移す。検証は [レポート §7](../../studies/06-aoi-v8-detection/reports/2026-11-11-aoi-v86-candidate.md)。
 
 本人の文面にない部分の解釈（Claude の案。本人の確認待ち）：
 
@@ -52,6 +52,6 @@
 
 ## 3. 限界
 
-- 探索期間の検証では、この執行の形はコスト込みで平均がマイナスだった（[レポート](../../reports/2026-11-11-aoi-v86-candidate.md)）。属性による絞り込みも、成績の差の区間が0を含む。
+- 探索期間の検証では、この執行の形はコスト込みで平均がマイナスだった（[レポート](../../studies/06-aoi-v8-detection/reports/2026-11-11-aoi-v86-candidate.md)）。属性による絞り込みも、成績の差の区間が0を含む。
 - 本人の SL・TP は裁量を含む。規則は7件の取引に合わせた近似で、同じ価格にはならない。
 - 「まだブレイクされていない線」（indicator の点線）は、検出の線のまま。ヒゲ先の線は、ブレイクが確定してから引く。

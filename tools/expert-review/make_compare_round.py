@@ -1,11 +1,11 @@
 """第7版と第8版の候補（線ベース）を並べて比べる判定ページの出題を作る（AOI 第8版の探索、2026-11-09）。
 
-使い方: python3 tools/expert-review/make_compare_round.py [--round 1] [--dir results/aoi-v8/compare_review]
+使い方: python3 tools/expert-review/make_compare_round.py [--round 1] [--dir studies/06-aoi-v8-detection/results/compare_review]
 出力（--dir に作る）:
     round<N>_items.json  ページに埋め込むチャートのデータ（線 A・B のどちらが第7版かは書かない）
     round<N>_key.csv     出題と事象の対応、線 A・B の版、第8版で事象にならない理由（判定が終わるまで見ない）
 
-対象は、段階0で本人が判定した事象（pipelines/aoi_v8/check_stage0.py）のうち、第8版の候補
+対象は、段階0で本人が判定した事象（studies/06-aoi-v8-detection/pipeline/check_stage0.py）のうち、第8版の候補
 （w_poke=1・tol=0.1・away=0.5・min_touch=3・block なし、帯の近さ 0.6×ATR）で
   層 K：「呼べる」なのに、第8版では事象にならない（なし）か、帯から離れた別の線を選ぶ（別の線）
   層 N：「呼べない」なのに、第8版でも同じ帯の近くで事象になる
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "pipelines/aoi_v8"))
+sys.path.insert(0, str(ROOT / "studies/06-aoi-v8-detection/pipeline"))
 import check_stage0 as S  # noqa: E402
 import line_aoi as V  # noqa: E402
 from breakout.data import load_bars, atr_series  # noqa: E402
@@ -62,7 +62,7 @@ def near_line(bars, atr, it):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--round", type=int, default=1)
-    ap.add_argument("--dir", default=str(ROOT / "results/aoi-v8/compare_review"))
+    ap.add_argument("--dir", default=str(ROOT / "studies/06-aoi-v8-detection/results/compare_review"))
     a = ap.parse_args()
     out = Path(a.dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -93,10 +93,10 @@ def main():
         b = it["b"]
         first = min([b - 10] + ([line["first"]] if line else []))
         # 第7版の反応の足（判定のときに見せた items から読む）
-        src = json.loads((ROOT / {"第1版": "results/rp001/stage0_review/round1_items.json",
-                                  "第3版": "results/rp001/stage0_review/round3_items.json",
-                                  "第6版": "results/rp001/stage0_review/round5_items.json",
-                                  "第7版": "results/rp004/stage0_review/round1_items.json"}[it["ver"]]).read_text())
+        src = json.loads((ROOT / {"第1版": "studies/01-rp001-aoi-breakbar-sem/results/stage0_review/round1_items.json",
+                                  "第3版": "studies/01-rp001-aoi-breakbar-sem/results/stage0_review/round3_items.json",
+                                  "第6版": "studies/01-rp001-aoi-breakbar-sem/results/stage0_review/round5_items.json",
+                                  "第7版": "studies/04-rp004-break-quality/results/stage0_review/round1_items.json"}[it["ver"]]).read_text())
         old = next(x for x in src if x["id"] == it["id"])
         t0 = old["t"][0]
         s0 = next(q for q in range(b, -1, -1) if bars[q]["t"] == t0)
