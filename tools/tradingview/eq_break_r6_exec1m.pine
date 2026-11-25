@@ -1,5 +1,7 @@
 //@version=6
 // 1h EQ ブレイク手法（候補）：1h の判定は rebound-v6（EQ Break R6 v1.1 と同じ。docs/algorithms/eq-rebound.md）。
+// 版 2.1（2026-11-24）：表示だけの変更。1h のブレイク足が閉じた瞬間に、点線の候補を消して実線を出す（1h 足のチャートでは、これまでブレイク足の次の足が閉じるまで1時間、線が出なかった）。
+//   確定した 1h の足の値（cf…）で候補を描き、まだ処理に入っていない確定ブレイクを最新の足で仮の実線として描く。執行・記録・TP の水準は変えない。
 // 版 2.0（2026-11-24）：1分足の執行に eq17（1分足に v1.7 の EQ 検出を当て、確定から30分以内のブレイクで入る。exec_ltf.py の struct="eq17"）を加えて既定にした。
 //   SL・急変・RR は v2.1 と同じ。ファイル名を eq_break_r6_exec_v21.pine から変えた。
 // 1分足の執行は v2.1（docs/method/exec-1m-v2.md、src/breakout/exec_ltf.py の struct="v21"）。入力「1分足の執行」を v1.7 にすると、EQ Break R6 v1.1 と同じ執行に戻る。
@@ -380,6 +382,29 @@ string ltfTf = isLtf and timeframe.in_seconds() > 60 ? "1" : timeframe.period
 bool newHour = timeframe.change("60")
 int stepMs = (isLtf and timeframe.in_seconds() > 60 ? 60 : timeframe.in_seconds()) * 1000
 
+// 表示用：いちばん新しい「確定した」1h の足の値（版 2.1）。1h の足が閉じた瞬間に、点線の候補を消し、実線のブレイクを出すために使う。
+// 確定した足ならその足の値、まだ動いている足なら1本前の値を見て、その 1h の足（始まり＋1時間）がもう閉じていれば採る。
+// 1分足のリアルタイムで、動いている 1h の足の途中の値（線を一時的に越えただけ）を拾わないため。執行の判定には使わない。
+int kC = barstate.isconfirmed ? 0 : 1
+var int cfTb = na
+var float cfLL = na, var float cfLS = na, var int cfT1L = na, var int cfT2L = na, var int cfT1S = na, var int cfT2S = na
+var bool cfGL = false, var bool cfGS = false
+var float cfCU = na, var int cfCUt = na, var float cfCD = na, var int cfCDt = na
+if not na(hTb[kC]) and hTb[kC] + 3600000 <= (barstate.isconfirmed ? time_close : time) and (na(cfTb) or hTb[kC] >= cfTb)
+    cfTb := hTb[kC]
+    cfLL := hLL[kC]
+    cfLS := hLS[kC]
+    cfT1L := hT1L[kC]
+    cfT2L := hT2L[kC]
+    cfT1S := hT1S[kC]
+    cfT2S := hT2S[kC]
+    cfGL := hGL[kC]
+    cfGS := hGS[kC]
+    cfCU := hCU[kC]
+    cfCUt := hCUt[kC]
+    cfCD := hCD[kC]
+    cfCDt := hCDt[kC]
+
 // 1h の値は、確定した足のもの（＝1本前の足で見えていた値）だけを使う
 float pLL = hLL[1], float pLS = hLS[1], float pA = hA[1], float pHi = hHi[1], float pLo = hLo[1], float pCl = hCl[1]
 int pNL = hNL[1], int pNS = hNS[1], int pT1L = hT1L[1], int pT2L = hT2L[1], int pT1S = hT1S[1], int pT2S = hT2S[1]
@@ -590,6 +615,7 @@ var float[] sLvE = array.new_float()     // TP の候補：過去の EQ の線�
 var float[] eqL = array.new_float(), var int[] eqI = array.new_int(), var bool[] eqUp = array.new_bool(), var bool[] eqDn = array.new_bool()
 var int hourNo = 0
 var int lastHourT = na                 // 最後に受け取った 1h の確定の時刻（同じ確定を2度受け取らない）
+var int doneTb = na                    // 最後に受け取った 1h の足の始まり（表示用。まだ受け取っていない確定ブレイクを、仮の実線で先に出すため）
 // 表示している 1h の線・印・ラベル（古いものから消す）
 var line[] dLine = array.new_line(), var label[] dM1 = array.new_label(), var label[] dM2 = array.new_label(), var label[] dTxt = array.new_label()
 
@@ -977,6 +1003,7 @@ if barstate.isconfirmed
     // 1) 1h の確定ブレイクを受け取る
     if newHour and not na(pA) and (na(lastHourT) or time > lastHourT)
         lastHourT := time
+        doneTb := hTb[1]
         hourNo += 1
         // 過去の EQ の線：直前の 1h の終値が越えていたら、その向きの TP の候補から外す。古いものは捨てる
         if eqL.size() > 0
@@ -1081,14 +1108,40 @@ plot(gOk ? gTP.get(gi) : na, "log_tp", display = display.data_window)
 plot(gOk ? gRes.get(gi) : na, "log_res", display = display.data_window)
 
 // まだブレイクされていない 1h の Equal（いちばん近いもの。確定した 1h の足の値）を、最新の足でだけ描き直す
+// 版 2.1：確定した 1h の足の値（cf…）を使う。ブレイク足が閉じた瞬間に、その線は候補（点線）から外れる
 var line cLU = na, var line cLD = na, var label cTU = na, var label cTD = na
 if barstate.islast
     line.delete(cLU), line.delete(cLD), label.delete(cTU), label.delete(cTD)
     if i_cand
         int tR = time + 30 * 60000
-        if not na(hCU[1]) and not na(hCUt[1])
-            cLU := line.new(hCUt[1], hCU[1], tR, hCU[1], xloc = xloc.bar_time, color = color.new(cUp, 30), style = line.style_dashed, width = 1)
-            cTU := label.new(tR, hCU[1], "EQH " + str.tostring(hCU[1], format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cUp, 85), textcolor = cUp, size = size.small)
-        if not na(hCD[1]) and not na(hCDt[1])
-            cLD := line.new(hCDt[1], hCD[1], tR, hCD[1], xloc = xloc.bar_time, color = color.new(cDn, 30), style = line.style_dashed, width = 1)
-            cTD := label.new(tR, hCD[1], "EQL " + str.tostring(hCD[1], format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cDn, 85), textcolor = cDn, size = size.small)
+        if not na(cfCU) and not na(cfCUt)
+            cLU := line.new(cfCUt, cfCU, tR, cfCU, xloc = xloc.bar_time, color = color.new(cUp, 30), style = line.style_dashed, width = 1)
+            cTU := label.new(tR, cfCU, "EQH " + str.tostring(cfCU, format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cUp, 85), textcolor = cUp, size = size.small)
+        if not na(cfCD) and not na(cfCDt)
+            cLD := line.new(cfCDt, cfCD, tR, cfCD, xloc = xloc.bar_time, color = color.new(cDn, 30), style = line.style_dashed, width = 1)
+            cTD := label.new(tR, cfCD, "EQL " + str.tostring(cfCD, format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(cDn, 85), textcolor = cDn, size = size.small)
+
+// 版 2.1：確定したのに、まだ上の処理（次の足の確定で受け取る）に入っていない 1h のブレイクを、最新の足で先に実線で出す。
+// 1h 足のチャートでは、これがないとブレイク足の次の足が閉じるまで（1時間）線が出なかった。1分足では、次の1分足が閉じるまでの1分。
+// 受け取られたら、上の処理の実線（同じ位置・同じ色）に置き換わる。表示だけで、執行・記録には関わらない。
+var line pLn = na, var label pM1 = na, var label pM2 = na, var label pTx = na
+if barstate.islast
+    line.delete(pLn), label.delete(pM1), label.delete(pM2), label.delete(pTx)
+    int pd = not na(cfLL) ? 1 : not na(cfLS) ? -1 : 0
+    if pd != 0 and not na(cfTb) and (na(doneTb) or cfTb > doneTb)
+        float pLv = pd == 1 ? cfLL : cfLS
+        int ptF = pd == 1 ? cfT1L : cfT1S
+        int ptZ = pd == 1 ? cfT2L : cfT2S
+        int pt0 = cfTb + 3600000
+        int phr = hour(pt0, "America/New_York")
+        bool pBlk = i_blk and (i_blk0 <= i_blk1 ? (phr >= i_blk0 and phr < i_blk1) : (phr >= i_blk0 or phr < i_blk1))
+        bool pGap = i_gap and (pd == 1 ? cfGL : cfGS)
+        string pWhy = pBlk ? "時間帯" : pGap ? "窓" : ""
+        color pc = pd == 1 ? cUp : cDn
+        pLn := line.new(ptF, pLv, pt0, pLv, xloc = xloc.bar_time, color = pc, width = 2)
+        if i_mark
+            pM1 := label.new(ptF, pLv, "", xloc = xloc.bar_time, style = label.style_circle, color = pc, size = size.tiny)
+            pM2 := label.new(ptZ, pLv, "", xloc = xloc.bar_time, style = label.style_circle, color = pc, size = size.tiny)
+        color pcc = pWhy != "" ? cMute : pc
+        string ptxt = (pd == 1 ? "1h EQH ブレイク" : "1h EQL ブレイク") + "\nスイング " + str.format_time(ptF, "MM-dd HH:mm", syminfo.timezone) + "・" + str.format_time(ptZ, "MM-dd HH:mm", syminfo.timezone) + (pWhy != "" ? "\n見送り：" + pWhy : "")
+        pTx := label.new(bar_index, pd == 1 ? low : high, ptxt, style = pd == 1 ? label.style_label_up : label.style_label_down, color = color.new(pcc, 80), textcolor = pcc, size = size.small)
