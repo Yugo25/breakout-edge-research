@@ -34,6 +34,7 @@ P_EXEC = dict(
     tp_eq=True,         # TP の候補に、過去に検出した 1h の EQ 水準（抜けたあとの線も）を加える
     be=0.8,             # 建値に移す含み益（×R）。None で使わない
     horizon_h=24,       # 最長の保有
+    htf_sec=3600,       # 上位足（ブレイクを判定する足）の長さ（秒）。t0＝ブレイク足の始まり＋これ。4h 足の試行では 14400（2026-11-25）
     ny_block=(12, 17),  # 見送る確定時刻（NY の時、[開始, 終了)）。None で使わない
     tp_near_a=0.0,      # （試して採らなかった）TP の上限にする 1h の山は、入値からこの幅×A より先のものだけ。0.15 は XAUUSD 05-27 21:00 の「左のヒゲで RR 不足」を消した
     tp_near_struct=True,  # TP の上限にする 1h の山は、いま抜けた1分足の構造の帯（線 + 帯の幅）より先のものだけ。同じ高さの山は、いま抜けている帯の一部とみる。第1.7版。False で第1.6版と同じ
@@ -270,7 +271,7 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
     """1件の事象の執行。t・O・H・L_・C：向きをそろえた下位足。e：tb（ブレイク足の始まり）・L（水準）・A・Lb（ブレイク足の安値）。
     lv：levels_1h の配列。d：+1 買い・−1 売り。返り値 dict（skip が空なら取引）。"""
     nb = lambda m: max(1, math.ceil(m / bar_min))           # noqa: E731
-    t0 = e["tb"] + 3600
+    t0 = e["tb"] + p.get("htf_sec", 3600)
     if p["skip_gap"] and e.get("gap"):
         return dict(skip="窓")
     if p["ny_block"] and p["ny_block"][0] <= ny_hour(t0) < p["ny_block"][1]:

@@ -14,6 +14,7 @@ import csv
 import datetime as dt
 import gzip
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -24,7 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from breakout import eqlevel as E  # noqa: E402
 from breakout import eqrebound as RB  # noqa: E402
 from breakout import exec_ltf as X  # noqa: E402
-from breakout.data import data_src, h1_path, load_bars, load_ltf_columns  # noqa: E402
+from breakout.data import data_src, h1_path, load_bars, load_ltf_columns, resample_htf  # noqa: E402
 from breakout.splits import split_of  # noqa: E402
 
 SPREADS = {"XAUUSD": 0.35, "EURUSD": 0.00008,   # 決定 No.17
@@ -32,6 +33,8 @@ SPREADS = {"XAUUSD": 0.35, "EURUSD": 0.00008,   # 決定 No.17
            "SPXUSD": 0.5}                         # 仮（規則書 §2 の SPX500USD と同じ。本人の口座の値は未確認。2026-11-25）
 DEFAULT_SYMS = ["XAUUSD", "EURUSD"]
 SEED = 20261116
+# 4h 足でブレイクを判定するとき（--htf 4h、2026-11-25 の試行）：1h＋1分足の時間を4倍にした値。--set より優先する
+H4 = dict(htf_sec=14400, window_min=120, look_min=360, horizon_h=96)
 OUT = ROOT / "results/method-v1"
 
 
@@ -40,15 +43,19 @@ def load_ltf(sym, tf):
     return load_ltf_columns(sym, tf)
 
 
-def run_symbol(sym, tf, p, det="v17"):
-    """det：1h の検出。v17＝eqlevel（手法 v1.7）、r6＝eqrebound（EQ Break R6 v1.1 の rebound-v6）。"""
+def run_symbol(sym, tf, p, det="v17", htf="1h"):
+    """det：1h の検出。v17＝eqlevel（手法 v1.7）、r6＝eqrebound（EQ Break R6 v1.1 の rebound-v6）。
+    htf：ブレイクを判定する足。4h なら 1h 足を NY 17:00 から4時間ごとにまとめ、検出は 1h と同じ値（本数）のまま当てる。"""
     bars = load_bars(h1_path(sym))
+    if htf == "4h":
+        bars = resample_htf(bars, 4)
+    hsec = p.get("htf_sec", 3600)
     ev, _ = (RB.detect(bars) if det == "r6" else E.detect(bars))
     ltf = load_ltf(sym, tf)
     h1 = {k: np.array([b[k] for b in bars], float) for k in "ohlc"}
     rows = []
     for e in ev:
-        if split_of(bars, e["b"], p["horizon_h"] + 1) != "explore" or bars[e["b"]]["t"] < ltf["t"][0] + 86400 * 5:
+        if split_of(bars, e["b"], math.ceil(p["horizon_h"] * 3600 / hsec) + 1) != "explore" or bars[e["b"]]["t"] < ltf["t"][0] + 86400 * 5:
             continue
         d = 1 if e["dir"] == "long" else -1
         O, H, L_, C = X.orient(ltf["o"], ltf["h"], ltf["l"], ltf["c"], d)
@@ -58,7 +65,7 @@ def run_symbol(sym, tf, p, det="v17"):
                        lv, SPREADS[sym], d, dict(p, sl_min_abs=(p.get("sl_min") or {}).get(sym)))
         if r is None:
             continue
-        t0 = bars[e["b"]]["t"] + 3600
+        t0 = bars[e["b"]]["t"] + hsec
         rows.append(dict(sym=sym, t0=dt.datetime.fromtimestamp(t0, dt.timezone.utc).strftime("%Y-%m-%d %H:%M"), dir=e["dir"],
                          L=e["L"], touches=e["touches"], span=e["span"], skip=r["skip"],
                          **{k: (round(float(r[k]), 6) if k in r else "") for k in ("wait", "R", "rr", "r_atr", "spread_r", "net", "mfe", "hold")},
@@ -85,23 +92,24 @@ def main():
     ap.add_argument("--tp", default="nearest", choices=["nearest", "next"])
     ap.add_argument("--sym", nargs="*", default=DEFAULT_SYMS)
     ap.add_argument("--det", default="v17", choices=["v17", "r6"], help="1h の検出（r6＝EQ Break R6 v1.1 の rebound-v6）")
+    ap.add_argument("--htf", default="1h", choices=["1h", "4h"], help="ブレイクを判定する足（4h は H4 の値で執行の時間を4倍にする）")
     a = ap.parse_args()
-    p = dict(X.P_EXEC, tp_mode=a.tp)
+    p = dict(X.P_EXEC, tp_mode=a.tp, **(H4 if a.htf == "4h" else {}))
     rng = np.random.default_rng(SEED)
     rows = []
     for sym in a.sym:
-        rows += run_symbol(sym, a.tf, p, a.det)
+        rows += run_symbol(sym, a.tf, p, a.det, a.htf)
     out_dir = Path(os.environ.get("METHOD_V1_OUT") or OUT)   # 設定を試すとき（trial.py）は別の場所へ。trials.csv はいつも OUT に追記
     out_dir.mkdir(parents=True, exist_ok=True)
     in_trial = bool(os.environ.get("METHOD_V1_OUT"))           # trial.py のフォルダでは、TP の種類をファイル名に付けない（compare_versions がそのまま読める）
-    tag = a.tf + ("" if a.tp == "nearest" or in_trial else "_" + a.tp) + ("" if a.sym == DEFAULT_SYMS else "_" + "-".join(a.sym))
+    tag = a.tf + ("_h4" if a.htf == "4h" else "") + ("" if a.tp == "nearest" or in_trial else "_" + a.tp) + ("" if a.sym == DEFAULT_SYMS else "_" + "-".join(a.sym))
     with open(out_dir / f"trades_{tag}.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
 
-    L = [f"# 手法 v1：探索期間の集計（下位足 {a.tf}、TP＝{a.tp}" + ("、1h の検出＝R6 v1.1〔rebound-v6〕" if a.det == "r6" else "") + "）", ""]
-    if a.tf != "1m":
+    L = [f"# 手法 v1：探索期間の集計（下位足 {a.tf}、TP＝{a.tp}" + ("、ブレイクの判定＝4h 足" if a.htf == "4h" else "") + ("、1h の検出＝R6 v1.1〔rebound-v6〕" if a.det == "r6" else "") + "）", ""]
+    if a.tf != "1m" and a.htf == "1h":
         L += ["**5分足による粗い近似。** 下位足の構造が5分単位になり、1分足の規則とは別物。パイプラインの動作確認として読み、手法の成績とはしない。", ""]
     L += ["期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15）のうちデータのある範囲。データ："
           + "、".join(f"{s_} {'HistData' if data_src(s_) == 'histdata' else 'Dukascopy（bid）'}" for s_ in a.sym) + "。スプレッド："
@@ -135,7 +143,7 @@ def main():
         if new:
             w.writerow(["date", "split", "ltf", "eq_params", "exec_params", "sym", "n", "net", "lo", "hi"])
         for sym, n, m, lo, hi in trial:
-            w.writerow([dt.date.today().isoformat(), "explore", a.tf, json.dumps(dict(RB.P_REB6, detector="r6") if a.det == "r6" else E.P_EQ, sort_keys=True),
+            w.writerow([dt.date.today().isoformat(), "explore", a.tf + ("+4h" if a.htf == "4h" else ""), json.dumps(dict(RB.P_REB6, detector="r6") if a.det == "r6" else E.P_EQ, sort_keys=True),
                         json.dumps({k: v for k, v in p.items()}, sort_keys=True), sym, n, f"{m:.4f}", f"{lo:.4f}", f"{hi:.4f}"])
 
 

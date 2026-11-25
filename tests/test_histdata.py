@@ -35,3 +35,16 @@ def test_data_source_per_symbol():
     assert data_src("SPXUSD") == "histdata"
     assert data_src("XAUUSD") == "dukascopy"
     assert h1_path("SPXUSD").parts[-2] == "ohlcv-1h-histdata"
+
+
+def test_resample_htf_anchors_at_ny_17():
+    # 4h 足の区切りは NY 17:00 から（冬：UTC 22:00、夏：UTC 21:00）。TradingView の OANDA の 4h 足と同じ
+    from breakout.data import resample_htf
+    def hours(start, n):
+        t0 = _utc(start)
+        return [dict(t=t0 + 3600 * i, o=i, h=i + 1, l=i - 1, c=i + 0.5, v=1) for i in range(n)]
+    w = resample_htf(hours("2025-01-15T20:00", 8), 4)       # 冬：20・21 | 22〜01 | 02〜03
+    assert [b["t"] for b in w] == [_utc("2025-01-15T20:00"), _utc("2025-01-15T22:00"), _utc("2025-01-16T02:00")]
+    assert (w[1]["o"], w[1]["h"], w[1]["l"], w[1]["c"], w[1]["v"]) == (2, 6, 1, 5.5, 4)
+    s = resample_htf(hours("2025-07-15T20:00", 3), 4)       # 夏：20 | 21・22
+    assert [b["t"] for b in s] == [_utc("2025-07-15T20:00"), _utc("2025-07-15T21:00")]

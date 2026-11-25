@@ -62,3 +62,22 @@ def load_ltf_columns(sym, tf="1m"):
     keep[:-1] = ts[1:] != ts[:-1]                      # 重なった時刻は、後に読んだ（新しい）ほうを残す
     idx = idx[keep]
     return {k: v[idx] for k, v in out.items()}
+
+
+def resample_htf(bars, hours=4):
+    """1h 足を、NY 17:00 から数えた hours 時間ごとの足にまとめる（TradingView の OANDA の 4h 足と同じ区切り。夏時間は NY の時計に従う）。
+    足の時刻は、その区切りの最初の 1h 足の時刻。始値＝最初、高値・安値＝最大・最小、終値＝最後、出来高＝合計。2026-11-25（4h＋5分足の試行）。"""
+    import datetime as _dt
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    out, key0 = [], None
+    for b in bars:
+        loc = _dt.datetime.fromtimestamp(b["t"], ny).replace(tzinfo=None) - _dt.timedelta(hours=17)
+        key = (loc.date(), loc.hour // hours)
+        if out and key == key0:
+            o = out[-1]
+            o["h"] = max(o["h"], b["h"]); o["l"] = min(o["l"], b["l"]); o["c"] = b["c"]; o["v"] = o.get("v", 0) + b.get("v", 0)
+        else:
+            out.append(dict(t=b["t"], o=b["o"], h=b["h"], l=b["l"], c=b["c"], v=b.get("v", 0)))
+            key0 = key
+    return out

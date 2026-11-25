@@ -10,7 +10,7 @@
 変換（zip を展開した CSV をまとめて渡す）:
     python3 data/convert_histdata.py <CSV...> --symbol SPXUSD --split 2025-01-01
     → data/ohlcv-1m-histdata/SPXUSD_2015-2024.json.gz（split より前）と SPXUSD.json.gz（split 以降）
-    → data/ohlcv-1h-histdata/SPXUSD.json（1分足から組み立てた 1h 足）
+    → data/ohlcv-1h-histdata/SPXUSD.json（1分足から組み立てた 1h 足）、data/ohlcv-5m-histdata/SPXUSD.json.gz（5分足、2026-11-25 追加）
 
 CSV の行: "YYYYMMDD HHMMSS;始値;高値;安値;終値;出来高"。出来高は常に 0。
 時刻：HistData の説明では「夏時間なしの EST」だが、SPXUSD は**UTC−5、夏時間のあいだは UTC−4**で、夏時間の切り替えは**欧州の日付**
@@ -81,6 +81,10 @@ def main():
     d1 = ROOT / "data/ohlcv-1m-histdata"
     write(to_doc(df[df["t"] < cut], a.symbol, "1m"), d1 / f"{a.symbol}_{y0}-{y1}.json.gz", True)
     write(to_doc(df[df["t"] >= cut], a.symbol, "1m"), d1 / f"{a.symbol}.json.gz", True)
+
+    m5 = df.assign(k=df["t"] // 300 * 300).groupby("k", sort=True).agg(
+        o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last")).reset_index().rename(columns={"k": "t"})
+    write(to_doc(m5, a.symbol, "5m"), ROOT / f"data/ohlcv-5m-histdata/{a.symbol}.json.gz", True)
 
     hr = df.assign(hk=df["t"] // 3600 * 3600).groupby("hk", sort=True).agg(
         o=("o", "first"), h=("h", "max"), l=("l", "min"), c=("c", "last")).reset_index().rename(columns={"hk": "t"})

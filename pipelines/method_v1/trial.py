@@ -25,6 +25,8 @@ def main():
     ap.add_argument("--skip-5m", action="store_true", help="5分足の近似（時間がかかる）を回さない")
     ap.add_argument("--det", default="v17", choices=["v17", "r6"], help="1h の検出。r6 のときは、v1.7 の検出用の事例の突き合わせを回さない")
     ap.add_argument("--tp", default="nearest", choices=["nearest", "next"])
+    ap.add_argument("--tf", default="1m", choices=["1m", "5m"], help="--sym のときの下位足")
+    ap.add_argument("--htf", default="1h", choices=["1h", "4h"], help="--sym のときのブレイクを判定する足")
     ap.add_argument("--sym", nargs="*", default=None, help="この銘柄だけを1分足で回す（事例の突き合わせと5分足は回さない）。例：--sym SPXUSD")
     a = ap.parse_args()
     for kv in a.set:
@@ -40,10 +42,10 @@ def main():
     out = ROOT / "results/method-v1/trials" / a.name
     out.mkdir(parents=True, exist_ok=True)
     os.environ["METHOD_V1_OUT"] = str(out)
-    (out / "settings.json").write_text(json.dumps(dict(set=a.set, det=a.det, tp=a.tp, sym=a.sym, eq=E.P_EQ, exec=X.P_EXEC), ensure_ascii=False, indent=1) + "\n")
+    (out / "settings.json").write_text(json.dumps(dict(set=a.set, det=a.det, tp=a.tp, sym=a.sym, tf=a.tf, htf=a.htf, eq=E.P_EQ, exec=X.P_EXEC), ensure_ascii=False, indent=1) + "\n")
     if a.sym:
         import run
-        sys.argv = ["run.py", "--tf", "1m", "--sym", *a.sym, "--det", a.det, "--tp", a.tp]
+        sys.argv = ["run.py", "--tf", a.tf, "--htf", a.htf, "--sym", *a.sym, "--det", a.det, "--tp", a.tp]
         run.main()
         return
 
