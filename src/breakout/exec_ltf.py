@@ -50,6 +50,7 @@ P_EXEC = dict(
     v2_burst=5.0,       # X8 きっかけの足の幅が ×a を超えたら見送り。None で使わない
     v2_sl_piv=2,        # S SL の起点：きっかけの直前の、左右この本数の谷
     v2_sl_buf=0.3,      # S SL の余白 ×a（スプレッドに足す）
+    v2_sl_from="pivot",  # S SL の起点：pivot＝きっかけの直前の谷（左右 v2_sl_piv 本）／range＝1分足の線の最初の反応からきっかけの足までの最安値（2026-11-25 本人の案、試行）
     v21_body=True,      # v21：実体の端の並びも線の候補にし、ヒゲ先より多くの足がそろう高さを選ぶ（本人：XAUUSD 11-17）
     v21_body_win=2.0,   # v21：実体の線を探す幅（ヒゲ先の線から ×a 以内）。XAUUSD 11-17 は 1.43a
     # --- eq17（2026-11-24、本人の案）：1分足に 1h と同じ v1.7 の EQ 検出（eqlevel.break_at）を当て、確定から window_min 分以内に
@@ -367,7 +368,11 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
                 return dict(skip="急変", wait=wait)
             m = p["v2_sl_piv"]                                # きっかけの直前の、いちばん新しい谷（左右 m 本）
             org = None
+            if p.get("v2_sl_from", "pivot") == "range":       # 1分足の線の最初の反応から、きっかけの足までの最安値（線からいちばん離れた点。2026-11-25 本人の案）
+                org = L_[b1:j + 1].min()
             for q in range(j - m, b1, -1):
+                if org is not None:
+                    break
                 if L_[q] <= L_[q - m:q].min() and L_[q] <= L_[q + 1:q + m + 1].min():
                     org = L_[q]
                     break
