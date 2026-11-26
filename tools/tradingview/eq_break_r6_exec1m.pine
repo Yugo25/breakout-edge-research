@@ -1,5 +1,5 @@
 //@version=6
-// EQ Break R6 / exec 1m（版 3.0、2026-11-25）
+// EQ Break R6 / exec 1m（版 3.1、2026-11-25）
 //
 // 1h  ：rebound-v6（EQ Break R6 v1.1）で Equal High/Low の確定ブレイクを検出する。
 //        規則 docs/algorithms/eq-rebound.md、Python src/breakout/eqrebound.py（detect）。
@@ -12,6 +12,8 @@
 // 表示用。研究の数値は Python の実装で作る。版の経緯は tools/tradingview/README.md。
 // 版 3.0：執行を eq17 と R6 の二択にした（v2.1・v1.7 の執行と、5分足のチャートでの執行を外した）。研究で固定した値は定数にした。
 //         取引を同時にいくつでも持てるようにした（Python と同じく、ブレイクごとに別々に計算する）。
+// 版 3.1：SL の起点を「1分足の線の最初の反応から、きっかけの足までの最安値」にした（exec_ltf.py の v2_sl_from="range"。決定 X2-24）。
+//         入力「SL の起点」で前の置き方（きっかけの直前の谷）にも戻せる。
 indicator("1h EQ Break R6（1分足の執行：eq17 / R6）", "EQ Break R6 / exec 1m", overlay = true, max_bars_back = 600, max_lines_count = 500, max_boxes_count = 500, max_labels_count = 500)
 
 // ───────────── 入力 ─────────────
@@ -22,6 +24,7 @@ i_rrmin  = input.float(1.1, "RR の下限", 0.1, 5.0, 0.1, group = gE)
 i_tpmode = input.string("next", "TP", options = ["next", "nearest"], group = gE, tooltip = "next＝RR が下限以上になる最初の 1h の水準（なければいちばん遠い水準）。nearest＝直近の 1h の水準だけ（RR 不足なら見送り。RR 3.5 超なら 2R）")
 i_tpmax  = input.float(3.0, "TP の上限 ×R（0 で使わない）", 0.0, 20.0, 0.5, group = gE)
 i_be     = input.float(0.8, "建値に移す含み益 ×R（0 で使わない）", 0.0, 5.0, 0.1, group = gE)
+i_slfrom = input.string("最初の反応からの最安値", "SL の起点", options = ["最初の反応からの最安値", "直前の谷"], group = gE, tooltip = "最初の反応からの最安値＝1分足の線の最初の反応（R6 は1つ目のスイング）から、きっかけの足までで線からいちばん離れた点（版 3.1 の既定）。直前の谷＝きっかけの直前の、左右2本の1分足の谷（版 3.0 まで）。どちらも、そこからスプレッド＋0.3a 外に置く")
 i_slmin  = input.float(0.0, "SL の最低幅（価格。0 で使わない）", 0.0, group = gE, tooltip = "構造から決めた SL がこれより狭ければ、入値からこの幅まで広げて入る（見送らない）。2026-11-24 の試行：XAUUSD 8、EURUSD 0.0004")
 i_spread = input.float(0.0, "スプレッド（価格。0 なら銘柄ごとの既定）", 0.0, group = gE, tooltip = "0 のとき：EURUSD 0.00008、XAUUSD 0.35、SPX500USD 0.5（研究と同じ）。それ以外は 0.05×ATR(1h)")
 i_blk    = input.bool(true, "NY の見送り時間帯を使う（確定時刻）", group = gE)
@@ -703,9 +706,10 @@ f_wait(int t, float o, float h, float l, float c, Res r6) =>
                     f_skip(13, "急変（足の幅 " + str.tostring((h - l) / a1, "#.#") + "a）", t, h, l, cc * d, na, na)
                 else
                     float entry = cc + (d == 1 ? spread : 0.0)     // 買いは ask で入る
-                    // SL の起点：きっかけの直前の、いちばん新しい1分足の谷（左右 SL_PIV 本。右の端はいまの足でもよい）。なければ線の最初のタッチから後の最安値
+                    // SL の起点（版 3.1 の既定）：線の最初の反応からいまの足までの最安値（exec_ltf の v2_sl_from="range"）。
+                    // 「直前の谷」：きっかけの直前の、いちばん新しい1分足の谷（左右 SL_PIV 本。右の端はいまの足でもよい）。なければ同じく最初の反応から後の最安値
                     float org = na
-                    int qq = nB - SL_PIV
+                    int qq = i_slfrom == "直前の谷" ? nB - SL_PIV : b1
                     while qq > b1 and na(org)
                         float lq = d == 1 ? bL.get(qq) : -bH.get(qq)
                         bool isV = qq - SL_PIV >= 0
