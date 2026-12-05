@@ -12,9 +12,11 @@
   y2    ：+2A と −1A のどちらが先か（同上）
   r24   ：d·(C_{b+24} − C_b)/A
 A＝足 b の1本前の ATR(14)（eqrebound._atr。R6 の事象の atr と同じ）。
-確認期間・保留期間・前向き期間の成果は計算しない（split_of が "explore" の足だけ）。
-使い方: python3 studies/13-rp010-1h-break-bias/pipeline/run.py [--sym XAUUSD ...]
-出力: work/rp010/bars_<sym>.csv.gz
+区分：既定は探索期間（split_of が "explore" の足だけ）。--split confirm は確認期間（事前登録 `protocol.md` をコミットしたあと1回だけ）。
+確認期間からは XAUUSD 2023-01〜03 を除く（本人の決定 2026-11-27：規則づくりに使ったため。ブレイク足の始まりで判定）。
+保留期間・前向き期間の成果は計算しない。
+使い方: python3 studies/13-rp010-1h-break-bias/pipeline/run.py [--sym XAUUSD ...] [--split confirm]
+出力: work/rp010/bars_<sym>.csv.gz（探索）・bars_<sym>_confirm.csv.gz（確認）
 """
 import argparse
 import gzip
@@ -35,6 +37,7 @@ from breakout.splits import split_of  # noqa: E402
 HZ = 24
 SYMS = ["XAUUSD", "EURUSD", "SPXUSD"]
 WORK = ROOT / "work/rp010"
+USED_FOR_RULES = {"XAUUSD": (1672531200, 1680307200)}   # 2023-01-01〜2023-04-01（UTC）。確認期間から外す（2026-11-27 本人の決定）
 
 
 def first_hit(H, L, C, A, d, up_k, dn_k, hz=HZ):
@@ -61,7 +64,7 @@ def first_hit(H, L, C, A, d, up_k, dn_k, hz=HZ):
     return out
 
 
-def run_symbol(sym):
+def run_symbol(sym, split="explore"):
     bars = load_bars(h1_path(sym))
     t = np.array([b["t"] for b in bars], float)
     O, H, L, C = (np.array([b[k] for b in bars], float) for k in "ohlc")
@@ -73,7 +76,9 @@ def run_symbol(sym):
     s_v17 = {(e["b"], 1 if e["dir"] == "long" else -1) for e in v17}
     ok = np.zeros(len(C), bool)
     for b in range(21, len(C) - HZ - 1):
-        ok[b] = split_of(bars, b, HZ + 1) == "explore" and A[b] > 0
+        ok[b] = split_of(bars, b, HZ + 1) == split and A[b] > 0
+        if split == "confirm" and sym in USED_FOR_RULES and USED_FOR_RULES[sym][0] <= t[b] < USED_FOR_RULES[sym][1]:
+            ok[b] = False
     hi20 = pd.Series(H).shift(1).rolling(20).max().values
     lo20 = pd.Series(L).shift(1).rolling(20).min().values
     nyblk = np.array([12 <= ny_hour(x + 3600) < 17 for x in t])
@@ -93,16 +98,18 @@ def run_symbol(sym):
             y1=y1[bs], y2=y2[bs], r24=np.round(r24[bs], 4))))
     df = pd.concat(frames, ignore_index=True)
     WORK.mkdir(parents=True, exist_ok=True)
-    with gzip.open(WORK / f"bars_{sym}.csv.gz", "wt") as fh:
+    with gzip.open(WORK / f"bars_{sym}{'' if split == 'explore' else '_' + split}.csv.gz", "wt") as fh:
         df.to_csv(fh, index=False)
-    print(sym, "足×向き", len(df), "R6", int(df.r6.sum()), "v1.7", int(df.v17.sum()), flush=True)
+    print(sym, split, "足×向き", len(df), "R6", int(df.r6.sum()), "v1.7", int(df.v17.sum()), flush=True)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sym", nargs="*", default=SYMS)
-    for s in ap.parse_args().sym:
-        run_symbol(s)
+    ap.add_argument("--split", default="explore", choices=["explore", "confirm"])
+    a = ap.parse_args()
+    for s in a.sym:
+        run_symbol(s, a.split)
 
 
 if __name__ == "__main__":

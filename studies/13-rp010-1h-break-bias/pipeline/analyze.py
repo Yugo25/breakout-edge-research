@@ -26,7 +26,7 @@ def load():
     return d
 
 
-def boot_diff(T, C, y, rng, cuts=None):
+def boot_diff(T, C, y, rng, cuts=None, nb=None):
     """差（T − C）と、週単位ブロック・ブートストラップの 95%・97.5% 区間。cuts があれば x_body の層で C を T にそろえる。"""
     T, C = T[~T[y].isna()], C[~C[y].isna()]
     keys = pd.Index(sorted(set(T["week"]) | set(C["week"])))
@@ -50,10 +50,10 @@ def boot_diff(T, C, y, rng, cuts=None):
         return float((w * mT).sum() - mc), float((w * mT).sum()), float(mc)
 
     est = stat(ST, NT, SC, NC)
-    pick = rng.integers(0, nk, (NB, nk))
+    pick = rng.integers(0, nk, (nb or NB, nk))
     bs = np.array([stat(ST[p], NT[p], SC[p], NC[p])[0] for p in pick])
     return dict(d=est[0], mT=est[1], mC=est[2], nT=len(T), nC=len(C),
-                ci95=np.percentile(bs, [2.5, 97.5]), ci975=np.percentile(bs, [1.25, 98.75]))
+                ci95=np.percentile(bs, [2.5, 97.5]), ci975=np.percentile(bs, [1.25, 98.75]), bs=bs)
 
 
 def fmt(r, y, both=False):
