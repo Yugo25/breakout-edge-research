@@ -14,7 +14,8 @@ All numbers come from the exploration periods (2015–2022, 2025-01 to 2026-04, 
 2. **Costs explain most of the loss.** Before spread, the best candidate averages **+0.023R** per trade; the spread costs about **0.13R**. Execution refinements moved results by only ±0.03–0.06R. → [study 09](studies/09-eq-break-method/)
 3. **Neither level "quality" nor breakout-candle "quality" predicts follow-through.** Touch counts, clustering, formation time, candle size, wicks, break depth and a learned "shape score" all failed out of sample (AUC ≈ 0.47–0.50). The apparent effect of candle size was an artifact of stop placement. → [studies 01–04](studies/)
 4. **Breaks predict *how much* price moves, not *which way*.** The post-break range is 0.80 ATR larger than after random bars and is predictable (rank correlation +0.26); direction is not (+0.015). → [studies 06–07](studies/)
-5. **The trader's judgment is reproducible, but not profitable.** Mechanical rules matched the trader on unseen cases (levels 100%, breaks 89%, entries 5 of 7), yet the matched rules carried no edge.
+5. **The 1h break adds little to the 1-minute entry.** The same 1-min execution applied after every 1h close *without* a break (113,183 trades) averages −0.159R, versus −0.130R right after a break (1,233 trades): a difference of +0.029R (−0.033 to +0.095). Matching the control on candle strength halves it. → [study 12](studies/12-rp009-htf-break-bias/)
+6. **The trader's judgment is reproducible, but not profitable.** Mechanical rules matched the trader on unseen cases (levels 100%, breaks 89%, entries 5 of 7), yet the matched rules carried no edge.
 
 | Candidate (exploration data) | Trades | Mean net R (95% CI) |
 |---|---|---|
@@ -74,6 +75,7 @@ data/                     price data (Dukascopy, OANDA via TradingView, HistData
 | 08 | [RP-006 Entry timing](studies/08-rp006-entry-timing/) | Is entering early better? | Not distinguishable; forward test registered |
 | 09 | [**EQ break method**](studies/09-eq-break-method/) | The trader's full method as rules, with 1-min execution | **Current candidate R6 + eq17: −0.109R** |
 | 10 | [RP-007 Follow-through](studies/10-rp007-eq-break-follow-through/) | Which conditions give follow-through? | None (51.0% overall) |
+| 12 | [RP-009 Does the 1h break bias 1-min execution?](studies/12-rp009-htf-break-bias/) | Same 1-min entries after a 1h break vs. after any other 1h close | Not distinguishable (+0.029R, −0.033 to +0.095) |
 
 ## Reproduce
 
