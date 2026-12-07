@@ -53,8 +53,10 @@ def _atr(H, L, C, n=14):
     return out
 
 
-def _run(t, O, H, L, C, A, p):
-    """向きをそろえた（買いの形の）系列で、確定ブレイクの一覧を返す。各要素 (b, 線, 1つ目のスイング, 2つ目のスイング, 束の下端)。"""
+def _run(t, O, H, L, C, A, p, lines=None):
+    """向きをそろえた（買いの形の）系列で、確定ブレイクの一覧を返す。各要素 (b, 線, 1つ目のスイング, 2つ目のスイング, 束の下端)。
+    lines にリストを渡すと、各足 b で「足 b−1 までの値で成り立っている EQ の線」(b, 線, 束の下端, 1つ目, 2つ目) を足す
+    （足 b の終値は問わない。ブレイクの判定の直前の状態。2026-12-06、RP-012 で追加。ブレイクの一覧は変わらない）。"""
     k = p["k"]
     G = np.zeros(len(C), bool)
     G[1:] = (t[1:] - t[:-1]) > GAP_S
@@ -106,6 +108,9 @@ def _run(t, O, H, L, C, A, p):
         Ab = A[b - 1] if b >= 1 else np.nan
         if not np.isnan(Ab):
             act = [s for s in act if not (s.r < b and (b - s.p > p["n"] or s.mx > s.v + 0.3 * max(Ab, s.a)))]
+            if lines is not None:
+                for top, bot, pa, pe in _pairs(act, b, C, Ab, None, p):
+                    lines.append((b, top, bot, pa.p, pe.p))
             if b >= 1 and C[b] > C[b - 1]:
                 best = None
                 for r in _pairs(act, b, C, Ab, True, p):
@@ -131,7 +136,8 @@ def _run(t, O, H, L, C, A, p):
 
 
 def _pairs(act, b, C, A, need_break, p):
-    """Equal の候補（束ごと）。返り値 (線, 束の下端, 1つ目, 2つ目) の一覧。need_break のときは、足 b の終値で線を越えたものだけ。"""
+    """Equal の候補（束ごと）。返り値 (線, 束の下端, 1つ目, 2つ目) の一覧。need_break のときは、足 b の終値で線を越えたものだけ。
+    need_break が None のときは、足 b の終値を問わない（足 b−1 までで成り立っている線。active_lines 用）。"""
     live = sorted([s for s in act if s.r < b], key=lambda s: s.v)
     out = []
     nl = len(live)
@@ -143,7 +149,10 @@ def _pairs(act, b, C, A, need_break, p):
         if j == nl or live[j].v - live[j - 1].v > p["g"] * A:
             if j - st >= 2:
                 top = live[j - 1].v
-                okb = (c0 > top and c1 <= top + 0.3 * A) if need_break else c0 <= top + EPS * A
+                if need_break is None:
+                    okb = True
+                else:
+                    okb = (c0 > top and c1 <= top + 0.3 * A) if need_break else c0 <= top + EPS * A
                 if okb:
                     mem = [s for s in live[st:j] if top - s.v <= p["w"] * A]
                     bot = min([top] + [s.v for s in mem])
@@ -181,3 +190,22 @@ def detect(bars, p=P_REB6):
                            touches=2, span=b - s1, first=s1, last=s2))
     ev.sort(key=lambda e: (e["b"], e["dir"]))
     return ev, A
+
+
+def active_lines(bars, p=P_REB6):
+    """各足 b で、足 b−1 までの値で成り立っている R6 の EQ の線（ブレイクの判定の直前の状態。足 b の高値・安値・終値は使わない）。
+    返り値：dict(b, dir, L, bot, s1, s2, atr) の一覧。dir＝"long" は Equal High（上に線）、"short" は Equal Low（下に線）。
+    atr＝足 b の1本前の ATR(14)。detect と同じ処理の中で集めるので、detect の確定ブレイクの線は、その足の一覧に必ず入る。
+    2026-12-06、RP-012（刈り取りからの反転）で追加。detect の結果は変わらない。"""
+    t = np.array([x["t"] for x in bars], float)
+    O, H, L, C = (np.array([x[k] for x in bars], float) for k in "ohlc")
+    A = _atr(H, L, C)
+    out = []
+    for d, name in ((1, "long"), (-1, "short")):
+        o, h, l_, c = (O, H, L, C) if d == 1 else (-O, -L, -H, -C)
+        acc = []
+        _run(t, o, h, l_, c, A, p, lines=acc)
+        for b, top, bot, s1, s2 in acc:
+            out.append(dict(b=b, dir=name, L=d * top, bot=d * bot, s1=s1, s2=s2, atr=float(A[b - 1])))
+    out.sort(key=lambda e: (e["b"], e["dir"], e["L"]))
+    return out

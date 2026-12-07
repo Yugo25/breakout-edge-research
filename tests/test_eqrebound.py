@@ -54,3 +54,32 @@ def test_sl_min_widens_narrow_stop():
     finally:
         X.P_EXEC.clear()
         X.P_EXEC.update(old)
+
+
+def _eurusd_2026():
+    from breakout.data import h1_path, load_bars
+    bars = load_bars(h1_path("EURUSD"))
+    return [b for b in bars if b["t"] >= 1767225600]          # 2026-01-01〜
+
+
+def test_active_lines_contain_every_break_line():
+    """active_lines（2026-12-06、RP-012）：detect の確定ブレイクの線は、その足 b の「成り立っている線」の一覧に必ず入る。"""
+    bars = _eurusd_2026()
+    ev, _ = R.detect(bars)
+    al = R.active_lines(bars)
+    have = {(x["b"], x["dir"], round(x["L"], 8), x["s1"], x["s2"]) for x in al}
+    assert len(ev) > 10
+    for e in ev:
+        assert (e["b"], e["dir"], round(e["L"], 8), e["s1"], e["s2"]) in have
+
+
+def test_active_lines_do_not_use_bar_b():
+    """足 b の一覧は、足 b 以降の値を変えても変わらない（足 b−1 までの値だけで決まる）。"""
+    bars = _eurusd_2026()
+    al = R.active_lines(bars)
+    b0 = al[len(al) // 2]["b"]
+    cut = [dict(x) for x in bars[:b0 + 1]]
+    cut[b0].update(h=cut[b0]["h"] * 1.01, l=cut[b0]["l"] * 0.99, c=cut[b0]["c"] * 1.005)
+    a = sorted((x["dir"], x["L"], x["s1"], x["s2"]) for x in al if x["b"] == b0)
+    b = sorted((x["dir"], x["L"], x["s1"], x["s2"]) for x in R.active_lines(cut) if x["b"] == b0)
+    assert a and a == b
