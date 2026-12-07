@@ -78,6 +78,7 @@ data/                     price data (Dukascopy, OANDA via TradingView, HistData
 | 10 | [RP-007 Follow-through](studies/10-rp007-eq-break-follow-through/) | Which conditions give follow-through? | None (51.0% overall) |
 | 12 | [RP-009 Does the 1h break bias 1-min execution?](studies/12-rp009-htf-break-bias/) | Same 1-min entries after a 1h break vs. after any other 1h close | Not distinguishable (+0.029R, −0.033 to +0.095) |
 | 14 | [RP-011 Bias in the first two hours](studies/14-rp011-short-horizon-bias/) | Is there a bias at the 1-minute scale (±0.7 ATR) within 2 hours of the break? | Exploration only: +3.0pt (+1.1 to +4.9), concentrated in the first ~15 min; gone when starting 30 min later. Not yet confirmed |
+| 15 | [RP-012 Reversal after stop sweeps](studies/15-rp012-sweep-reversal/) | After price trades through an EQ level and closes back inside, does it reverse? | No: 49.8% (2,140; −0.2pt vs all bars, −0.4pt vs ordinary 20-bar highs/lows). 46% of R6 breaks close back inside within 3 bars, yet the move after is a coin flip |
 | 13 | [RP-010 1h-level bias after an EQ break](studies/13-rp010-1h-break-bias/) | Does price move in the break direction more often than after non-break bars? | Exploration: 52.5% vs 50.0% (+2.5pt). **Pre-registered confirmation (2023–24): not replicated, 46.4% (−3.7pt, −7.9 to +0.7)** |
 
 ## Reproduce
