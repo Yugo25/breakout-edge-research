@@ -66,7 +66,7 @@ def test_v21_prefers_body_line_when_more_bars_align():
 
 
 # --- eq17：1分足に v1.7 の EQ 検出を当てる執行（2026-11-24、本人の案）
-def _eq17_case(lead_min, window_min=30):
+def _eq17_case(lead_min, window_min=30, **kw):
     """test_method_v1 の形（高値 100 付近に2回タッチ → 103 で確定ブレイク）を1分足として使う。
     1h の確定（t0）を、1分足のブレイク足の lead_min 分前に置く。"""
     from test_method_v1 import _shape
@@ -77,6 +77,7 @@ def _eq17_case(lead_min, window_min=30):
     t0 = t[jb] - 60 * lead_min
     e = dict(tb=t0 - 3600, L=90.0, A=2.0, Lb=50.0)
     p = dict(X.P_EXEC, struct="eq17", ny_block=None, skip_gap=False, window_min=window_min, rr_min=1.1)
+    p.update(kw)
     return X.simulate(t, O, H, L_, C, 1, e, (np.array([]), np.array([])), 0.01, 1, p), jb, C
 
 
@@ -89,6 +90,24 @@ def test_eq17_enters_on_1m_eq_break_within_window():
 def test_eq17_ignores_break_after_window():
     r, _, _ = _eq17_case(lead_min=40, window_min=30)       # ブレイクは確定から40分後：待つ時間の外
     assert r["skip"] == "構造なし"
+
+
+def test_eq17_sl_from_range_uses_lowest_low_since_first_reaction():
+    """v2_sl_from="range"（2026-11-25 本人の案）：SL の起点は、1分足の線の最初の反応からきっかけの足までの最安値。
+    直前の谷（pivot）より深いか同じで、起点＝その範囲の安値の最小。"""
+    from breakout.eqlevel import P_EQ, _pivots, break_at
+    r0, jb, _ = _eq17_case(lead_min=5, rr_min=0.0)
+    r1, _, _ = _eq17_case(lead_min=5, rr_min=0.0, v2_sl_from="range")
+    from test_method_v1 import _shape
+    bars = _shape() + [dict(o=103.0, h=103.2, l=102.8, c=103.0)] * 30
+    O, H, L_, C = (np.array([b[k] for b in bars], float) for k in "ohlc")
+    Bt = np.maximum(O, C)
+    a = X.atr_ltf(H, L_, C, jb)
+    sp = [(x, _pivots(x, P_EQ["k"])) for x in {"wick": [H], "body": [Bt], "both": [H, Bt]}[P_EQ["line"]]]
+    first = break_at(H, Bt, C, O, sp, a, jb, P_EQ)["first"]
+    assert r1["skip"] == "" and r1["j"] == r0["j"] == jb
+    assert abs(r1["sl"] - (L_[first:jb + 1].min() - 0.01 - X.P_EXEC["v2_sl_buf"] * a)) < 1e-9
+    assert r1["sl"] <= r0["sl"] + 1e-12
 
 
 # --- r6m：1分足に R6 v1.1 の 1h 検出（eqrebound）を当てる執行（2026-11-24、本人の案）

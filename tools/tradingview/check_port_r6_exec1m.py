@@ -1,4 +1,4 @@
-"""インジケーター「EQ Break R6 / exec 1m」（eq_break_r6_exec1m.pine、版 3.0）の1分足の処理を、Pine と同じ順・同じ式で
+"""インジケーター「EQ Break R6 / exec 1m」（eq_break_r6_exec1m.pine、版 3.1）の1分足の処理を、Pine と同じ順・同じ式で
 Python に写し、研究の実装（eqrebound.detect ＋ exec_ltf.simulate、run.py と同じ呼び方）と事象ごとに比べる（2026-11-25）。
 
 Pine に特有で、研究の実装と書き方が違うところを確かめる：
@@ -11,7 +11,8 @@ Pine に特有で、研究の実装と書き方が違うところを確かめる
 1分足の EQ の判定そのもの（Pine の f_eq17）は pine_eq17_parity.py で break_at との一致を確かめたので、break_at を同じ窓で呼ぶ。
 
 データ：Dukascopy の 1h・1分足。期間：探索期間 2025-01-01〜2026-04-27 の事象（run.py と同じ区分の判定）。比べるのは判定の一致だけで、成績は出さない。
-Run: python3 tools/tradingview/check_port_r6_exec1m.py [--sym XAUUSD EURUSD] [--exec eq17 r6m]
+Run: python3 tools/tradingview/check_port_r6_exec1m.py [--sym XAUUSD EURUSD] [--exec eq17 r6m] [--sl-from range pivot]
+版 3.1（2026-11-25）：SL の起点の既定を「最初の反応からの最安値」（v2_sl_from="range"）にした。--sl-from pivot で版 3.0 の置き方を確かめる。
 """
 import argparse
 import bisect
@@ -37,6 +38,7 @@ T_FROM, T_TO = "2025-01-01", "2026-04-27"
 WIN, RR_MIN, TP_CAP, BE, BLK = 30, 1.1, 3.0, 0.8, (12, 17)
 # 研究で固定した値（Pine の定数）
 BURST, SL_PIV, SL_BUFA, BUF_C, RMIN_C, TPN_TOL, LV_K, LV_N, HOLD_H, E_SPAN = 5.0, 2, 0.3, 1.0, 4.0, 0.15, 3, 360, 24, 170
+SL_FROM = "range"   # 入力「SL の起点」：range＝最初の反応からの最安値（版 3.1 の既定）／pivot＝直前の谷（版 3.0）
 P_PY = dict(X.P_EXEC, tp_mode="next", tp_cap=TP_CAP, rr_min=RR_MIN)    # run.py の「R6＋eq17」「R6＋r6m」と同じ
 
 
@@ -182,7 +184,7 @@ def pine_port(sym, exec_, bars, ev, m):
                     else:
                         entry = cc + (sp if d == 1 else 0.0)
                         org = None
-                        qq = j - SL_PIV
+                        qq = j - SL_PIV if SL_FROM == "pivot" else b1
                         while qq > b1 and org is None:
                             if qq - SL_PIV >= 0 and all(L_[z] >= L_[qq] for z in range(qq - SL_PIV, qq + SL_PIV + 1)):
                                 org = L_[qq]
@@ -233,7 +235,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sym", nargs="*", default=["XAUUSD", "EURUSD"])
     ap.add_argument("--exec", nargs="*", default=["eq17", "r6m"], dest="ex")
+    ap.add_argument("--sl-from", nargs="*", default=["range", "pivot"], dest="slf")
     a = ap.parse_args()
+    global SL_FROM
     lo_t, hi_t = ts(T_FROM), ts(T_TO)
     all_ok = True
     for sym in a.sym:
@@ -243,9 +247,9 @@ def main():
         k = (m["t"] >= lo_t - 20 * 86400) & (m["t"] < hi_t + 3 * 86400)
         m = {key: v[k] for key, v in m.items()}
         h1 = {key: np.array([b[key] for b in bars], float) for key in "ohlc"}
-        for ex_ in a.ex:
+        for ex_, SL_FROM in [(x_, s_) for x_ in a.ex for s_ in a.slf]:
             pine = pine_port(sym, ex_, bars, ev, m)
-            p = dict(P_PY, struct=ex_)
+            p = dict(P_PY, struct=ex_, v2_sl_from=SL_FROM)
             n = same = 0
             diffs, kinds = [], {}
             for e in ev:
@@ -276,7 +280,7 @@ def main():
                 kinds[py["skip"] or "取引"] = kinds.get(py["skip"] or "取引", 0) + 1
                 if not ok:
                     diffs.append((dt.datetime.fromtimestamp(t0, NY).strftime("%Y-%m-%d %H:%M"), e["dir"], py, pn))
-            print(f"{sym} {ex_}: {same}/{n} 件が一致（内訳：" + "・".join(f"{k_} {v_}" for k_, v_ in sorted(kinds.items(), key=lambda z: -z[1])) + "）")
+            print(f"{sym} {ex_}（SL：{SL_FROM}）: {same}/{n} 件が一致（内訳：" + "・".join(f"{k_} {v_}" for k_, v_ in sorted(kinds.items(), key=lambda z: -z[1])) + "）")
             for x in diffs[:10]:
                 print("  違う：", x[0], x[1], "\n    Python", x[2], "\n    Pine  ", x[3])
             all_ok &= same == n

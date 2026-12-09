@@ -22,6 +22,7 @@ All numbers come from the exploration periods (2015–2022, 2025-01 to 2026-04, 
 |---|---|---|
 | **EQ Break R6 / exec eq17** (1h break → 1-min entry), XAUUSD + EURUSD | 893 | −0.109 (−0.180 to −0.036) |
 | same, before spread | 893 | +0.023 |
+| same, stop at the lowest point since the first 1-min reaction (indicator default since 2026-11-25) | 890 | −0.072 (−0.148 to +0.004) |
 | 4h break → 5-min entry, XAUUSD only | 88 | +0.330 (+0.049 to +0.629): mostly 18 trades in 2025–26; one of 20+ configurations, treated as a hypothesis only |
 
 About 670 configurations are logged in the studies' `trials.csv` files. With that many attempts a few positive intervals are expected by chance, which is why the confirmation and hold-out years were reserved for pre-registered tests. The confirmation years (2023–24) have now been used once, for the RP-010 bias test (not replicated); the hold-out months remain untouched.
