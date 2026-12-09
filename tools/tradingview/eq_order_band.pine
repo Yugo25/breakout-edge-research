@@ -1,5 +1,5 @@
 //@version=6
-// EQ Order Band（版 1.0、2026-12-09）
+// EQ Order Band（版 1.1、2026-12-09）
 //
 // 自分で指定した 1h の Equal High/Low について、線の先の「注文の帯」を EQ の規模から推定して描き、
 // 1h の確定ブレイクの時点で、ブレイク足がその帯をどこまで使ったか（rel）と、ブレイク足の強さを出す。
@@ -12,11 +12,12 @@
 //   ブレイク ＝ 最後の反応の足より後で、1h の終値が初めて線を越えた足
 // 帯の境目は、注文の位置を観測した値ではない（Pine からも OANDA のデータからも注文は見えない）。研究で使った区切りを価格に直したもの。
 // 表示用。研究の数値は Python の実装で作る。版の経緯は tools/tradingview/README.md。
+// 版 1.1：向きの既定を「自動」にした（追加したときに向きは聞かれないため、Equal Low に Equal High のまま当たっていた）。
 indicator("EQ の注文の帯（RP-014 の rel）", "EQ Order Band", overlay = true, max_boxes_count = 20, max_lines_count = 20, max_labels_count = 20)
 
 // ───────────── 入力 ─────────────
 gI = "EQ の指定（追加するとチャートのクリックで選べる）"
-i_dir = input.string("Equal High（上に抜ける）", "向き", options = ["Equal High（上に抜ける）", "Equal Low（下に抜ける）"], group = gI)
+i_dir = input.string("自動", "向き", options = ["自動", "Equal High（上に抜ける）", "Equal Low（下に抜ける）"], group = gI, tooltip = "自動＝反応の期間（1h）の終値の過半が線より下なら Equal High、上なら Equal Low")
 i_lvl = input.price(0.0, "線の価格", confirm = true, group = gI)
 i_t1  = input.time(0, "1つ目の反応の足", confirm = true, group = gI, tooltip = "その足を含む 1h 足から数える")
 i_t2  = input.time(0, "最後の反応の足", confirm = true, group = gI, tooltip = "その足を含む 1h 足まで。D は、1つ目〜最後の反応の 1h 足の安値（Equal Low は高値）から測る")
@@ -33,7 +34,6 @@ i_ext  = input.int(12, "ブレイクのあと帯を延ばす本数（1h）", 1, 
 i_col1 = input.color(color.new(color.orange, 75), "帯：浅い（0〜境目1）", group = gD)
 i_col2 = input.color(color.new(color.gray, 85), "帯：中（境目1〜境目2）", group = gD)
 
-d = i_dir == "Equal High（上に抜ける）" ? 1 : -1
 H1 = 3600 * 1000
 
 // ───────────── 1h の計算（1h の確定した足だけを使う） ─────────────
@@ -50,6 +50,8 @@ f_h1(int dd, float lv, int t1, int t2) =>
     an  = atrS[1]                     // いま確定している足までの ATR（ブレイク前の表示用）
     var float ext = na                // 反応の期間の安値の最小（Equal Low は高値の最大）
     var bool  bad = false             // 反応の期間に、終値が線を越えた足がある
+    var int   nUp = 0                 // 反応の期間で、終値が線より上の足の数（向きの自動判定用）
+    var int   nAll = 0
     var int   bT  = na
     var float bO  = na
     var float bH  = na
@@ -59,6 +61,8 @@ f_h1(int dd, float lv, int t1, int t2) =>
     if t1 > 0 and t2 > t1 and lv > 0 and na(bT) and not na(tc1)
         if tc1 > t1 and to1 <= t2
             ext := na(ext) ? (dd == 1 ? l1 : h1) : (dd == 1 ? math.min(ext, l1) : math.max(ext, h1))
+            nAll += 1
+            nUp += c1 > lv ? 1 : 0
             if dd * (c1 - lv) > 0
                 bad := true
         else if to1 > t2 and not na(ext) and dd * (c1 - lv) > 0
@@ -68,9 +72,21 @@ f_h1(int dd, float lv, int t1, int t2) =>
             bL := l1
             bC := c1
             bA := a1
-    [ext, bad, bT, bO, bH, bL, bC, bA, an]
+    [ext, bad, bT, bO, bH, bL, bC, bA, an, nUp, nAll]
 
-[ext, bad, bT, bO, bH, bL, bC, bA, atrNow] = request.security(syminfo.tickerid, "60", f_h1(d, i_lvl, i_t1, i_t2), lookahead = barmerge.lookahead_on)
+// 両方の向きで計算し、入力（自動なら反応の期間の終値の位置）で選ぶ
+[xU, badU, bTU, bOU, bHU, bLU, bCU, bAU, atrNow, nUp, nAll] = request.security(syminfo.tickerid, "60", f_h1(1, i_lvl, i_t1, i_t2), lookahead = barmerge.lookahead_on)
+[xD, badD, bTD, bOD, bHD, bLD, bCD, bAD, an2, nUp2, nAll2] = request.security(syminfo.tickerid, "60", f_h1(-1, i_lvl, i_t1, i_t2), lookahead = barmerge.lookahead_on)
+isAuto = i_dir == "自動"
+d   = i_dir == "Equal High（上に抜ける）" ? 1 : i_dir == "Equal Low（下に抜ける）" ? -1 : (nAll > 0 and 2 * nUp > nAll ? -1 : 1)
+ext = d == 1 ? xU : xD
+bad = d == 1 ? badU : badD
+bT  = d == 1 ? bTU : bTD
+bO  = d == 1 ? bOU : bOD
+bH  = d == 1 ? bHU : bHD
+bL  = d == 1 ? bLU : bLD
+bC  = d == 1 ? bCU : bCD
+bA  = d == 1 ? bAU : bAD
 
 // ───────────── 量 ─────────────
 tfOK   = timeframe.in_seconds() <= 3600
@@ -148,7 +164,7 @@ if barstate.islast
         table.clear(tb, 0, 0, 1, 12)
         tc = color.white
         table.cell(tb, 0, 0, "EQ の注文の帯", text_color = tc, text_size = size.small)
-        table.cell(tb, 1, 0, d == 1 ? "Equal High" : "Equal Low", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 0, (d == 1 ? "Equal High" : "Equal Low") + (isAuto ? "（自動）" : ""), text_color = tc, text_size = size.small)
         table.cell(tb, 0, 1, "線", text_color = tc, text_size = size.small)
         table.cell(tb, 1, 1, f_px(i_lvl), text_color = tc, text_size = size.small)
         table.cell(tb, 0, 2, "D（価格／×ATR）", text_color = tc, text_size = size.small)
