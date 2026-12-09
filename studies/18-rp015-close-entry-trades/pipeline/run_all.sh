@@ -11,3 +11,8 @@ for s in XAUUSD EURUSD SPXUSD; do
   [ -f work/rp009/events_${s}_T.csv.gz ] || python3 studies/12-rp009-htf-break-bias/pipeline/run.py --sym "$s" --only-t
 done
 python3 studies/18-rp015-close-entry-trades/pipeline/analyze_eq17.py
+# 追記 v0.3：群 G に手法 v1.7 の1分足のきっかけ（v17）と v2.1（v21）。1銘柄あたり数十秒
+for s in XAUUSD EURUSD SPXUSD; do
+  python3 studies/18-rp015-close-entry-trades/pipeline/run_exec_v17.py --sym "$s"
+done
+python3 studies/18-rp015-close-entry-trades/pipeline/analyze_exec_v17.py
