@@ -40,3 +40,21 @@ date,split,group,outcome,n,mean_R,lo95,hi95
 2026-12-09,explore,G E1 gross SPXUSD 2015〜2022,e1_gross,184,0.1771,0.0467,0.3106
 2026-12-09,explore,G E1 net SPXUSD 2025〜2026,e1_net,29,-0.1218,-0.4734,0.2599
 2026-12-09,explore,G E1 gross SPXUSD 2025〜2026,e1_gross,29,0.0277,-0.2975,0.3790
+2026-12-09,explore,G 強い・浅い eq17 net,net,242,-0.0927,-0.2395,0.0529
+2026-12-09,explore,G 強い・浅い eq17 gross,gross,242,0.0440,-0.1087,0.2039
+2026-12-09,explore,G 強い・浅い r6m net,net,106,-0.0432,-0.2700,0.1769
+2026-12-09,explore,G 強い・浅い r6m gross,gross,106,0.0891,-0.1253,0.3170
+2026-12-09,explore,強い・rel >0.304 eq17 net,net,500,-0.0861,-0.1854,0.0183
+2026-12-09,explore,強い・rel >0.304 eq17 gross,gross,500,0.0319,-0.0641,0.1352
+2026-12-09,explore,強い・rel >0.304 r6m net,net,212,0.0227,-0.1449,0.2008
+2026-12-09,explore,強い・rel >0.304 r6m gross,gross,212,0.1414,-0.0248,0.3201
+2026-12-09,explore,R6 すべて eq17 net,net,1233,-0.1304,-0.1932,-0.0681
+2026-12-09,explore,R6 すべて eq17 gross,gross,1233,0.0028,-0.0572,0.0652
+2026-12-09,explore,R6 すべて r6m net,net,560,-0.0976,-0.1934,-0.0004
+2026-12-09,explore,R6 すべて r6m gross,gross,560,0.0363,-0.0632,0.1325
+2026-12-09,explore,G eq17 net XAUUSD,net,80,0.0856,-0.2097,0.3736
+2026-12-09,explore,G eq17 gross XAUUSD,gross,80,0.2404,-0.0348,0.5259
+2026-12-09,explore,G eq17 net EURUSD,net,84,-0.1598,-0.3994,0.0881
+2026-12-09,explore,G eq17 gross EURUSD,gross,84,-0.0456,-0.2784,0.1914
+2026-12-09,explore,G eq17 net SPXUSD,net,78,-0.2033,-0.4405,0.0701
+2026-12-09,explore,G eq17 gross SPXUSD,gross,78,-0.0610,-0.3002,0.2022

@@ -6,3 +6,8 @@ cd "$(dirname "$0")/../../.."
 python3 studies/18-rp015-close-entry-trades/pipeline/run.py
 rm -f studies/18-rp015-close-entry-trades/results/trials.csv
 python3 studies/18-rp015-close-entry-trades/pipeline/analyze.py
+# 追記 v0.2：群 G に1分足の執行（eq17・r6m）。RP-009 の T の取引が要る（1銘柄あたり数十秒）
+for s in XAUUSD EURUSD SPXUSD; do
+  [ -f work/rp009/events_${s}_T.csv.gz ] || python3 studies/12-rp009-htf-break-bias/pipeline/run.py --sym "$s" --only-t
+done
+python3 studies/18-rp015-close-entry-trades/pipeline/analyze_eq17.py
