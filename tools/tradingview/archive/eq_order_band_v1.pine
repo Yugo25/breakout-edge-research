@@ -1,0 +1,191 @@
+//@version=6
+// EQ Order Band（版 1.1、2026-12-09）
+//
+// 自分で指定した 1h の Equal High/Low について、線の先の「注文の帯」を EQ の規模から推定して描き、
+// 1h の確定ブレイクの時点で、ブレイク足がその帯をどこまで使ったか（rel）と、ブレイク足の強さを出す。
+// 定義は RP-014（studies/17-rp014-relative-overshoot/plan.md、pipeline/run.py）と同じ。買い（Equal High）で書く。売りは上下を反転。
+//   D（価格）＝ 線 − 「1つ目の反応の足〜最後の反応の足」の安値の最小（2つの反応の間で、反対方向にどこまで動いたか）
+//   u_H     ＝ ブレイク足の高値 − 線（逆指値を発動させるのは高値なので、高値で測る）
+//   rel     ＝ u_H ÷ D（帯の中のどこまで使ったか）
+//   強い足   ＝ 実体 ≥ 0.9354×ATR かつ 実体÷値幅 ≥ 0.5（ATR＝1h の ta.sma(ta.tr(true), 14)、ブレイク足の1本前）
+//   帯の境目 ＝ 線 + 0.304·D、線 + 0.667·D（RP-014 で、強い足の rel の3分位の境目。成果を見ずに計算した値）
+//   ブレイク ＝ 最後の反応の足より後で、1h の終値が初めて線を越えた足
+// 帯の境目は、注文の位置を観測した値ではない（Pine からも OANDA のデータからも注文は見えない）。研究で使った区切りを価格に直したもの。
+// 表示用。研究の数値は Python の実装で作る。版の経緯は tools/tradingview/README.md。
+// 版 1.1：向きの既定を「自動」にした（追加したときに向きは聞かれないため、Equal Low に Equal High のまま当たっていた）。
+indicator("EQ の注文の帯（RP-014 の rel）", "EQ Order Band", overlay = true, max_boxes_count = 20, max_lines_count = 20, max_labels_count = 20)
+
+// ───────────── 入力 ─────────────
+gI = "EQ の指定（追加するとチャートのクリックで選べる）"
+i_dir = input.string("自動", "向き", options = ["自動", "Equal High（上に抜ける）", "Equal Low（下に抜ける）"], group = gI, tooltip = "自動＝反応の期間（1h）の終値の過半が線より下なら Equal High、上なら Equal Low")
+i_lvl = input.price(0.0, "線の価格", confirm = true, group = gI)
+i_t1  = input.time(0, "1つ目の反応の足", confirm = true, group = gI, tooltip = "その足を含む 1h 足から数える")
+i_t2  = input.time(0, "最後の反応の足", confirm = true, group = gI, tooltip = "その足を含む 1h 足まで。D は、1つ目〜最後の反応の 1h 足の安値（Equal Low は高値）から測る")
+
+gP = "区切り（既定は RP-014 と同じ）"
+i_c1   = input.float(0.304, "帯の境目1（×D）", 0.0, 5.0, 0.001, group = gP)
+i_c2   = input.float(0.667, "帯の境目2（×D）", 0.0, 5.0, 0.001, group = gP)
+i_bmin = input.float(0.9354, "強い足：実体 ≥（×ATR）", 0.0, 5.0, 0.01, group = gP)
+i_rmin = input.float(0.5, "強い足：実体÷値幅 ≥", 0.0, 1.0, 0.01, group = gP)
+
+gD = "表示"
+i_tbl  = input.bool(true, "表を出す", group = gD)
+i_ext  = input.int(12, "ブレイクのあと帯を延ばす本数（1h）", 1, 200, group = gD)
+i_col1 = input.color(color.new(color.orange, 75), "帯：浅い（0〜境目1）", group = gD)
+i_col2 = input.color(color.new(color.gray, 85), "帯：中（境目1〜境目2）", group = gD)
+
+H1 = 3600 * 1000
+
+// ───────────── 1h の計算（1h の確定した足だけを使う） ─────────────
+// lookahead_on と [1] で、いま進んでいる 1h 足の1本前（確定した足）だけを読む。先の足は使わない。
+f_h1(int dd, float lv, int t1, int t2) =>
+    atrS = ta.sma(ta.tr(true), 14)
+    o1  = open[1]
+    h1  = high[1]
+    l1  = low[1]
+    c1  = close[1]
+    to1 = time[1]
+    tc1 = time_close[1]
+    a1  = atrS[2]                     // ブレイク足の1本前の ATR
+    an  = atrS[1]                     // いま確定している足までの ATR（ブレイク前の表示用）
+    var float ext = na                // 反応の期間の安値の最小（Equal Low は高値の最大）
+    var bool  bad = false             // 反応の期間に、終値が線を越えた足がある
+    var int   nUp = 0                 // 反応の期間で、終値が線より上の足の数（向きの自動判定用）
+    var int   nAll = 0
+    var int   bT  = na
+    var float bO  = na
+    var float bH  = na
+    var float bL  = na
+    var float bC  = na
+    var float bA  = na
+    if t1 > 0 and t2 > t1 and lv > 0 and na(bT) and not na(tc1)
+        if tc1 > t1 and to1 <= t2
+            ext := na(ext) ? (dd == 1 ? l1 : h1) : (dd == 1 ? math.min(ext, l1) : math.max(ext, h1))
+            nAll += 1
+            nUp += c1 > lv ? 1 : 0
+            if dd * (c1 - lv) > 0
+                bad := true
+        else if to1 > t2 and not na(ext) and dd * (c1 - lv) > 0
+            bT := to1
+            bO := o1
+            bH := h1
+            bL := l1
+            bC := c1
+            bA := a1
+    [ext, bad, bT, bO, bH, bL, bC, bA, an, nUp, nAll]
+
+// 両方の向きで計算し、入力（自動なら反応の期間の終値の位置）で選ぶ
+[xU, badU, bTU, bOU, bHU, bLU, bCU, bAU, atrNow, nUp, nAll] = request.security(syminfo.tickerid, "60", f_h1(1, i_lvl, i_t1, i_t2), lookahead = barmerge.lookahead_on)
+[xD, badD, bTD, bOD, bHD, bLD, bCD, bAD, an2, nUp2, nAll2] = request.security(syminfo.tickerid, "60", f_h1(-1, i_lvl, i_t1, i_t2), lookahead = barmerge.lookahead_on)
+isAuto = i_dir == "自動"
+d   = i_dir == "Equal High（上に抜ける）" ? 1 : i_dir == "Equal Low（下に抜ける）" ? -1 : (nAll > 0 and 2 * nUp > nAll ? -1 : 1)
+ext = d == 1 ? xU : xD
+bad = d == 1 ? badU : badD
+bT  = d == 1 ? bTU : bTD
+bO  = d == 1 ? bOU : bOD
+bH  = d == 1 ? bHU : bHD
+bL  = d == 1 ? bLU : bLD
+bC  = d == 1 ? bCU : bCD
+bA  = d == 1 ? bAU : bAD
+
+// ───────────── 量 ─────────────
+tfOK   = timeframe.in_seconds() <= 3600
+inOK   = i_lvl > 0 and i_t1 > 0 and i_t2 > i_t1
+Dp     = na(ext) ? na : d * (i_lvl - ext)
+DpOK   = not na(Dp) and Dp > 0
+b1     = DpOK ? i_lvl + d * i_c1 * Dp : na
+b2     = DpOK ? i_lvl + d * i_c2 * Dp : na
+broke  = not na(bT)
+uHp    = broke ? d * ((d == 1 ? bH : bL) - i_lvl) : na
+rel    = broke and DpOK ? uHp / Dp : na
+bodyA  = broke ? d * (bC - bO) / bA : na
+rngB   = broke ? bH - bL : na
+ratio  = broke and rngB > 0 ? math.abs(bC - bO) / rngB : na
+strong = broke and bodyA >= i_bmin and ratio >= i_rmin
+zone   = na(rel) ? "" : rel <= i_c1 ? "浅い" : rel <= i_c2 ? "中" : "深い"
+
+// RP-014 の探索期間の結果（XAUUSD・EURUSD・S&P、R6 の確定ブレイク）。Z＝確定から120分以内に、抜けた向きへ先に +0.7ATR 届いた割合（偶然なら 50%）
+f_ref() =>
+    string s = ""
+    if broke and not na(rel)
+        if not strong
+            s := "弱い足：Z 51.7%（1,034件）、否定 37.4%"
+        else if zone == "浅い"
+            s := "強い足・浅い：Z 57.6%（521件、+7.6pt）、否定 16.5%"
+        else if zone == "中"
+            s := "強い足・中：Z 51.7%（545件）、否定 15.4%"
+        else
+            s := "強い足・深い：Z 52.3%（575件）、否定 12.4%"
+    s
+
+f_px(float x) => na(x) ? "—" : str.tostring(x, format.mintick)
+f_n(float x, string f) => na(x) ? "—" : str.tostring(x, f)
+
+// ───────────── 描く（最後の足で作り直す） ─────────────
+var box   bx1 = na
+var box   bx2 = na
+var line  lnL = na
+var line  lnX = na
+var line  lnB = na
+var line  lnH = na
+var label lbB = na
+var label lbM = na
+var table tb  = na
+
+if barstate.islast
+    box.delete(bx1), box.delete(bx2)
+    line.delete(lnL), line.delete(lnX), line.delete(lnB), line.delete(lnH)
+    label.delete(lbB), label.delete(lbM)
+    string msg = ""
+    if not tfOK
+        msg := "1h 以下の足のチャートで使ってください"
+    else if not inOK
+        msg := "線の価格と、1つ目・最後の反応の足を指定してください（最後の反応は1つ目より後）"
+    else if not na(ext) and not DpOK
+        msg := "D が 0 以下です。向きか、反応の足の指定を確かめてください"
+    if msg != ""
+        lbM := label.new(bar_index, close, msg, style = label.style_label_left, color = color.new(color.red, 20), textcolor = color.white)
+    else if DpOK
+        int  xr  = broke ? bT + i_ext * H1 : time + 24 * H1
+        bool exr = not broke
+        lnL := line.new(i_t1, i_lvl, xr, i_lvl, xloc.bar_time, exr ? extend.right : extend.none, color.new(color.blue, 0), width = 2)
+        bx1 := box.new(i_t2, math.max(i_lvl, b1), xr, math.min(i_lvl, b1), xloc = xloc.bar_time, extend = exr ? extend.right : extend.none, border_color = na, bgcolor = i_col1, text = "浅い 0〜" + str.tostring(i_c1) + "D", text_color = color.new(color.orange, 0), text_size = size.small, text_halign = text.align_left)
+        bx2 := box.new(i_t2, math.max(b1, b2), xr, math.min(b1, b2), xloc = xloc.bar_time, extend = exr ? extend.right : extend.none, border_color = na, bgcolor = i_col2, text = "中 〜" + str.tostring(i_c2) + "D（その先＝深い）", text_color = color.gray, text_size = size.small, text_halign = text.align_left)
+        lnB := line.new(i_t2, b2, xr, b2, xloc.bar_time, exr ? extend.right : extend.none, color.gray, style = line.style_dashed)
+        lnX := line.new(i_t1, ext, i_t2 + H1, ext, xloc.bar_time, extend.none, color.new(color.purple, 0), style = line.style_dotted)
+        if broke
+            float hp = d == 1 ? bH : bL
+            lnH := line.new(bT, hp, bT + 3 * H1, hp, xloc.bar_time, extend.none, strong ? color.green : color.red, width = 2)
+            string head = (strong ? "強い足" : "弱い足") + "・" + zone + "（rel " + f_n(rel, "#.###") + "）"
+            lbB := label.new(bT, hp, head, xloc.bar_time, yloc.price, strong and zone == "浅い" ? color.new(color.green, 10) : color.new(color.gray, 10), d == 1 ? label.style_label_down : label.style_label_up, color.white, size.small, tooltip = f_ref())
+    if i_tbl
+        if na(tb)
+            tb := table.new(position.top_right, 2, 13, color.new(color.black, 15), border_width = 1, border_color = color.new(color.gray, 60))
+        table.clear(tb, 0, 0, 1, 12)
+        tc = color.white
+        table.cell(tb, 0, 0, "EQ の注文の帯", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 0, (d == 1 ? "Equal High" : "Equal Low") + (isAuto ? "（自動）" : ""), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 1, "線", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 1, f_px(i_lvl), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 2, "D（価格／×ATR）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 2, f_px(Dp) + " ／ " + f_n(Dp / (broke ? bA : atrNow), "#.##") + "A", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 3, "帯の境目1（" + str.tostring(i_c1) + "D）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 3, f_px(b1), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 4, "帯の境目2（" + str.tostring(i_c2) + "D）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 4, f_px(b2), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 5, "ブレイク足（NY）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 5, broke ? str.format_time(bT, "yyyy-MM-dd HH:mm", "America/New_York") : "まだ", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 6, "越え u_H（×ATR）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 6, f_n(uHp / bA, "#.###"), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 7, "rel ＝ u_H ÷ D", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 7, f_n(rel, "#.###") + (zone == "" ? "" : "（" + zone + "）"), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 8, "実体（×ATR）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 8, f_n(bodyA, "#.##"), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 9, "実体÷値幅", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 9, f_n(ratio, "#.##"), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 10, "ブレイク足", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 10, broke ? (strong ? "強い" : "弱い") : "—", text_color = broke ? (strong ? color.lime : color.red) : tc, text_size = size.small)
+        table.cell(tb, 0, 11, "RP-014（探索期間）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 11, broke ? f_ref() : "—", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 12, "注意", text_color = color.yellow, text_size = size.small)
+        table.cell(tb, 1, 12, bad ? "反応の期間に終値が線を越えた足あり" : "帯は推定（注文は見えない）", text_color = color.yellow, text_size = size.small)
