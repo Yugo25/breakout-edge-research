@@ -1,0 +1,244 @@
+//@version=6
+// EQ Order Band（版 2.0、2026-12-09）
+//
+// 自分で指定した 1h の Equal High/Low について、線での「反応」から注文の帯を測って描き、
+// 1h の確定ブレイクの時点で、ブレイク足がその帯をどこまで越えたかと、ブレイク足の強さを出す。
+// 定義は RP-016（studies/19-rp016-reaction-band/plan.md、pipeline/run.py）と同じ。買い（Equal High）で書く。売りは上下を反転。
+//   反応の足 ＝ 1つ目の反応の足〜ブレイク足の1本前の 1h 足のうち、高値が z 以上の足（線の帯に届いた足）
+//               z ＝ min(線 − 0.15×ATR, 1つ目の反応の足の高値)
+//   帯の上端 ＝ 反応の足の高値の最大（反応のヒゲの最上端。その外に、逆張りの損切りが溜まると考える）
+//   出来高   ＝ 反応の足の出来高 ÷ 同じ UTC の時刻の前の20本の出来高の平均、の合計（ふだんの 1h 足 何本ぶん）
+//               OANDA の出来高はティック数（値の更新の回数）。研究の Dukascopy の出来高とは、比の順位相関 0.68
+//   u_W      ＝ (ブレイク足の高値 − 帯の上端) ÷ ATR（負なら帯の中で止まった）
+//   強い足   ＝ 実体 ≥ 0.9354×ATR かつ 実体÷値幅 ≥ 0.5（ATR＝1h の ta.sma(ta.tr(true), 14)、ブレイク足の1本前）
+//   ブレイク ＝ 最後の反応の足より後で、1h の終値が初めて線を越えた足
+// RP-016（探索期間）では、反応の出来高・回数・帯の上端の越えのどれでも、ブレイク後2時間の偏りに差はなかった。
+// 表示用。研究の数値は Python の実装で作る。版の経緯は tools/tradingview/README.md。
+// 版 2.0：帯を EQ の規模 D（反対方向にどこまで離れたか）から決めるのをやめ、反応の足だけから測る（本人の指摘、RP-016）。
+// 版 1.1：向きの既定を「自動」にした。
+indicator("EQ の注文の帯（反応から測る）", "EQ Order Band", overlay = true, max_boxes_count = 20, max_lines_count = 20, max_labels_count = 80)
+
+// ───────────── 入力 ─────────────
+gI = "EQ の指定（追加するとチャートのクリックで選べる）"
+i_dir = input.string("自動", "向き", options = ["自動", "Equal High（上に抜ける）", "Equal Low（下に抜ける）"], group = gI, tooltip = "自動＝1つ目〜最後の反応の 1h の終値の過半が線より下なら Equal High、上なら Equal Low")
+i_lvl = input.price(0.0, "線の価格", confirm = true, group = gI)
+i_t1  = input.time(0, "1つ目の反応の足", confirm = true, group = gI, tooltip = "その足を含む 1h 足から、反応の足を数える")
+i_t2  = input.time(0, "最後の反応の足", confirm = true, group = gI, tooltip = "ブレイクは、この 1h 足より後で終値が線を越えた足。反応の足は、この後もブレイク足の1本前まで数える")
+
+gP = "定義（既定は RP-016 と同じ）"
+i_zone = input.float(0.15, "線の帯の幅（×ATR）", 0.0, 2.0, 0.01, group = gP, tooltip = "高値がこの帯（Equal Low は安値）に届いた足を、反応の足とする")
+i_vn   = input.int(20, "ふだんの出来高：同じ時刻の前の本数", 5, 60, group = gP)
+i_bmin = input.float(0.9354, "強い足：実体 ≥（×ATR）", 0.0, 5.0, 0.01, group = gP)
+i_rmin = input.float(0.5, "強い足：実体÷値幅 ≥", 0.0, 1.0, 0.01, group = gP)
+
+gD = "表示"
+i_tbl  = input.bool(true, "表を出す", group = gD)
+i_mark = input.bool(true, "反応の足に印（1h のチャートだけ）", group = gD)
+i_ext  = input.int(12, "ブレイクのあと帯を延ばす本数（1h）", 1, 200, group = gD)
+i_col  = input.color(color.new(color.orange, 75), "帯の色", group = gD)
+
+H1 = 3600 * 1000
+WMAX = 500                               // 反応を数える足の上限（1h で約3週間）
+
+// ───────────── 1h の計算（1h の確定した足だけを使う） ─────────────
+// lookahead_on と [1] で、いま進んでいる 1h 足の1本前（確定した足）だけを読む。先の足は使わない。
+f_h1(int dd, float lv, int t1, int t2, float zw, int vn) =>
+    atrS = ta.sma(ta.tr(true), 14)
+    o1  = open[1]
+    h1  = high[1]
+    l1  = low[1]
+    c1  = close[1]
+    v1  = volume[1]
+    to1 = time[1]
+    tc1 = time_close[1]
+    a1  = atrS[2]                        // ブレイク足の1本前の ATR
+    an  = atrS[1]                        // いま確定している足までの ATR（ブレイク前に使う）
+    // ふだんの出来高：UTC の時刻ごとに、前の vn 本を覚える
+    var matrix<float> vm = matrix.new<float>(24, 60, na)
+    var array<int>    vk = array.new<int>(24, 0)
+    float rv = na
+    if not na(to1)
+        hr = hour(to1, "UTC")
+        k  = vk.get(hr)
+        if k >= vn
+            float s = 0.0
+            for j = 0 to vn - 1
+                s += vm.get(hr, (k - 1 - j) % 60)
+            rv := s > 0 ? v1 / s * vn : na
+        vm.set(hr, k % 60, v1)
+        vk.set(hr, k + 1)
+    // 形成の期間の足
+    var array<float> wh  = array.new<float>()   // 向きをそろえた高値
+    var array<float> wrv = array.new<float>()
+    var bool  bad  = false
+    var int   nUp  = 0
+    var int   nAll = 0
+    var int   bT   = na
+    var float bO   = na
+    var float bH   = na
+    var float bL   = na
+    var float bC   = na
+    var float bA   = na
+    var int   nR   = 0
+    var float VR   = na
+    var float WRa  = na
+    var float zA   = na
+    if t1 > 0 and t2 > t1 and lv > 0 and na(bT) and not na(tc1)
+        ha = dd == 1 ? h1 : -l1
+        if to1 > t2 and wh.size() > 0 and dd * (c1 - lv) > 0
+            bT := to1
+            bO := o1
+            bH := h1
+            bL := l1
+            bC := c1
+            bA := a1
+        else if tc1 > t1 and wh.size() < WMAX
+            wh.push(ha)
+            wrv.push(rv)
+            if to1 <= t2
+                nAll += 1
+                nUp  += c1 > lv ? 1 : 0
+                if dd * (c1 - lv) > 0
+                    bad := true
+        // 反応の足と帯（ブレイクの時点で固定。ブレイク前は、いまの ATR で数え直す）
+        if wh.size() > 0
+            aU   = na(bT) ? an : bA
+            ell  = dd * lv
+            z    = math.min(ell - zw * aU, wh.get(0))
+            int   n  = 0
+            float sv = 0.0
+            bool  vok = true
+            float mx = na
+            for i = 0 to wh.size() - 1
+                hi_ = wh.get(i)
+                if hi_ >= z
+                    n += 1
+                    mx := na(mx) ? hi_ : math.max(mx, hi_)
+                    r_ = wrv.get(i)
+                    if na(r_)
+                        vok := false
+                    else
+                        sv += r_
+            nR  := n
+            VR  := vok ? sv : na
+            WRa := mx
+            zA  := z
+    [nR, VR, WRa, zA, bad, bT, bO, bH, bL, bC, bA, an, nUp, nAll]
+
+// 両方の向きで計算し、入力（自動なら反応の期間の終値の位置）で選ぶ
+[nRU, VRU, WRU, zU, badU, bTU, bOU, bHU, bLU, bCU, bAU, atrNow, nUp, nAll] = request.security(syminfo.tickerid, "60", f_h1(1, i_lvl, i_t1, i_t2, i_zone, i_vn), lookahead = barmerge.lookahead_on)
+[nRD, VRD, WRD, zD, badD, bTD, bOD, bHD, bLD, bCD, bAD, an2, nUp2, nAll2] = request.security(syminfo.tickerid, "60", f_h1(-1, i_lvl, i_t1, i_t2, i_zone, i_vn), lookahead = barmerge.lookahead_on)
+isAuto = i_dir == "自動"
+d   = i_dir == "Equal High（上に抜ける）" ? 1 : i_dir == "Equal Low（下に抜ける）" ? -1 : (nAll > 0 and 2 * nUp > nAll ? -1 : 1)
+nR  = d == 1 ? nRU : nRD
+VR  = d == 1 ? VRU : VRD
+WRa = d == 1 ? WRU : WRD
+zA  = d == 1 ? zU : zD
+bad = d == 1 ? badU : badD
+bT  = d == 1 ? bTU : bTD
+bO  = d == 1 ? bOU : bOD
+bH  = d == 1 ? bHU : bHD
+bL  = d == 1 ? bLU : bLD
+bC  = d == 1 ? bCU : bCD
+bA  = d == 1 ? bAU : bAD
+
+// ───────────── 量 ─────────────
+tfOK   = timeframe.in_seconds() <= 3600
+inOK   = i_lvl > 0 and i_t1 > 0 and i_t2 > i_t1
+have   = not na(WRa) and nR > 0
+broke  = not na(bT)
+aUse   = broke ? bA : atrNow
+WRp    = have ? d * WRa : na                         // 帯の上端（価格）
+zP     = have ? d * zA : na                          // 線の帯の下端（価格）
+wR     = have ? d * (WRp - i_lvl) / aUse : na        // 帯の幅（×ATR）
+bandTop = have ? (d == 1 ? math.max(i_lvl, WRp) : math.min(i_lvl, WRp)) : na
+uW     = broke and have ? d * ((d == 1 ? bH : bL) - WRp) / bA : na
+uH     = broke ? d * ((d == 1 ? bH : bL) - i_lvl) / bA : na
+bodyA  = broke ? d * (bC - bO) / bA : na
+rngB   = broke ? bH - bL : na
+ratio  = broke and rngB > 0 ? math.abs(bC - bO) / rngB : na
+strong = broke and bodyA >= i_bmin and ratio >= i_rmin
+inBand = broke and not na(uW) and uW <= 0
+vTxt   = na(VR) ? "—" : str.tostring(VR, "#.#") + (VR <= 4.799 ? "（少ない）" : VR <= 7.430 ? "（中）" : "（多い）")
+
+f_px(float x) => na(x) ? "—" : str.tostring(x, format.mintick)
+f_n(float x, string f) => na(x) ? "—" : str.tostring(x, f)
+
+// ───────────── 描く（最後の足で作り直す） ─────────────
+var box   bx  = na
+var line  lnL = na
+var line  lnW = na
+var line  lnZ = na
+var line  lnH = na
+var label lbB = na
+var label lbM = na
+var table tb  = na
+var array<label> marks = array.new<label>()
+
+if barstate.islast
+    box.delete(bx)
+    line.delete(lnL), line.delete(lnW), line.delete(lnZ), line.delete(lnH)
+    label.delete(lbB), label.delete(lbM)
+    while marks.size() > 0
+        label.delete(marks.pop())
+    string msg = ""
+    if not tfOK
+        msg := "1h 以下の足のチャートで使ってください"
+    else if not inOK
+        msg := "線の価格と、1つ目・最後の反応の足を指定してください（最後の反応は1つ目より後）"
+    if msg != ""
+        lbM := label.new(bar_index, close, msg, style = label.style_label_left, color = color.new(color.red, 20), textcolor = color.white)
+    else if have
+        int  xr  = broke ? bT + i_ext * H1 : time + 24 * H1
+        bool exr = not broke
+        lnL := line.new(i_t1, i_lvl, xr, i_lvl, xloc.bar_time, exr ? extend.right : extend.none, color.new(color.blue, 0), width = 2)
+        lnZ := line.new(i_t1, zP, i_t2 + H1, zP, xloc.bar_time, extend.none, color.new(color.blue, 50), style = line.style_dotted)
+        if d * (bandTop - i_lvl) > 0
+            bx  := box.new(i_t1, math.max(i_lvl, bandTop), xr, math.min(i_lvl, bandTop), xloc = xloc.bar_time, extend = exr ? extend.right : extend.none, border_color = na, bgcolor = i_col, text = "帯：反応のヒゲの最上端まで", text_color = color.new(color.orange, 0), text_size = size.small, text_halign = text.align_left, text_valign = d == 1 ? text.align_top : text.align_bottom)
+            lnW := line.new(i_t1, WRp, xr, WRp, xloc.bar_time, exr ? extend.right : extend.none, color.orange, style = line.style_dashed)
+        if broke
+            float hp = d == 1 ? bH : bL
+            lnH := line.new(bT, hp, bT + 3 * H1, hp, xloc.bar_time, extend.none, strong ? color.green : color.red, width = 2)
+            string head = (strong ? "強い足" : "弱い足") + "・" + (inBand ? "帯の中で止まった" : "帯を越えた") + "（u_W " + f_n(uW, "#.##") + "A）"
+            lbB := label.new(bT, hp, head, xloc.bar_time, yloc.price, color.new(strong ? color.green : color.gray, 10), d == 1 ? label.style_label_down : label.style_label_up, color.white, size.small, tooltip = "RP-016（探索期間）：帯の上端の越え u_W の3分位で差なし（+0.2pt、−6.7〜+6.7）。反応の出来高でも差なし（−0.6pt、−8.0〜+6.7）")
+        // 反応の足の印（1h のチャートだけ。1h の確定した足を、いまの帯の下端で判定）
+        if i_mark and timeframe.period == "60"
+            for i = 1 to math.min(bar_index, WMAX)
+                if time[i] < i_t1 or marks.size() >= 60
+                    break
+                if broke and time[i] >= bT
+                    continue
+                float ha = d == 1 ? high[i] : -low[i]
+                if ha >= zA
+                    marks.push(label.new(time[i], d == 1 ? high[i] : low[i], "", xloc.bar_time, yloc.price, color.new(color.orange, 0), d == 1 ? label.style_triangledown : label.style_triangleup, size = size.tiny))
+    if i_tbl
+        if na(tb)
+            tb := table.new(position.top_right, 2, 13, color.new(color.black, 15), border_width = 1, border_color = color.new(color.gray, 60))
+        table.clear(tb, 0, 0, 1, 12)
+        tc = color.white
+        table.cell(tb, 0, 0, "EQ の注文の帯（反応）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 0, (d == 1 ? "Equal High" : "Equal Low") + (isAuto ? "（自動）" : ""), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 1, "線", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 1, f_px(i_lvl), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 2, "帯の上端（反応のヒゲの最上端）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 2, f_px(WRp) + "（線から " + f_n(wR, "#.##") + "A）", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 3, "反応の足", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 3, have ? str.tostring(nR) + "本" : "—", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 4, "反応の出来高（ふだんの何本ぶん）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 4, vTxt, text_color = tc, text_size = size.small, tooltip = "（少ない／中／多い）は RP-016 の強い足の3分位（4.80・7.43、Dukascopy の出来高）。OANDA のティック数とは目盛りが同じではないので目安")
+        table.cell(tb, 0, 5, "1本あたり", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 5, have and not na(VR) ? str.tostring(VR / nR, "#.##") : "—", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 6, "ブレイク足（NY）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 6, broke ? str.format_time(bT, "yyyy-MM-dd HH:mm", "America/New_York") : "まだ", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 7, "帯の上端の越え u_W（×ATR）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 7, broke ? f_n(uW, "#.##") + (inBand ? "（帯の中）" : "（越えた）") : "—", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 8, "線の越え u_H（×ATR）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 8, f_n(uH, "#.##"), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 9, "実体（×ATR）／実体÷値幅", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 9, f_n(bodyA, "#.##") + " ／ " + f_n(ratio, "#.##"), text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 10, "ブレイク足", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 10, broke ? (strong ? "強い" : "弱い") : "—", text_color = broke ? (strong ? color.lime : color.red) : tc, text_size = size.small)
+        table.cell(tb, 0, 11, "RP-016（探索期間）", text_color = tc, text_size = size.small)
+        table.cell(tb, 1, 11, "出来高・回数・帯の越えで偏りに差なし", text_color = tc, text_size = size.small)
+        table.cell(tb, 0, 12, "注意", text_color = color.yellow, text_size = size.small)
+        table.cell(tb, 1, 12, bad ? "反応の期間に終値が線を越えた足あり" : "帯は推定（注文は見えない）", text_color = color.yellow, text_size = size.small)
