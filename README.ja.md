@@ -52,6 +52,8 @@
 5. **30分以内（理想15分）に1分足の EQ ブレイクで入る**。RR ≥ 1.1、スプレッド ÷ SL ≤ 0.10。
 6. **結果が出る前に、見送りも含めて記録する**（記号 N1〜N12）。裁量の優位性を前向きに確かめる。
 
+ライブのブレイクは、決まった[議論の手順](docs/method/discussion-protocol.md)で Claude を相棒にして検討する。本人が先に自分の読みと確率を書き、Claude が研究と同じ定義で測って（[`tools/partner/measure.py`](tools/partner/measure.py)）、機械の判定・いちばん強い反対意見・問いを返す。両方の読みを結果の前に残し、校正と不一致の成績を数える。
+
 ## 進め方
 
 - **機械の検出を、本人の判断で確かめる。** 水準・ブレイク・入り方を判定ページやインジケーターで本人に見せ、その指摘で規則を直し、未見の事例で一致したら固定した（[`tools/expert-review/`](tools/expert-review/)）。
@@ -76,6 +78,7 @@ src/breakout/             共通のライブラリ（水準の検出・執行・
 tools/
   tradingview/            現行の TradingView インジケーター（前の版は archive/）
   mt5/                    MetaTrader 5 の EA（手法 v1.7）
+  partner/                ライブの議論のための測定（1本のブレイクの、手順書の数値・関門・採点）
   expert-review/          本人の判定ページ
 tests/                    検査（pytest。回帰テストの指紋を含む）
 data/                     価格データ（Dukascopy・OANDA・HistData。data/README.md）

@@ -50,6 +50,8 @@ The [manual](docs/method/discretionary-manual.md) (Japanese) turns the results i
 5. **Enter on a 1-minute EQ break within 30 minutes** (ideally 15), with R:R ≥ 1.1 and spread ÷ stop ≤ 0.10.
 6. **Record every decision before the outcome**, including skips (codes N1–N12), to test the discretionary edge prospectively.
 
+Live breaks are discussed with Claude as a thinking partner under a fixed [discussion protocol](docs/method/discussion-protocol.md) (Japanese): the trader writes their own read and probability first, Claude measures the break with the research definitions ([`tools/partner/measure.py`](tools/partner/measure.py)) and returns the rule verdict, the strongest counter-argument and one question, and both reads are logged before the outcome so that calibration and disagreements can be scored.
+
 ## How the research was run
 
 - **Mechanical detection validated against the trader.** Levels, breaks and entries were shown to the trader in blind rating pages and indicator overlays; rules were revised from the feedback and frozen once they matched unseen cases. → [`tools/expert-review/`](tools/expert-review/)
@@ -74,6 +76,7 @@ src/breakout/             shared library (level detection, execution, outcomes, 
 tools/
   tradingview/            current TradingView indicators (earlier versions in archive/)
   mt5/                    MetaTrader 5 expert advisor (method v1.7)
+  partner/                measurement for live discussions (manual's numbers, gates and score for one break)
   expert-review/          blind rating pages used to validate detectors against the trader
 tests/                    pytest suite (unit tests and regression fingerprints)
 data/                     price data (Dukascopy, OANDA via TradingView, HistData); see data/README.md
