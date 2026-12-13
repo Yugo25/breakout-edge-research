@@ -1,10 +1,11 @@
-# Python 3.11 以上
+# Python 3.11+. Same dependencies as pyproject.toml; `pip install -e ".[dev,sem]"` is equivalent.
 numpy>=1.26
 pandas>=2.1
-pytest>=8.0
-statsmodels>=0.14
 scipy>=1.11
+statsmodels>=0.14
 matplotlib>=3.8
-semopy>=2.3        # RP-005 段階2 の CFA
-# R も使う：RP-001 段階2 は R 4.3・lavaan 0.6-17（Ubuntu なら apt install r-base-core r-cran-lavaan）。
-# 旧い分析（stats/ 直下）は lme4 も使う
+pytest>=8.0
+semopy>=2.3        # RP-005 stage 2 (CFA)
+# R is also used: RP-001 stage 2 needs R 4.3 and lavaan 0.6-17
+# (on Ubuntu: apt install r-base-core r-cran-lavaan). The early analyses under
+# studies/00-early-exploration also use lme4.

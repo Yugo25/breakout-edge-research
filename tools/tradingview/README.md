@@ -347,7 +347,7 @@
 
 ### EQ Break R6 v1.1 ＋ 1分足の執行 v2.1（候補）：`eq_break_r6_exec_v21.pine`（2026-11-24 に `eq_break_r6_exec1m.pine` へ改名し、eq17 を加えた。下の節）
 
-本人の TradingView にある「EQ Break R6（反発v6＋1分足執行）」（題名「1h EQ Break（反発 v6 + 1分足の執行）v1.1」、TradingView の版 2.0。このリポジトリには入っていない）を写し、1分足の執行だけを v2.1 に替えたもの。1h の検出（rebound-v6、`claude/eurusd-rebound-v6-frozen-2026-11-18.md` の規則）・ブレイク・時間帯・窓・否定・TP（RR が下限以上になる最初の 1h の水準、上限 3R）・建値・保有の期限・スプレッドの扱い（買いは ask で入り、売りは ask で決済を判定）は R6 v1.1 のまま。TradingView には「EQ Break R6 / exec v2.1」1.0 として保存した（2026-11-23、決定 X2-8）。
+本人の TradingView にある「EQ Break R6（反発v6＋1分足執行）」（題名「1h EQ Break（反発 v6 + 1分足の執行）v1.1」、TradingView の版 2.0。このリポジトリには入っていない）を写し、1分足の執行だけを v2.1 に替えたもの。1h の検出（rebound-v6、`docs/algorithms/eq-rebound.md` の規則）・ブレイク・時間帯・窓・否定・TP（RR が下限以上になる最初の 1h の水準、上限 3R）・建値・保有の期限・スプレッドの扱い（買いは ask で入り、売りは ask で決済を判定）は R6 v1.1 のまま。TradingView には「EQ Break R6 / exec v2.1」1.0 として保存した（2026-11-23、決定 X2-8）。
 
 - **入力「1分足の執行」**：v2.1（既定）と v1.7 を切り替える。v1.7 にすると R6 v1.1 と同じ執行になる（RR の下限は別に 1.2 へ戻す）。
 - **v2.1 の部分**：線の判定（`f_chk21`）と、線を探す処理・急変の見送り・SL の起点は `eq_break_exec_v21.pine` と文字どおり同じ（写したあとで照合した）。

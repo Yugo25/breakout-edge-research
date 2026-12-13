@@ -1,5 +1,22 @@
 # 18 RP-015：強い足・浅い越えで、確定直後に入る取引はスプレッドを払って残るか（2026-12-09）
 
+## English summary
+
+**Question.** RP-014 found the strongest remaining bias: strong break bars that overshoot the level only slightly, relative to the level's size (57.6% in the break direction over the next 2 hours, exploration data). Before spending sealed data on it, does that bias survive the spread when traded? Markets: XAUUSD, EURUSD and S&P 500, exploration periods only ([plan](plan.md), commit `7f7ab7b`).
+
+**Result: no.**
+
+| Main entry (E1): open of the first 1-minute bar after the close, stop/target ±0.7 ATR, 120 min | mean R (95% CI), 612 trades |
+|---|---|
+| Before the spread | +0.126R (+0.047 to +0.199) |
+| After the spread | −0.071R (−0.144 to +0.001) |
+
+- The pre-cost +0.126R is close to what the theory model predicts: δ̂ 0.106 ATR ÷ 0.7 ATR stop ≈ +0.15R ([theory model](../../docs/method/theory-model.md)). The bias is real in this data, but smaller than the cost.
+- The spread cost averaged 0.198R, about 1.35 times its nominal share of R (0.146). With tight stops and targets, small moves around the entry make you pay more than the quoted spread.
+- Entering with the 1-minute triggers instead (eq17, v1.7) did not help: −0.093R and −0.032R after costs.
+
+## 日本語
+
 **問い**：RP-014 の偏り（強い足・EQ の規模に比べ浅い越えで、確定後2時間 57.6%）を、封をした新しい銘柄で確かめる前に、探索期間の中で取引の形にしてスプレッドを払っても残るかを確かめた。
 
 **結論（探索期間）：残らない。** 主の数（SL・TP ±0.7ATR、120分、確定直後の1分足の始値で入る）は **−0.071R（95% 区間 −0.144〜+0.001、612取引）** で、計画の基準（下限 > 0）を満たさなかった。

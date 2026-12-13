@@ -1,5 +1,22 @@
 # 13 RP-010：1h の EQ ブレイクは、1h 足の値動きに偏りを生むか（2026-12-04）
 
+## English summary
+
+**Question.** After a confirmed 1-hour break of an R6 equal-high/low level, does price move +1 ATR in the break direction before −1 ATR more often than after 1-hour bars without a break (Q1)? Is any difference explained by the bar simply closing strongly in that direction (Q2)? Markets: XAUUSD, EURUSD and S&P 500.
+
+**What was done.** The comparison was run on the exploration periods first. Because it met the plan's criteria, the definitions were frozen, and the confirmation test was pre-registered ([plan](plan.md), commit `809e7e4`; [protocol](protocol.md), commit `47c8d58`). That test was run once on the sealed 2023-24 data.
+
+**Result: not replicated.**
+
+| | after a break | non-break bars | difference |
+|---|---|---|---|
+| Exploration | 52.5% (3,189) | 50.0% | +2.5 pt (97.5% CI +0.4 to +4.5) |
+| **Confirmation, pre-registered** | **46.4% (580)** | 50.0% | **−3.7 pt (95% CI −7.9 to +0.7)** |
+
+In the confirmation data, no threshold (±0.5 to 2 ATR), symbol or break-feature subgroup shows a bias. The exploration difference most likely came from searching across many cuts, or from that particular period. Full report: [reports/2026-12-04-rp010-full-report.md](reports/2026-12-04-rp010-full-report.md).
+
+## 日本語
+
 **問い**：R6 の 1h の確定ブレイクのあと、抜けた方向に動く確率は、ブレイクのない 1h 足より高いか（Q1）。その差は「その向きに強く閉じた足」であることで説明できるか（Q2）。RP-009（1分足の執行では区別できなかった）を、執行を通さず 1h 足の値動きで、すべてのブレイクを使って問い直した。
 
 **やったこと**：XAUUSD・EURUSD・S&P 500 で、探索期間（R6 のブレイク 3,348件）で比べ、基準を満たしたので定義を固定して事前登録し、確認期間（2023〜2024年、616件）で一度だけ検定した。成果 Y1＝+1ATR が −1ATR より先に来るか（24本以内）。

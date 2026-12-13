@@ -1,38 +1,50 @@
-"""期間の分割（RP-001 §9）。
+"""Time splits: exploration, confirmation, hold-out and forward periods (RP-001 §9).
 
-探索期間では何度試してもよい。確認期間と保留期間は、事前登録してから1回だけ開ける。
-前向き期間（forward、2026-11-16 以降）は RP-006 の事前登録した検定に使う（studies/08-rp006-entry-timing/plan.md §4）。
-成果の観測期間（ブレイク足の後 horizon 本）が区分の境界をまたぐ事象は除外する（purged）。
+The exploration periods may be used any number of times. The confirmation and
+hold-out periods are opened once, and only after the study's hypothesis and test
+have been committed (pre-registration). The forward period (from 2026-11-16) is
+reserved for RP-006's pre-registered prospective test
+(studies/08-rp006-entry-timing/plan.md §4).
+
+An event whose outcome window (the `horizon` bars after the break bar) crosses a
+period boundary is labelled "purged" and dropped, so that no outcome leaks from
+one period into another.
 """
+from __future__ import annotations
+
 import datetime as dt
+from collections.abc import Sequence
+from typing import Any
 
 
-def _ts(s):
+def _ts(s: str) -> int:
+    """ISO date (UTC) -> UNIX seconds."""
     return int(dt.datetime.fromisoformat(s).replace(tzinfo=dt.timezone.utc).timestamp())
 
 
-PERIODS = [
+# (name, start inclusive, end exclusive), in UNIX seconds. Gaps between periods are purged.
+PERIODS: list[tuple[str, int, int]] = [
     ("explore", _ts("2015-01-01"), _ts("2023-01-01")),
     ("confirm", _ts("2023-01-01"), _ts("2025-01-01")),
     ("explore", _ts("2025-01-01"), _ts("2026-04-27")),
     ("holdout", _ts("2026-05-01"), _ts("2026-08-28")),
     ("explore", _ts("2026-09-01"), _ts("2026-11-16")),
-    ("forward", _ts("2026-11-16"), _ts("2100-01-01")),   # RP-006 §4：前向きテスト。事前登録した検定まで成果を計算しない
+    ("forward", _ts("2026-11-16"), _ts("2100-01-01")),   # RP-006 §4: no outcomes until its pre-registered test
 ]
 
 
-def period_of(ts):
-    """(区分名, その区分の終わり) を返す。どの区分にも入らなければ ("purged", None)。"""
+def period_of(ts: int) -> tuple[str, int | None]:
+    """Return (period name, end of that period) for a timestamp, or ("purged", None) if it falls in a gap."""
     for name, a, b in PERIODS:
         if a <= ts < b:
             return name, b
     return "purged", None
 
 
-def split_of(bars, b, horizon):
-    """ブレイク足 b の区分。b+1〜b+horizon が区分の境界をまたぐ事象は "purged"。"""
+def split_of(bars: Sequence[dict[str, Any]], b: int, horizon: int) -> str:
+    """Period of the break bar `b`; "purged" if bars b+1 .. b+horizon cross a period boundary."""
     name, end = period_of(bars[b]["t"])
-    if name == "purged":
+    if name == "purged" or end is None:
         return "purged"
     last = bars[min(b + horizon, len(bars) - 1)]["t"]
     return name if last < end else "purged"

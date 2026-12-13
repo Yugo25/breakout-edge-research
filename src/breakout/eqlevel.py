@@ -1,30 +1,48 @@
-"""1h の Equal Highs/Lows（EQ 水準）の検出と、その確定ブレイク。手法 v1 の 1h 側（docs/algorithms/eq-break-method-v1.md §3）。
+"""Detection of 1-hour equal highs/lows (EQ levels) and their confirmed breaks.
 
-買い（Equal Highs の上抜け）で書き、売りは足を上下反転して同じ処理を通す。A＝ブレイク足の1本前の ATR(14)。b＝ブレイク足。
+The 1-hour side of method v1 (docs/algorithms/eq-break-method-v1.md §3). Written for
+longs (a break above equal highs); shorts mirror the bars and run the same code.
+A = ATR(14) one bar before the break bar; b = the break bar.
 
-  山          ：値が左 K 本のどれ以上でもあり、右 K 本（b の前までにある分だけ）のどれ以上でもある足。
-                line="wick" は高値の山、"body" は実体の上端 max(始値, 終値) の山、"both" は両方
-  水準の候補 L ：b の前 N 本の山の値のうち、(b の1本前の終値 − TOL×A) より上で、(b の終値 − BRK×A) より下のもの
-  形成の始まり ：b−1 から過去へたどり、終値が L + TOL×A を超える足（実体で上にいた足）の次の足。そこより前は見ない。
-                ヒゲが L を越えただけの足は、形成を切らない（実体で抜けて初めて水準は無効になる）
-  タッチ       ：形成の中の山で、値が L ± TOL×A にあるもの
-  EQ の条件    ：タッチが2つ以上・最初と最後のタッチが SEP 本以上離れる・となり合うタッチの間に、安値が L − DEP×A 以下の押しが1回以上
-  ブレイク     ：b の終値 > L + BRK×A で、形成の中のそれまでの終値はどれも L + BRK×A 以下
-  1本で複数    ：タッチの多いもの、同数なら低い（直前の価格に近い）ものを1つ選ぶ
+  pivot        : a bar whose value is >= each of the K bars to its left and >= each of
+                 the K bars to its right (only bars before b count). line="wick" uses
+                 highs, "body" uses the body top max(open, close), "both" uses both
+  candidate L  : a pivot value within the N bars before b that is above
+                 (close[b-1] - TOL*A) and below (close[b] - BRK*A)
+  formation    : walking back from b-1, formation starts on the bar after the last close
+                 above L + TOL*A (a bar that was above the level on a body basis); nothing
+                 earlier is used. A wick through L does not end the formation: only a body
+                 break invalidates a level
+  touch        : a pivot inside the formation whose value is within L +/- TOL*A
+  EQ condition : >= 2 touches, first and last touch >= SEP bars apart, and between
+                 neighbouring touches at least one pullback with a low <= L - DEP*A
+  break        : close[b] > L + BRK*A, and no earlier close in the formation is above L + BRK*A
+  several L    : take the one with the most touches; on a tie, the lowest (closest to the prior price)
 """
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 
 from .data import atr_series
 
-P_EQ = dict(line="both", k=5, n=160, tol=0.15, sep=2, dep=0.2, recent=50, cluster=3, cluster_span=4, cross=True)
+Bar = dict[str, Any]
+Visit = tuple[int, int, int, int]
+SeriesPivots = list[tuple[np.ndarray, np.ndarray]]
+
+P_EQ: dict[str, Any] = dict(line="both", k=5, n=160, tol=0.15, sep=2, dep=0.2, recent=50,
+                            cluster=3, cluster_span=4, cross=True)
 
 
-def mirror(bars):
+def mirror(bars: Sequence[Bar]) -> list[Bar]:
+    """Bars mirrored around zero, so shorts can run through the long-side code."""
     return [dict(t=b["t"], o=-b["o"], h=-b["l"], l=-b["h"], c=-b["c"], v=b.get("v", 0)) for b in bars]
 
 
-def _pivots(x, k):
-    """左右 k 本のどれ以上でもある足（右側が k 本そろうもの）。"""
+def _pivots(x: np.ndarray, k: int) -> np.ndarray:
+    """Boolean mask of bars >= each of the k bars on both sides (only where k bars exist on the right)."""
     n = len(x)
     ok = np.zeros(n, bool)
     ok[k:n - k] = True
@@ -33,51 +51,69 @@ def _pivots(x, k):
     return ok
 
 
-def visits(H, Bt, C, start, b, L, tol, dep, O=None):
-    """水準 L への「訪問」を数える（買いの形）。start〜b−1 の足を古い順に見る。
-    返り値：確定した訪問の (最初のタッチの足, 最後のタッチの足, タッチの足の数, うち高値でのタッチの数) の一覧。
+def visits(H: np.ndarray, Bt: np.ndarray, C: np.ndarray, start: int, b: int, L: float,
+           tol: float, dep: float, O: np.ndarray | None = None) -> list[Visit]:
+    """Count "visits" to level L (long-side form), scanning bars start .. b-1 from oldest.
 
-    タッチの足  ：高値が帯（L−tol 〜 L+tol）にある足（ヒゲで止められた）か、実体の上端が帯にある足（実体で止められた）。
-                  実体が帯で止まっていれば、ヒゲが帯を越えていてもよい。
-    離れた足    ：終値が L−dep 以下の足（その1時間は、水準から離れて終わった）。
-    空いた足    ：高値が帯に届かない足（高値 < L−tol）。その1時間は、水準に一度も触れていない。
-    訪問の始まり：タッチの足。その前に、離れた足が要る（下から上がってきたこと）。2回目からは、前のタッチのあとに空いた足も要る。
-                  となり合う足・間の足も水準に触れている足が続くだけなら、1回の訪問（第1.3版。本人の指摘：隣り合う足がそろうだけでは EQ としない）。
-    訪問の確定  ：訪問が始まった足より後の足が、離れた足になる（水準に届いたあと、1h の大きさで押し返された）。
-    離れる足が来ないままブレイク足に届いた訪問（＝通過しただけの足）は数えない。
-    反応の足が1本もない訪問も数えない（第1.4版）。反応の足＝タッチの足のうち、「1本前の足も帯に触れていて、それより高値が低い足」
-    でないもの。帯に触れたまま高値を切り下げて離れていく足（下げの途中のヒゲ先）は、そこへ上がって押し返された反応ではない
-    （本人の指摘：EURUSD 05-22 12:00 の 1.16068。1つ目の反応の足は高値を作っていない）。
-    横切ってきた動き（第1.6版。O を渡したときだけ）：形成の最初の足の始値が帯の上（ブレイク側）にあれば、その足から始まる動きは
-    上から水準を割ってきたもの。次のどちらかが起きるまで、その中の足は「離れた足」に数えない（下から上がってきた証拠にしない）。
-      (a) 空いた足が出る（帯から一度離れた）
-      (b) 1本前の足が離れた足の形（終値 ≤ L−dep）で、この足の高値が帯の下端以上かつ1本前の高値以上（下から高値を切り上げて戻ってきた）。
-          この足から、訪問を始められる
-    （本人の指摘：EURUSD 06-09 16:00 は下降の中のはらみ足、05-26 10:00 は上から来た流れで止まっているだけ）。"""
-    out, cur, armed, clear = [], None, False, True      # 訪問は [最初, 最後, タッチの足の数, うちヒゲのタッチの数, 反応の足があるか]
+    Returns the confirmed visits as (first touch bar, last touch bar, number of touch bars,
+    number of those touching with the high).
+
+    touch bar    : a bar whose high is in the band (L - tol .. L + tol), i.e. stopped by a
+                   wick, or whose body top is in the band, i.e. stopped by the body. If the
+                   body stopped in the band, the wick may pierce it.
+    away bar     : a bar that closes at or below L - dep (that hour ended away from the level).
+    clear bar    : a bar whose high does not reach the band (high < L - tol): that hour never
+                   touched the level.
+    visit start  : a touch bar preceded by an away bar (price came up from below). From the
+                   second visit on, a clear bar after the previous touch is also required.
+                   A run of adjacent bars that all keep touching is a single visit (v1.3; the
+                   trader's feedback: bars merely lining up do not make an EQ).
+    visit confirm: a bar after the visit's start becomes an away bar (price reached the level
+                   and was pushed back by a 1-hour-sized move). A visit still open when the
+                   break bar arrives (price only passed through) is not counted.
+    A visit with no reaction bar is not counted either (v1.4). A reaction bar is a touch bar
+    that is NOT "a bar whose previous bar also touched the band and whose high is lower than
+    that bar's high". Bars that keep touching while making lower highs on the way down (wick
+    tips in a decline) are not a reaction from price rising into the level and being pushed
+    back (the trader's feedback: EURUSD 05-22 12:00 at 1.16068).
+    Crossing move (v1.6; only when O is given): if the first bar of the formation opens above
+    the band (on the break side), the move starting there came down through the level from
+    above. Until one of the following happens, its bars are not counted as away bars (they
+    are not evidence of price coming up from below):
+      (a) a clear bar appears (price left the band once), or
+      (b) the previous bar has the away-bar shape (close <= L - dep) and this bar's high is
+          at or above the band bottom and at or above the previous high (price came back up
+          from below with a higher high); a visit may start from this bar.
+    (The trader's feedback: EURUSD 06-09 16:00 is an inside bar within a decline; 05-26 10:00
+    is only a pause in a move that came from above.)
+    """
+    # an open visit is [first, last, touch bars, wick touches, has a reaction bar]
+    out: list[list[Any]] = []
+    cur: list[Any] | None = None
+    armed, clear = False, True
     zone, top, thr = L - tol, L + tol, L - dep
-    prev = False                                         # 1本前の足がタッチの足だったか
-    cross = O is not None and O[start] > top             # 形成の最初の足が、帯の上（ブレイク側）から来た（第1.6版）
+    prev = False                                         # was the previous bar a touch bar?
+    cross = O is not None and O[start] > top             # formation's first bar came from above the band (v1.6)
     for q in range(start, b):
-        if cross and H[q] < zone:                        # (a) 帯から一度離れたら、横切ってきた動きは終わり
+        if cross and H[q] < zone:                        # (a) left the band once: the crossing move is over
             cross = False
         elif cross and q > start and H[q] >= zone and H[q] >= H[q - 1] and C[q - 1] <= thr:
-            cross, armed = False, True                   # (b) 下で終えた足のあと、高値を切り上げて帯へ戻ってきた
+            cross, armed = False, True                   # (b) after a bar closing below, back into the band with a higher high
         away = C[q] <= thr and not cross
         wick = zone <= H[q] <= top
         touch = wick or zone <= Bt[q] <= top
-        react = touch and not (prev and H[q] < H[q - 1])   # 帯に触れたまま高値を切り下げていく足は、反応ではない（第1.4版）
-        if cur is not None:                                # 始まったが、まだ確定していない訪問
+        react = touch and not (prev and H[q] < H[q - 1])   # lower highs while touching are not a reaction (v1.4)
+        if cur is not None:                                # a visit has started but is not confirmed yet
             if touch:
                 cur[1], cur[2], cur[3], cur[4] = q, cur[2] + 1, cur[3] + wick, cur[4] or react
             if away:
-                if cur[4]:                                 # 反応の足が1本もない訪問は数えない
+                if cur[4]:                                 # visits without a reaction bar are not counted
                     out.append(cur[:4])
                 cur, armed = None, True
         elif armed and touch:
             if clear or not out:
                 cur = [q, q, 1, int(wick), react]
-            else:                                          # 前の訪問の続き（間に空いた足がない）
+            else:                                          # continuation of the previous visit (no clear bar in between)
                 out[-1][1], out[-1][2], out[-1][3] = q, out[-1][2] + 1, out[-1][3] + wick
         elif away:
             armed = True
@@ -86,11 +122,11 @@ def visits(H, Bt, C, start, b, L, tol, dep, O=None):
         elif H[q] < zone:
             clear = True
         prev = touch
-    return [tuple(v) for v in out]
+    return [tuple(v) for v in out]  # type: ignore[misc]
 
 
-def _arrays(bars, p):
-    """検出に使う配列（H・Bt・C・O）と、線の種類ごとの (値の系列, 山の印)。"""
+def _arrays(bars: Sequence[Bar], p: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, SeriesPivots]:
+    """Arrays used by detection (H, Bt, C, O) and, per line type, (value series, pivot mask)."""
     H = np.array([b["h"] for b in bars])
     C = np.array([b["c"] for b in bars])
     O = np.array([b["o"] for b in bars])
@@ -99,37 +135,48 @@ def _arrays(bars, p):
     return H, Bt, C, O, [(x, _pivots(x, p["k"])) for x in series]
 
 
-def break_at(H, Bt, C, O, sp, a, b, p):
-    """足 b が EQ 水準の確定ブレイク（買いの形）なら、その水準の dict、でなければ None。a＝b の1本前の ATR。
-    sp：_arrays の (値の系列, 山の印) の組。足 b までの値だけを使う（山は、右の k 本が b の前までにそろうものだけ）。
-    1h の検出（_events_long）と、1分足の執行の候補 eq17（exec_ltf、2026-11-24）が同じ判定を使う。"""
+def break_at(H: np.ndarray, Bt: np.ndarray, C: np.ndarray, O: np.ndarray, sp: SeriesPivots,
+             a: float | None, b: int, p: dict[str, Any]) -> dict[str, Any] | None:
+    """If bar b is a confirmed break of an EQ level (long-side form), return that level as a dict, else None.
+
+    a = ATR one bar before b. sp = the (value series, pivot mask) pairs from _arrays.
+    Uses only values up to bar b (a pivot counts only if its k right-hand bars lie before b).
+    Shared by the 1-hour detection (_events_long) and the 1-minute execution candidate eq17
+    (exec_ltf, 2026-11-24).
+    """
     k, N = p["k"], p["n"]
     if not a or b < 1 or C[b] <= C[b - 1]:
         return None
     tol, dep = p["tol"] * a, p["dep"] * a
-    lo_v, hi_v = C[b - 1] - tol, C[b] - tol     # b−1 までは帯の中かそれより下、b の終値が帯を上に抜けた
+    lo_v, hi_v = C[b - 1] - tol, C[b] - tol     # up to b-1 inside or below the band; b closes above it
     if hi_v <= lo_v:
         return None
     w0 = max(b - N, 0)
-    cand = set()                                # 山の値。右の k 本が b の前の足までにそろっている山だけ（b−1−k まで）
+    cand: set[float] = set()                    # pivot values whose k right-hand bars end before b (up to b-1-k)
     for x, pv in sp:
         idx = np.nonzero(pv[w0:b - k])[0] + w0
         cand |= {float(x[q]) for q in idx if lo_v <= x[q] < hi_v}
-    best = None
-    for L in sorted(cand):                      # 低い（直前の価格に近い）水準から。訪問が2回以上の水準を優先し、無ければ1回の訪問（タッチ4本以上）の水準
+    best: dict[str, Any] | None = None
+    # From the lowest level (closest to the prior price). Prefer levels with >= 2 visits;
+    # otherwise accept a single visit with >= 4 touch bars.
+    for L in sorted(cand):
         over = np.nonzero(C[w0:b] > L + tol)[0]
         start = w0 + int(over[-1]) + 1 if len(over) else w0
         vs = visits(H, Bt, C, start, b, L, tol, dep, O if p.get("cross", True) else None)
         nt = sum(v[2] for v in vs)
-        if not vs or (len(vs) < 2 and (vs[0][2] < p["cluster"] or vs[0][1] - vs[0][0] < p["cluster_span"])) or vs[-1][1] - vs[0][0] < p["sep"] or b - vs[-1][1] > p["recent"]:
+        if (not vs
+                or (len(vs) < 2 and (vs[0][2] < p["cluster"] or vs[0][1] - vs[0][0] < p["cluster_span"]))
+                or vs[-1][1] - vs[0][0] < p["sep"]
+                or b - vs[-1][1] > p["recent"]):
             continue
         if best is None or (len(vs) >= 2 and best["touches"] < 2):
             best = dict(b=b, L=L, atr=a, touches=len(vs), nt=nt, span=b - vs[0][0], first=vs[0][0], last=vs[-1][1],
-                        gap=bool(O[b] > L + tol))    # 窓：ブレイク足の始値が、もう帯の上にある
+                        gap=bool(O[b] > L + tol))    # gap: the break bar already opens above the band
     return best
 
 
-def _events_long(bars, atr, p):
+def _events_long(bars: Sequence[Bar], atr: Sequence[float | None], p: dict[str, Any]) -> list[dict[str, Any]]:
+    """All confirmed long-side EQ breaks in bar order."""
     H, Bt, C, O, sp = _arrays(bars, p)
     out = []
     for b in range(p["n"] + p["k"] + 15, len(bars)):
@@ -139,8 +186,11 @@ def _events_long(bars, atr, p):
     return out
 
 
-def detect(bars, p=P_EQ):
-    """EQ 水準の確定ブレイクの一覧（時刻順）。各要素：b（ブレイク足）・dir・L（水準）・atr・touches・span（形成本数）。"""
+def detect(bars: Sequence[Bar], p: dict[str, Any] = P_EQ) -> tuple[list[dict[str, Any]], list[float | None]]:
+    """Confirmed EQ-level breaks in time order, and the ATR series.
+
+    Each event has b (break bar), dir, L (level), atr, touches and span (formation length in bars).
+    """
     atr = atr_series(bars, 14)
     out = []
     for d, bs in ((1, bars), (-1, mirror(bars))):

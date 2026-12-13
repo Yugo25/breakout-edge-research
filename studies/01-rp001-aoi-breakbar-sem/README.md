@@ -1,5 +1,25 @@
 # 01 RP-001：AOI とブレイク足の特徴は、ブレイク後の値動きを予測するか（完了）
 
+## English summary
+
+**Question.** Do features of the level (AOI: number of reactions, how tightly they cluster) and of the break bar (size, wicks, penetration) predict what price does after a 1-hour breakout? XAUUSD 1h, Dukascopy, 2015 onward; procedure and pass criteria fixed before outcomes were computed ([plan](plan.md), [protocol](protocol.md)).
+
+**What was done.**
+- Built an AOI detector and validated it against the trader's own ratings in five rounds (117 cases); it was frozen when all 50 unseen cases were rated "a valid AOI".
+- Stage 2: a pre-registered measurement model (R, lavaan) for latent "AOI strength" and "break-bar strength".
+- Stage 4: out-of-year prediction of +1R and of extension with 9 features and the AOI x break-bar interaction.
+- 1,735 breaks were compared with matched random bars (same year, hour, direction and risk size).
+
+**Result.**
+- The breaks cannot be told apart from matched random bars: +1R hit rate +2.1 points (95% CI −0.8 to +4.8); expected value at a 1R target −0.087R after costs.
+- AOI indicators do not form one "strength" factor (reactions vs tightness r = −0.578), so the latent model failed its pre-set criteria.
+- Prediction on held-out years did not improve, so the stage-4 gate was not passed.
+- The apparent effect of break-bar size is arithmetic: the stop is placed at the bar's far end.
+
+The full write-up is the [paper](paper/paper.md) (in Japanese, [PDF](paper/paper.pdf)).
+
+## 日本語
+
 XAUUSD 1h 足（Dukascopy 2015〜）で、AOI の強さ（反応回数・密集度など）とブレイク足の強さ（大きさ・ヒゲ・抜け幅）を測り、+1R 到達と「伸び」を予測できるかを、結果を見る前に手順を固定して確かめた。**この研究の第一段階の成果で、論文にまとめた。**
 
 **論文：** [AOIとブレイク足の価格の痕跡は、ブレイク後の値動きを予測するか](paper/paper.md)（[PDF](paper/paper.pdf)）

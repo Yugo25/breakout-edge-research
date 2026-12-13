@@ -1,49 +1,65 @@
-"""1h の反発スイングの Equal High/Low（rebound-v6）と、その確定ブレイク。EQ Break R6 v1.1 の 1h の検出。
+"""1-hour equal highs/lows built from rebound swings (rebound-v6) and their confirmed breaks.
 
-本人の TradingView のスクリプト「EQ Break R6（反発v6＋1分足執行）」（TradingView の版 2.0、`tools/tradingview/eq_break_r6_exec1m.pine`
-の 1h の部分と同じ）を、同じ処理の順で写したもの（2026-11-24）。2026-11-18 に作った元の Python（eqrebound.py、P_REB6）は、
-このリポジトリに入っていなかったので、Pine から作り直した。規則は `claude/eurusd-rebound-v6-frozen-2026-11-18.md` §2。
-照合：`studies/09-eq-break-method/pipeline/r6_check.py`（OANDA:EURUSD 1h の検出一覧〔同 §5〕と比べる）。
+This is the 1-hour detection of EQ Break R6 v1.1. It is a step-by-step port (2026-11-24)
+of the trader's TradingView script "EQ Break R6 (rebound v6 + 1-minute execution)",
+TradingView version 2.0, which matches the 1-hour part of
+`tools/tradingview/eq_break_r6_exec1m.pine`. The original Python from 2026-11-18 was never
+committed, so it was rebuilt from the Pine script. Rules: docs/algorithms/eq-rebound.md.
+Cross-check: studies/09-eq-break-method/pipeline/r6_check.py compares against the list of
+OANDA:EURUSD 1h detections produced by the original code.
 
-足を1本ずつ確定させる形で書く（足 b の判定には、足 b までの値だけを使う）。上抜けの形で書き、下抜けは価格の符号を反転して同じ処理を通す。
+Bars are processed one at a time as they close (the decision at bar b uses only data up to
+bar b). Written for upside breaks; downside breaks flip the sign of prices and reuse the code.
 """
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 
-P_REB6 = dict(
-    k=2,        # 山：左右の本数（高値か実体の上端が、左右この本数の足以上）
-    wm=0.85,    # ヒゲの上限 ×ATR（ヒゲが実体の上端からこれを超える足はスイングにしない）
-    os=0.12,    # スイングの足の実体と線の差の上限 ×ATR
-    y=0.9,      # 上がってきたこと：手前 ml 本以内に、線より y×ATR 以上下の安値
+Bar = dict[str, Any]
+Line = tuple[float, float, "_Sw", "_Sw"]          # (line, bottom of the cluster, first swing, second swing)
+
+P_REB6: dict[str, Any] = dict(
+    k=2,        # pivot: bars on each side (high or body top >= that many bars on both sides)
+    wm=0.85,    # max wick x ATR (a bar whose wick extends beyond its body top by more is not a swing)
+    os=0.12,    # max gap between the swing bar's body and the line x ATR
+    y=0.9,      # came up from below: a low >= y x ATR under the line within the previous ml bars
     ml=6,
-    m=12,       # 反発を探す本数
-    x=0.8,      # 反発：線を終値で越えないまま、終値が x×ATR 以上戻る
-    x2=0.3,     # 小さい反発：終値が x2×ATR 以上戻り、
-    H=5,        #   次に線を終値で越えるのが H 本目以降
-    g=0.35,     # 束ねる：隣のスイングとの差 ×ATR
-    w=0.5,      # 線（束の一番上）からの幅 ×ATR
-    sp=5,       # 2つのスイングの最小の間隔（本）
-    gmax=60,    # 最大の間隔（本）
-    yL=1.45,    # 1つ目のスイング：手前12本に、線より yL×ATR 以上下の安値
-    HL=5,       # 1つ目のスイング：線を終値で越えるのが HL 本目以降
-    age=48,     # 最後のスイングからブレイクまでの最大の本数
-    n=160,      # スイングを覚えておく最大の本数
-    lock=12,    # 同じ向きのブレイクのあと、線の内側へ戻らない限り次を取らない本数
-    gapA=0.15,  # 窓：ブレイク足の始値が線をこれ×ATR 超えていたら「窓」
+    m=12,       # bars to look for the rebound
+    x=0.8,      # rebound: closes fall back >= x x ATR without a close above the line
+    x2=0.3,     # small rebound: closes fall back >= x2 x ATR, and
+    H=5,        #   the next close above the line comes H or more bars later
+    g=0.35,     # clustering: max gap to the neighbouring swing x ATR
+    w=0.5,      # max distance from the line (top of the cluster) x ATR
+    sp=5,       # min bars between the two swings
+    gmax=60,    # max bars between the two swings
+    yL=1.45,    # first swing: a low >= yL x ATR under the line within the previous 12 bars
+    HL=5,       # first swing: the next close above the line comes HL or more bars later
+    age=48,     # max bars from the last swing to the break
+    n=160,      # max bars a swing is remembered
+    lock=12,    # after a break, skip same-direction breaks for this many bars unless price returns inside the line
+    gapA=0.15,  # gap: the break bar opens beyond the line by more than gapA x ATR
 )
 EPS = 0.05
-GAP_S = 6 * 3600       # 週明けの窓の足：前の足から6時間より後に始まる足
+GAP_S = 6 * 3600       # weekend-gap bar: starts more than 6 hours after the previous bar
 
 
 class _Sw:
+    """A swing candidate: bar p, line value v, ATR a, body top, rise into it (yl), highest later closes (mx, mx4), lowest close (mn), rebound bar r."""
+
     __slots__ = ("p", "v", "a", "body", "yl", "mx", "mn", "mx4", "r", "nxt")
 
-    def __init__(self, p, v, a, body, yl, mx, mx4):
+    def __init__(self, p: int, v: float, a: float, body: float, yl: float, mx: float, mx4: float) -> None:
         self.p, self.v, self.a, self.body, self.yl, self.mx, self.mx4 = p, v, a, body, yl, mx, mx4
-        self.mn, self.r, self.nxt = 1e18, None, p + 1
+        self.mn: float = 1e18
+        self.r: int | None = None
+        self.nxt = p + 1
 
 
-def _atr(H, L, C, n=14):
-    """ATR(14)＝真の値幅の単純平均（TradingView の ta.sma(ta.tr(true), 14)）。最初の足の真の値幅は 高値−安値。"""
+def _atr(H: np.ndarray, L: np.ndarray, C: np.ndarray, n: int = 14) -> np.ndarray:
+    """ATR(14) as a simple mean of true ranges (TradingView's ta.sma(ta.tr(true), 14)); the first bar's true range is high - low."""
     tr = np.empty(len(C))
     tr[0] = H[0] - L[0]
     tr[1:] = np.maximum(H[1:] - L[1:], np.maximum(abs(H[1:] - C[:-1]), abs(L[1:] - C[:-1])))
@@ -53,18 +69,26 @@ def _atr(H, L, C, n=14):
     return out
 
 
-def _run(t, O, H, L, C, A, p, lines=None):
-    """向きをそろえた（買いの形の）系列で、確定ブレイクの一覧を返す。各要素 (b, 線, 1つ目のスイング, 2つ目のスイング, 束の下端)。
-    lines にリストを渡すと、各足 b で「足 b−1 までの値で成り立っている EQ の線」(b, 線, 束の下端, 1つ目, 2つ目) を足す
-    （足 b の終値は問わない。ブレイクの判定の直前の状態。2026-12-06、RP-012 で追加。ブレイクの一覧は変わらない）。"""
+def _run(t: np.ndarray, O: np.ndarray, H: np.ndarray, L: np.ndarray, C: np.ndarray, A: np.ndarray,
+         p: dict[str, Any], lines: list[tuple[int, float, float, int, int]] | None = None,
+         ) -> list[tuple[int, float, int, int, float]]:
+    """Confirmed breaks on direction-aligned (long-form) series: (b, line, first swing, second swing, cluster bottom).
+
+    If `lines` is a list, every bar b appends the EQ lines that hold with data up to b-1, as
+    (b, line, cluster bottom, first, second), regardless of bar b's close: the state just
+    before the break decision. Added 2026-12-06 for RP-012; the list of breaks is unchanged.
+    """
     k = p["k"]
     G = np.zeros(len(C), bool)
     G[1:] = (t[1:] - t[:-1]) > GAP_S
-    B = np.where(G, C, np.maximum(O, C))                    # 実体の上端（週明けの足は終値だけ）
-    pend, act, out = [], [], []
-    lb, ll = None, None
+    B = np.where(G, C, np.maximum(O, C))                    # body top (close only for the weekend-gap bar)
+    pend: list[_Sw] = []
+    act: list[_Sw] = []
+    out: list[tuple[int, float, int, int, float]] = []
+    lb: int | None = None
+    ll: float | None = None
     for b in range(len(C)):
-        # 1) スイングの候補（足 p＝b−k）
+        # 1) swing candidate at bar pp = b - k
         pp = b - k
         if pp >= k + 1 and A[pp - 1] > 0:
             a_ = A[pp - 1]
@@ -82,7 +106,7 @@ def _run(t, O, H, L, C, A, p, lines=None):
                     seg4 = C[pp + 1:min(b, pp + p["HL"])]
                     mx4 = seg4.max() if (k >= 2 and len(seg4)) else -1e18
                     pend.append(_Sw(pp, v, a_, bp, (v - mn12) / a_, mx, mx4))
-        # 2) 反発の確定待ち
+        # 2) wait for the rebound to be confirmed
         keep = []
         for s in pend:
             dead = False
@@ -104,10 +128,10 @@ def _run(t, O, H, L, C, A, p, lines=None):
             elif not dead:
                 keep.append(s)
         pend = keep
-        # 3) 使えなくなったスイングを外し、ブレイクを判定
+        # 3) drop swings that are no longer usable, then test for a break
         Ab = A[b - 1] if b >= 1 else np.nan
         if not np.isnan(Ab):
-            act = [s for s in act if not (s.r < b and (b - s.p > p["n"] or s.mx > s.v + 0.3 * max(Ab, s.a)))]
+            act = [s for s in act if not (s.r is not None and s.r < b and (b - s.p > p["n"] or s.mx > s.v + 0.3 * max(Ab, s.a)))]
             if lines is not None:
                 for top, bot, pa, pe in _pairs(act, b, C, Ab, None, p):
                     lines.append((b, top, bot, pa.p, pe.p))
@@ -118,14 +142,14 @@ def _run(t, O, H, L, C, A, p, lines=None):
                         best = r
                 if best is not None:
                     locked = False
-                    if p["lock"] > 0 and lb is not None and b - lb <= p["lock"]:
+                    if p["lock"] > 0 and lb is not None and ll is not None and b - lb <= p["lock"]:
                         back = any(C[z] < ll for z in range(lb + 1, b))
                         locked = not back
                     if not locked:
                         lb, ll = b, best[0]
                         out.append((b, best[0], best[2].p, best[3].p, best[1]))
                         act = [s for s in act if s.p not in (best[2].p, best[3].p)]
-        # 4) この足の終値を、各スイングのその後の最高の終値に入れる
+        # 4) fold this bar's close into each swing's highest later close
         c0 = C[b]
         for s in act + pend:
             if b > s.p:
@@ -135,11 +159,15 @@ def _run(t, O, H, L, C, A, p, lines=None):
     return out
 
 
-def _pairs(act, b, C, A, need_break, p):
-    """Equal の候補（束ごと）。返り値 (線, 束の下端, 1つ目, 2つ目) の一覧。need_break のときは、足 b の終値で線を越えたものだけ。
-    need_break が None のときは、足 b の終値を問わない（足 b−1 までで成り立っている線。active_lines 用）。"""
-    live = sorted([s for s in act if s.r < b], key=lambda s: s.v)
-    out = []
+def _pairs(act: list[_Sw], b: int, C: np.ndarray, A: float, need_break: bool | None,
+           p: dict[str, Any]) -> list[Line]:
+    """Equal-level candidates, one per cluster: (line, cluster bottom, first swing, second swing).
+
+    need_break=True keeps only lines that bar b closes above; None ignores bar b's close
+    (lines holding with data up to b-1, for active_lines).
+    """
+    live = sorted([s for s in act if s.r is not None and s.r < b], key=lambda s: s.v)
+    out: list[Line] = []
     nl = len(live)
     if nl < 2:
         return out
@@ -157,30 +185,35 @@ def _pairs(act, b, C, A, need_break, p):
                     mem = [s for s in live[st:j] if top - s.v <= p["w"] * A]
                     bot = min([top] + [s.v for s in mem])
                     mem.sort(key=lambda s: s.p)
-                    pa = pe = None
-                    pg = None
+                    pa: _Sw | None = None
+                    pe: _Sw | None = None
+                    pg: float | None = None
                     for u, a in enumerate(mem):
                         if a.yl >= p["yL"] and a.mx4 <= a.v + EPS * a.a and a.mx <= top + EPS * A and u + 1 <= len(mem) - 1:
                             for e in mem[u + 1:]:
                                 dp = e.p - a.p
-                                if p["sp"] <= dp <= p["gmax"] and a.r <= e.p and b - e.p <= p["age"]:
+                                if p["sp"] <= dp <= p["gmax"] and a.r is not None and a.r <= e.p and b - e.p <= p["age"]:
                                     gap = abs(a.body - e.body)
                                     if pg is None or gap <= pg:
                                         pa, pe, pg = a, e, gap
-                    if pa is not None:
+                    if pa is not None and pe is not None:
                         out.append((top, bot, pa, pe))
             st = j
     return out
 
 
-def detect(bars, p=P_REB6):
-    """確定ブレイクの一覧（時刻順）。各要素 dict(b, dir, L, atr, gap, s1, s2, touches, span, first, last)。
-    b：ブレイク足、L：線（実際の価格）、atr：ブレイク足の1本前の ATR(14)、gap：窓（始値が線を gapA×ATR 超えていた）、
-    s1・s2：2つのスイングの足。eqlevel.detect の事象と同じ鍵も持たせる（touches＝2、span＝ブレイク足 − 1つ目のスイング）。"""
+def detect(bars: Sequence[Bar], p: dict[str, Any] = P_REB6) -> tuple[list[dict[str, Any]], np.ndarray]:
+    """Confirmed breaks in time order, and the ATR array.
+
+    Each event is dict(b, dir, L, atr, gap, s1, s2, touches, span, first, last): b = break bar,
+    L = line (actual price), atr = ATR(14) one bar before the break, gap = the break bar opened
+    beyond the line by more than gapA x ATR, s1/s2 = the two swing bars. The same keys as
+    eqlevel.detect events are included (touches = 2, span = break bar - first swing).
+    """
     t = np.array([x["t"] for x in bars], float)
     O, H, L, C = (np.array([x[k] for x in bars], float) for k in "ohlc")
     A = _atr(H, L, C)
-    ev = []
+    ev: list[dict[str, Any]] = []
     for d, name in ((1, "long"), (-1, "short")):
         o, h, l_, c = (O, H, L, C) if d == 1 else (-O, -L, -H, -C)
         for b, top, s1, s2, bot in _run(t, o, h, l_, c, A, p):
@@ -192,18 +225,22 @@ def detect(bars, p=P_REB6):
     return ev, A
 
 
-def active_lines(bars, p=P_REB6):
-    """各足 b で、足 b−1 までの値で成り立っている R6 の EQ の線（ブレイクの判定の直前の状態。足 b の高値・安値・終値は使わない）。
-    返り値：dict(b, dir, L, bot, s1, s2, atr) の一覧。dir＝"long" は Equal High（上に線）、"short" は Equal Low（下に線）。
-    atr＝足 b の1本前の ATR(14)。detect と同じ処理の中で集めるので、detect の確定ブレイクの線は、その足の一覧に必ず入る。
-    2026-12-06、RP-012（刈り取りからの反転）で追加。detect の結果は変わらない。"""
+def active_lines(bars: Sequence[Bar], p: dict[str, Any] = P_REB6) -> list[dict[str, Any]]:
+    """R6 EQ lines that hold at each bar b using data up to b-1 (the state just before the break
+    decision; bar b's high, low and close are not used).
+
+    Returns dict(b, dir, L, bot, s1, s2, atr): dir="long" is an equal high (line above),
+    "short" an equal low (line below); atr = ATR(14) one bar before b. Collected inside the same
+    pass as detect, so every confirmed break's line appears at that bar. Added 2026-12-06 for
+    RP-012 (reversal after a sweep); detect's output is unchanged.
+    """
     t = np.array([x["t"] for x in bars], float)
     O, H, L, C = (np.array([x[k] for x in bars], float) for k in "ohlc")
     A = _atr(H, L, C)
-    out = []
+    out: list[dict[str, Any]] = []
     for d, name in ((1, "long"), (-1, "short")):
         o, h, l_, c = (O, H, L, C) if d == 1 else (-O, -L, -H, -C)
-        acc = []
+        acc: list[tuple[int, float, float, int, int]] = []
         _run(t, o, h, l_, c, A, p, lines=acc)
         for b, top, bot, s1, s2 in acc:
             out.append(dict(b=b, dir=name, L=d * top, bot=d * bot, s1=s1, s2=s2, atr=float(A[b - 1])))

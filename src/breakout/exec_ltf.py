@@ -1,100 +1,130 @@
-"""手法 v1 の執行（下位足）。仕様は docs/algorithms/eq-break-method-v1.md §4〜§7。
+"""Lower-timeframe execution for method v1 (docs/algorithms/eq-break-method-v1.md §4-§7).
 
-1h の EQ 水準の確定ブレイク（eqlevel.detect）のあと、下位足（本来は1分足）の Equal Highs を終値で抜けた足で入り、
-SL を直近の押し安値の外（近すぎれば水準の外）、TP を直近の 1h の水準（山と、過去の EQ 水準）の手前に置く。
-買いで書き、売りは足を上下反転して同じ処理を通す（orient）。時間の長さは分で持ち、足の長さ（bar_min）で本数に直すので、
-1分足でも5分足でも同じ関数で動く。A＝1h の ATR(14)（ブレイク足の1本前）、L＝EQ 水準、t0＝ブレイク足の確定時刻。
+After a confirmed 1-hour EQ-level break (eqlevel.detect), enter on the lower-timeframe bar
+(normally 1-minute) that closes above a lower-timeframe equal high; place the stop beyond the
+latest pullback low (or beyond the level if that is too close) and the target just before the
+nearest 1-hour level (pivots and earlier EQ levels). Written for longs; shorts flip the bars
+(orient). Durations are held in minutes and converted to bars with `bar_min`, so the same
+functions run on 1-minute or 5-minute bars. A = 1-hour ATR(14) one bar before the break,
+L = EQ level, t0 = time the break bar closes.
+
+Output labels are kept in Japanese because stored results and pipelines use them:
+  skip     : "窓" gap at the break bar, "時間帯" blocked hours, "否定" break negated,
+             "急変" sudden spike, "SL近すぎ" stop too close, "RR不足" reward/risk too low,
+             "タイムアウト" no trigger in the window, "構造なし" no structure found, "" = traded
+  sl_type  : "起点" structure origin, "水準の外" beyond the 1h level, "最低幅" widened to the minimum
+  tp_type  : "既定" default multiple, "既定（水準が遠い）" default (level too far), "直近" nearest level,
+             "直近（EQ の線）" nearest EQ line, "先" a farther level, "上限" capped
+  res      : "TP", "SL", "BE" breakeven, "期限" time expiry
 """
+from __future__ import annotations
+
 import datetime as dt
 import math
 from zoneinfo import ZoneInfo
+
+from typing import Any
 
 import numpy as np
 
 NY = ZoneInfo("America/New_York")
 
-P_EXEC = dict(
-    window_min=30,      # きっかけを待つ時間（確定から）
-    look_min=90,        # 構造を探す範囲（確定の何分前から）
-    form_min=30,        # 構造の水準は、終値で抜かれてからこの時間は経っていること（範囲の始まりから抜かれていなければよい）。第1.5版で 15→30（本人の決定）
-    skip_gap=True,      # 1h のブレイク足が窓を開けて水準を越えていたら見送る
-    sw_min=2,           # 下位足の谷：左右それぞれ何分（sl_origin="leg" のときだけ使う。構造の水準は山かどうかを問わない）
-    sep_min=3,          # Equal Highs の最初と最後のタッチ（と、そろった2つの高値）の最小の間隔（分）。第1.6版で 2→3（本人の決定）
-    eq_depth=0.15,      # Equal Highs の中の押しの最小の深さ ×A
-    eq_tol=0.10,        # Equal Highs の帯の幅 ×A（水準の下、この幅に届いた足をタッチとする。スプレッドより小さければスプレッド）
-    sl_origin="structure",    # SL の起点：structure＝直近の押し安値（最後のタッチのまとまりの前）から／first＝構造の1つ目の足から／leg＝その前の谷から
-    buf=1.0,            # SL・TP の余白（スプレッドの何倍）
-    rmin_c=4.0,         # SL の最小の幅：スプレッドの何倍
-    rmin_a=0.0,         # SL の最小の幅：×A
-    rr_min=1.0,         # RR の下限
-    tp_mode="nearest",  # nearest：直近の 1h 水準だけ（RR 不足なら見送り）／next：RR が足りる最初の水準まで先へ
-    rr_far=3.5,         # 直近の 1h の水準までの RR がこれを超えたら、水準は遠すぎるとみて既定の倍率にする
-    rr_default=2.0,     # 上に 1h の水準がないときの TP（×R）
-    lvl_k=3, lvl_n=360,  # TP 用の 1h 水準：山の左右の本数、さかのぼる本数
-    tp_eq=True,         # TP の候補に、過去に検出した 1h の EQ 水準（抜けたあとの線も）を加える
-    be=0.8,             # 建値に移す含み益（×R）。None で使わない
-    horizon_h=24,       # 最長の保有
-    htf_sec=3600,       # 上位足（ブレイクを判定する足）の長さ（秒）。t0＝ブレイク足の始まり＋これ。4h 足の試行では 14400（2026-11-25）
-    ny_block=(12, 17),  # 見送る確定時刻（NY の時、[開始, 終了)）。None で使わない
-    tp_near_a=0.0,      # （試して採らなかった）TP の上限にする 1h の山は、入値からこの幅×A より先のものだけ。0.15 は XAUUSD 05-27 21:00 の「左のヒゲで RR 不足」を消した
-    tp_near_struct=True,  # TP の上限にする 1h の山は、いま抜けた1分足の構造の帯（線 + 帯の幅）より先のものだけ。同じ高さの山は、いま抜けている帯の一部とみる。第1.7版。False で第1.6版と同じ
-    retest_tol=0.15,    # 確定のあと、下位足が 1h の水準の帯（L ± この幅×A）に戻ったら、それより後にも触れられている構造だけを使う。None で使わない（第1.4版）
-    # --- 1分足の執行 v2 の候補（2026-11-22。docs/algorithms/exec-1m-v2.md）。struct="v2" のときだけ使う。a＝下位足の ATR(14)
-    struct="v17",       # v17：eq_structure（第1.3〜1.7版）／v2：eq_structure_v2／v21：eq_structure_v21
-    v2_pre=30,          # M1 線を探す範囲（確定の何分前から）
-    v2_tol=0.6,         # M2 タッチの帯 ×a
-    v2_bounce=1.0,      # M3 反発の大きさ ×a
-    v2_span=3,          # M3 最初と最後のタッチの間隔（分）
-    v2_piv=1,           # M3 反発の山：左右の本数
-    v2_post=True,       # M4 確定のあとに、反発してもう一度触れていること
-    v2_burst=5.0,       # X8 きっかけの足の幅が ×a を超えたら見送り。None で使わない
-    v2_sl_piv=2,        # S SL の起点：きっかけの直前の、左右この本数の谷
-    v2_sl_buf=0.3,      # S SL の余白 ×a（スプレッドに足す）
-    v2_sl_from="pivot",  # S SL の起点：pivot＝きっかけの直前の谷（左右 v2_sl_piv 本）／range＝1分足の線の最初の反応からきっかけの足までの最安値（2026-11-25 本人の案、試行）
-    v21_body=True,      # v21：実体の端の並びも線の候補にし、ヒゲ先より多くの足がそろう高さを選ぶ（本人：XAUUSD 11-17）
-    v21_body_win=2.0,   # v21：実体の線を探す幅（ヒゲ先の線から ×a 以内）。XAUUSD 11-17 は 1.43a
-    # --- eq17（2026-11-24、本人の案）：1分足に 1h と同じ v1.7 の EQ 検出（eqlevel.break_at）を当て、確定から window_min 分以内に
-    #     1分足の EQ の確定ブレイクが起きた足で入る。ATR・本数は1分足のもの。SL・急変・RR は v2.1 と同じ（v2_sl_piv・v2_sl_buf・v2_burst）
-    eq17=None,          # eqlevel.P_EQ を上書きする値（dict）。None ならそのまま
-    r6m=None,           # r6m（2026-11-24、本人の案）：1分足に R6 v1.1 の 1h 検出（eqrebound、rebound-v6）を当て、確定から window_min 分以内に
-                        #   同じ向きの1分足の R6 の確定ブレイクが起きた足で入る。値は eqrebound.P_REB6 を上書き（dict）。SL・急変・RR は v2.1 と同じ
-    r6m_warm=200,       # r6m：確定の何本前から1分足に当てるか（スイングを覚えるのは160本まで。状態をそろえるため）
-    sl_min=None,        # SL の最低幅（銘柄 → 価格の幅の dict。run.py が sl_min_abs に入れる）。2026-11-24 本人：XAUUSD 8ドル（1pip＝1ドル）・EURUSD 4pips
-    sl_min_abs=None,    # この事象の SL の最低幅（価格）。構造から決めた SL がこれより狭ければ、入値からこの幅に広げて入る（見送らない）。None で使わない
-    tp_cap=None,        # TP の上限 ×R。決めた TP がこれより遠ければ 入値＋この倍率×R にする（R6 v1.1 の既定 3。2026-11-24）。None で使わない
+P_EXEC: dict[str, Any] = dict(
+    window_min=30,      # minutes to wait for the trigger after the 1h close
+    look_min=90,        # look for structure from this many minutes before the 1h close
+    form_min=30,        # a structure level must have stood this many minutes since price last closed above it (or since the window start). 15 -> 30 in v1.5 (trader's decision)
+    skip_gap=True,      # skip if the 1h break bar gapped over the level
+    sw_min=2,           # lower-timeframe trough: minutes on each side (sl_origin="leg" only; structure levels need not be pivots)
+    sep_min=3,          # min minutes between first and last touch (and the two matching highs). 2 -> 3 in v1.6 (trader's decision)
+    eq_depth=0.15,      # min pullback depth inside the equal highs x A
+    eq_tol=0.10,        # equal-highs band width x A (bars reaching this far below the level touch it; at least the spread)
+    sl_origin="structure",    # stop origin: structure = latest pullback low (before the last group of touches) / first = from the structure's first bar / leg = from the trough before it
+    buf=1.0,            # stop/target buffer (multiples of the spread)
+    rmin_c=4.0,         # min stop distance: multiples of the spread
+    rmin_a=0.0,         # min stop distance: x A
+    rr_min=1.0,         # min reward/risk
+    tp_mode="nearest",  # nearest: nearest 1h level only (skip if RR too low) / next: first level with enough RR
+    rr_far=3.5,         # if RR to the nearest 1h level exceeds this, treat it as too far and use the default multiple
+    rr_default=2.0,     # target (x R) when there is no 1h level above
+    lvl_k=3, lvl_n=360,  # 1h target levels: pivot bars on each side, bars to look back
+    tp_eq=True,         # add earlier 1h EQ levels (including broken ones) as target candidates
+    be=0.8,             # open profit (x R) that moves the stop to breakeven; None = off
+    horizon_h=24,       # max holding time (hours)
+    htf_sec=3600,       # higher-timeframe bar length (s); t0 = break bar start + this. 14400 in the 4h trial (2026-11-25)
+    ny_block=(12, 17),  # skip breaks confirmed in these New York hours [start, end); None = off
+    tp_near_a=0.0,      # (tried, not adopted) only 1h pivots farther than this x A from entry cap the target; 0.15 removed the 'left wick makes RR too low' case on XAUUSD 05-27 21:00
+    tp_near_struct=True,  # only 1h pivots beyond the 1-minute band just broken (line + band width) cap the target; pivots at that height are part of the band being broken. v1.7; False = v1.6
+    retest_tol=0.15,    # after a retest of the 1h band (L +/- this x A), use only structures touched again after it; None = off (v1.4)
+    # --- 1-minute execution v2 candidate (2026-11-22, docs/algorithms/exec-1m-v2.md); used when struct="v2". a = lower-timeframe ATR(14)
+    struct="v17",       # v17: eq_structure (v1.3-1.7) / v2: eq_structure_v2 / v21: eq_structure_v21 / eq17 / r6m
+    v2_pre=30,          # M1: look for the line from this many minutes before the close
+    v2_tol=0.6,         # M2: touch band x a
+    v2_bounce=1.0,      # M3: rebound size x a
+    v2_span=3,          # M3: minutes between first and last touch
+    v2_piv=1,           # M3: rebound pivot bars on each side
+    v2_post=True,       # M4: after the close, price must rebound and touch again
+    v2_burst=5.0,       # X8: skip if the trigger bar's range exceeds this x a; None = off
+    v2_sl_piv=2,        # S: stop origin = the trough (this many bars each side) just before the trigger
+    v2_sl_buf=0.3,      # S: stop buffer x a (added to the spread)
+    v2_sl_from="pivot",  # S: stop origin: pivot = trough before the trigger / range = lowest low from the 1-minute line's first reaction to the trigger (trader's idea, 2026-11-25)
+    v21_body=True,      # v21: also try aligned body tops as lines; pick the height where more bars align than at the wick tips (trader: XAUUSD 11-17)
+    v21_body_win=2.0,   # v21: search width for a body line (within this x a of the wick line); XAUUSD 11-17 needed 1.43a
+    # --- eq17 (2026-11-24, trader's idea): run the 1h v1.7 EQ detection (eqlevel.break_at) on 1-minute bars and
+    #     enter on a 1-minute EQ break within window_min of the close. ATR and bar counts are 1-minute; stop, spike
+    #     filter and RR as in v2.1 (v2_sl_piv, v2_sl_buf, v2_burst)
+    eq17=None,          # overrides for eqlevel.P_EQ (dict); None = unchanged
+    r6m=None,           # r6m (2026-11-24, trader's idea): run the R6 v1.1 1h detection (eqrebound) on 1-minute bars and enter on a
+                        #   same-direction 1-minute R6 break within window_min. Overrides eqrebound.P_REB6 (dict). Stop etc. as v2.1
+    r6m_warm=200,       # r6m: start the 1-minute detector this many bars before the close (swings live 160 bars; warms up the state)
+    sl_min=None,        # minimum stop per symbol (symbol -> price distance; run.py copies it to sl_min_abs). 2026-11-24 trader: XAUUSD $8, EURUSD 4 pips
+    sl_min_abs=None,    # this event's minimum stop (price). A narrower structural stop is widened to it (not skipped); None = off
+    tp_cap=None,        # target cap x R (R6 v1.1 default 3, 2026-11-24); None = off
 )
 
 
-def orient(o, h, l, c, d):
-    """向きをそろえる（売りは上下反転）。返り値 (O, H, L, C)。"""
+def orient(o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray, d: int
+           ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Align direction (shorts are mirrored); returns (O, H, L, C)."""
     if d == 1:
         return o, h, l, c
     return -o, -l, -h, -c
 
 
-def ny_hour(t):
+def ny_hour(t: float) -> int:
+    """Hour on the New York clock."""
     return dt.datetime.fromtimestamp(int(t), NY).hour
 
 
-def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf, fresh=-1):
-    """足 j の時点（j−1 までの足）で見える、下位足の Equal Highs。範囲は lo 以降。第1.3版。
-    返り値 (水準, 最初のタッチの足, SL の起点の足) か None。
+def eq_structure(H: np.ndarray, Bt: np.ndarray, Lw: np.ndarray, C: np.ndarray, lo: int, j: int, sep: int,
+                 bw: float, depth: float, form: int, floor: float = -np.inf,
+                 fresh: int = -1) -> tuple[float, int, int] | None:
+    """Lower-timeframe equal highs visible at bar j (using bars up to j-1), searched from `lo`. v1.3.
 
-    候補 L    ：範囲の中の足の高値で、floor より上、直前の終値以上のもの（山かどうかは問わない）。
-    形成      ：範囲の中で、終値が L + depth を超えた最後の足の次から。形成が form 本より短い水準は使わない
-                （終値で抜かれてから間もない水準＝レンジの途中の小さな棚は、構えるべき水準ではない）。
-                終値が L を少し（depth 以内）越えただけの足は、形成を切らない。
-    タッチ    ：形成の中で、高値か実体の上端が帯（L − bw 〜 L）にある足。実体が帯で止まっていれば、ヒゲは L を越えてよい。
-    条件      ：タッチが2本以上で、最初と最後のタッチが sep 本以上離れ、その間に安値が L − depth 以下の押しがある
-                （一度止められ、押し返されてから、もう一度届いている）。
-                さらに、高値が L − bw/2 〜 L にある足が2本以上、sep 本以上離れてあること
-                （その高さに、実際に高値が2つそろっている。1本だけ飛び出たヒゲの先には引かない）。
-    再テストのあと：その高さの高値（帯の上半分の足）が、足 fresh（確定のあとに 1h の水準の帯へ戻った最後の足）以降に1本もない水準は使わない（第1.4版）。
-                価格が 1h の水準まで戻ったあとは、それより前に触れられたきりの構造は、もう構えるべき水準ではない
-                （本人の指摘：EURUSD 05-22 06:00。再テストのあとにできた 1.1603 の Equal Lows で入るのがよい）。
-    選び方    ：条件を満たすうち、いちばん高い水準（レンジの端。途中の棚ではなく、何度も止められた端で構える）。
-    SL の起点 ：最後のタッチのまとまり（間に、高値が帯に届かない足をはさまないタッチの並び）の、1つ前のまとまりの最後の足。
-                そこから後の最安値が「直近の押し安値」になる。まとまりが1つなら、最初のタッチの足。"""
+    Returns (level, first touch bar, stop-origin bar) or None.
+
+    candidate L    : any high in the window above `floor` and at or above the previous close
+                     (it need not be a pivot).
+    formation      : starts after the last bar in the window that closed above L + depth.
+                     Levels formed in fewer than `form` bars are skipped (a small shelf in the
+                     middle of a range that was just closed through is not a level to trade).
+                     A close only slightly above L (within depth) does not end the formation.
+    touch          : a bar in the formation whose high or body top lies in the band (L - bw .. L).
+                     If the body stopped in the band, the wick may exceed L.
+    condition      : >= 2 touches, first and last >= sep bars apart, with a pullback whose low
+                     is <= L - depth in between (stopped once, pushed back, reached again).
+                     Also >= 2 bars with highs in L - bw/2 .. L, >= sep bars apart (two highs
+                     really line up at that height; no line at a lone wick tip).
+    after a retest : skip levels with no high at that height (upper half of the band) at or
+                     after bar `fresh`, the last bar that returned to the 1h level's band after
+                     the close (v1.4). Once price has retested the 1h level, structure touched
+                     only before that is no longer the level to trade (the trader's feedback:
+                     EURUSD 05-22 06:00, entering on the 1.1603 equal lows formed after the retest).
+    choice         : the highest qualifying level (trade the edge of the range that stopped price
+                     repeatedly, not a shelf inside it).
+    stop origin    : the last bar of the group of touches before the final group (groups are
+                     separated by bars whose highs miss the band). The lowest low after it is the
+                     "latest pullback low". With a single group, the first touch bar.
+    """
     lo = max(lo, 0)
     if j - lo < 3:
         return None
@@ -110,37 +140,41 @@ def eq_structure(H, Bt, Lw, C, lo, j, sep, bw, depth, form, floor=-np.inf, fresh
         tq = np.nonzero(((h >= zone) & (h <= L)) | ((bt >= zone) & (bt <= L)))[0]
         if len(tq) < 2 or tq[-1] - tq[0] < sep or lw[tq[0]:tq[-1] + 1].min() > L - depth:
             continue
-        eqh = np.nonzero((h >= L - bw / 2) & (h <= L))[0]      # L とほぼ同じ高さの高値（帯の上半分）
+        eqh = np.nonzero((h >= L - bw / 2) & (h <= L))[0]      # highs at about the height of L (upper half of the band)
         if len(eqh) < 2 or eqh[-1] - eqh[0] < sep:
             continue
-        if start + eqh[-1] < fresh:                            # その高さの高値が、再テストのあとに一度もない（第1.4版）
+        if start + eqh[-1] < fresh:                            # no high at that height after the retest (v1.4)
             continue
         clear = np.nonzero(h < zone)[0]
         clear = clear[clear < tq[-1]]
         org = tq[0]
-        if len(clear) and clear[-1] > tq[0]:                 # 最後のまとまりの前の、空いた足の並び。その手前のタッチが起点
+        if len(clear) and clear[-1] > tq[0]:                 # clear bars before the last group: the touch just before them is the origin
             prev = tq[tq < clear[-1]]
             org = prev[-1]
         return L, int(start + tq[0]), int(start + org)
     return None
 
 
-def atr_ltf(H, L_, C, j, n=14):
-    """足 j の手前 n 本の下位足の ATR（j を含まない）。"""
+def atr_ltf(H: np.ndarray, L_: np.ndarray, C: np.ndarray, j: int, n: int = 14) -> float:
+    """Lower-timeframe ATR over the n bars before bar j (excluding j)."""
     q = np.arange(max(1, j - n), j)
     tr = np.maximum(H[q] - L_[q], np.maximum(np.abs(H[q] - C[q - 1]), np.abs(L_[q] - C[q - 1])))
     return float(tr.mean())
 
 
-def eq_structure_v2(H, L_, j0, j, lo, a, tol, bounce, span, piv, post=True):
-    """足 j の時点（j−1 までの足）で見える、下位足の Equal Highs（v2 の候補。docs/algorithms/exec-1m-v2.md）。
-    返り値 (水準, 最初のタッチの足) か None。
+def eq_structure_v2(H: np.ndarray, L_: np.ndarray, j0: int, j: int, lo: int, a: float, tol: float,
+                    bounce: float, span: int, piv: int, post: bool = True) -> tuple[float, int] | None:
+    """Lower-timeframe equal highs visible at bar j (bars up to j-1); v2 candidate (docs/algorithms/exec-1m-v2.md).
 
-    M1 線     ：lo（確定の v2_pre 分前）から j−1 までの最高値 x（いまのレンジの端）。
-    M2 タッチ ：高値が x − tol 以上の足。
-    M3 反発   ：タッチのうち、左右 piv 本の山（同値可）を反発の候補とし、山と山の間で安値が x − bounce 以下まで
-                押していれば別の反発。反発が2回以上、最初と最後のタッチが span 本以上離れること。1回だけの高値には引かない。
-    M4 再テスト：確定（j0）のあとに、安値が x − bounce 以下まで押した足があり、その後にもう一度タッチがあること。"""
+    Returns (level, first touch bar) or None.
+
+    M1 line   : the highest high x from `lo` (v2_pre minutes before the close) to j-1, the edge of the current range.
+    M2 touch  : bars whose high is >= x - tol.
+    M3 rebound: touches that are pivots (piv bars each side, ties allowed) are rebound candidates;
+                two pivots are separate rebounds if the low between them reaches x - bounce.
+                Needs >= 2 rebounds with first and last touch >= span bars apart (no line at a single high).
+    M4 retest : after the close (j0), a bar whose low reaches x - bounce, followed by another touch.
+    """
     if j <= j0 or j - lo < 3:
         return None
     x = float(H[lo:j].max())
@@ -170,21 +204,26 @@ def eq_structure_v2(H, L_, j0, j, lo, a, tol, bounce, span, piv, post=True):
     return x, int(tq[0])
 
 
-def eq_structure_v21(H, Bt, L_, C, j0, j, lo, a, tol, bounce, span, piv, post=False, body=True, body_win=2.0):
-    """v2.1（2026-11-22、本人の答えを反映。docs/algorithms/exec-1m-v2.md）。返り値 (水準, 最初のタッチの足) か None。
+def eq_structure_v21(H: np.ndarray, Bt: np.ndarray, L_: np.ndarray, C: np.ndarray, j0: int, j: int, lo: int,
+                     a: float, tol: float, bounce: float, span: int, piv: int, post: bool = False,
+                     body: bool = True, body_win: float = 2.0) -> tuple[float, int] | None:
+    """v2.1 (2026-11-22, reflecting the trader's answers; docs/algorithms/exec-1m-v2.md). Returns (level, first touch bar) or None.
 
-    v2 との違い：
-      - 線はレンジの端に限らない。範囲（lo〜j−1）の高値と実体の上端を、高いほうから線の候補として試し、
-        Equal Highs（反発2回以上）になる最初の高さを採る。1回だけ飛び出た高値（突っ込み）は飛ばす。
-        形成は、その高さを終値で上に抜いた最後の足の次から（すでに抜かれた線は使わない）。
-      - 実体の並び：ヒゲ先の線から body_win×a 以内の実体の上端の線のうち、そろう足がヒゲ先の線より多いものがあれば、
-        いちばん多いものを採る（body=True）。
-      - M4（確定後の再テスト）は既定で問わない（本人：確定前にできた綺麗な線を確定後に抜けたら入る）。"""
-    if j < j0 or j - lo < 3:      # 確定直後の足（j0）から見る。確定前にできた線を、確定直後の足で抜けてもよい（決定 X2-4）
+    Differences from v2:
+      - The line need not be the range edge. Highs and body tops in the window (lo .. j-1) are
+        tried from the top down, and the first height that forms equal highs (>= 2 rebounds) is
+        used; a lone spike high is skipped. Formation starts after the last bar that closed above
+        that height (lines already broken are not used).
+      - Body alignment (body=True): among body-top lines within body_win x a below the wick line,
+        take the one with the most aligned bars if it beats the wick line.
+      - M4 (retest after the close) is off by default (trader: a clean line formed before the
+        close and broken after it is a valid entry).
+    """
+    if j < j0 or j - lo < 3:      # start at the first bar after the close (j0); breaking a pre-close line right away is fine (decision X2-4)
         return None
     cand = sorted({float(v) for v in H[lo:j]} | ({float(v) for v in Bt[lo:j]} if body else set()), reverse=True)
 
-    def check(x, use_body):
+    def check(x: float, use_body: bool) -> tuple[int, int] | None:
         over = np.nonzero(C[lo:j] > x)[0]
         st = lo + int(over[-1]) + 1 if len(over) else lo
         ref = Bt if use_body else H
@@ -192,7 +231,8 @@ def eq_structure_v21(H, Bt, L_, C, j0, j, lo, a, tol, bounce, span, piv, post=Fa
         tq = tq[ref[tq] <= x + 1e-12] if use_body else tq
         if len(tq) < 2 or tq[-1] - tq[0] < span:
             return None
-        vis, prev = 0, None
+        vis = 0
+        prev: int | None = None
         for i in tq:
             if i - piv < 0 or i + piv >= j:
                 continue
@@ -200,7 +240,7 @@ def eq_structure_v21(H, Bt, L_, C, j0, j, lo, a, tol, bounce, span, piv, post=Fa
                 continue
             if prev is None or L_[prev + 1:i].min(initial=np.inf) <= x - bounce:
                 vis += 1
-            prev = i
+            prev = int(i)
         if vis < 2:
             return None
         if post and not any(L_[p_] <= x - bounce and (tq > p_).any() for p_ in range(j0, j)):
@@ -212,8 +252,8 @@ def eq_structure_v21(H, Bt, L_, C, j0, j, lo, a, tol, bounce, span, piv, post=Fa
         if r is None:
             continue
         best = (x, r)
-        if body:                                         # 同じまとまりの、実体の上端の線（ヒゲ先から body_win×a 以内）
-            for xb in sorted({float(v) for v in Bt[lo:j]}, reverse=True):   # 実体の上端の値だけ
+        if body:                                         # body-top line of the same group (within body_win x a of the wick line)
+            for xb in sorted({float(v) for v in Bt[lo:j]}, reverse=True):   # body-top values only
                 if x - body_win * a < xb < x:
                     rb = check(xb, True)
                     if rb is not None and rb[0] > best[1][0]:
@@ -222,19 +262,19 @@ def eq_structure_v21(H, Bt, L_, C, j0, j, lo, a, tol, bounce, span, piv, post=Fa
     return None
 
 
-def leg_origin(L_, b1, j, k, lo):
-    """構造の1つ目の足 b1 より前（b1 を含む）の、いちばん新しい確定した谷（左右 k 本。右の k 本が j−1 までにそろう）。
-    Equal Highs を作った上げの「起点」。lo までさかのぼって無ければ b1。"""
+def leg_origin(L_: np.ndarray, b1: int, j: int, k: int, lo: int) -> int:
+    """Most recent confirmed trough (k bars each side, right side complete by j-1) at or before b1,
+    the structure's first bar: the origin of the leg that built the equal highs. b1 if none back to lo."""
     for q in range(b1, max(lo, k) - 1, -1):
         if q + k <= j - 1 and L_[q] <= L_[q - k:q].min() and L_[q] <= L_[q + 1:q + k + 1].min():
             return q
     return b1
 
 
-def levels_1h(H1, Bt1, C1, b, k, n):
-    """TP 用の 1h の水準（買い側＝上にあるもの）。ブレイク足 b の前までで確定した高値の山・実体上端の山のうち、
-    その後の終値で越えられていないもの。返り値：値の昇順の配列。"""
-    out = []
+def levels_1h(H1: np.ndarray, Bt1: np.ndarray, C1: np.ndarray, b: int, k: int, n: int) -> np.ndarray:
+    """1-hour target levels on the long side (above price): high and body-top pivots confirmed
+    before break bar b that no later close has exceeded. Returns values in ascending order."""
+    out: list[float] = []
     for x in (H1, Bt1):
         for q in range(max(k, b - n), b - k):
             if x[q] >= x[q - k:q].max() and x[q] >= x[q + 1:q + k + 1].max():
@@ -243,12 +283,15 @@ def levels_1h(H1, Bt1, C1, b, k, n):
     return np.array(sorted(set(out)))
 
 
-def levels_eq(events, c1, b, d, n):
-    """TP 用の水準：過去に検出した 1h の EQ 水準（向きは問わない。抜けたあとの線も、支持・抵抗として使う）。第1.3版。
-    events：eqlevel.detect の一覧（実際の価格）。c1：1h の終値（実際の価格）。b：いまのブレイク足。d：+1 買い・−1 売り。
-    ブレイク足が b より前で n 本以内、かつ、その水準のブレイクより後の 1h の終値が、TP の側（買いなら上）へ越えていないもの。
-    返り値：向きをそろえた値（買いはそのまま、売りは符号を反転）の昇順の配列。"""
-    out = []
+def levels_eq(events: list[dict[str, Any]], c1: np.ndarray, b: int, d: int, n: int) -> np.ndarray:
+    """Target levels from earlier 1-hour EQ levels, either direction (broken lines also act as support/resistance). v1.3.
+
+    events: eqlevel.detect output (actual prices); c1: 1h closes (actual prices); b: current
+    break bar; d: +1 long, -1 short. Keeps levels broken within the n bars before b that no
+    later 1h close has crossed toward the target side (above, for a long).
+    Returns direction-aligned values (shorts sign-flipped) in ascending order.
+    """
+    out: list[float] = []
     for e in events:
         if not (b - n <= e["b"] < b):
             continue
@@ -258,27 +301,37 @@ def levels_eq(events, c1, b, d, n):
     return np.array(sorted(set(out)))
 
 
-def tp_levels(o1, h1, l1, c1, events, b, d, p=None):
-    """TP の候補（向きをそろえた値の昇順）を (1h の山, 過去の EQ 水準) の組で返す。simulate の lv にそのまま渡す。
-    1h の山（levels_1h）は、近くにあれば RR 不足の理由になる。EQ 水準（levels_eq）は、RR が下限以上になるものだけを TP の候補にし、
-    入値のすぐ先にある線（もう線の高さに来ている）は、障害とみなさない。"""
+def tp_levels(o1: np.ndarray, h1: np.ndarray, l1: np.ndarray, c1: np.ndarray, events: list[dict[str, Any]],
+              b: int, d: int, p: dict[str, Any] | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Target candidates as (1h pivots, earlier EQ levels), direction-aligned and ascending; pass straight to simulate's `lv`.
+
+    Nearby 1h pivots can make reward/risk too low. EQ levels count as targets only if they give
+    at least the minimum RR; a line immediately beyond the entry (price is already there) is not
+    treated as an obstacle.
+    """
     p = p or P_EXEC
     oo, hh, _, cc = orient(o1, h1, l1, c1, d)
     a = levels_1h(hh, np.maximum(oo, cc), cc, b, p["lvl_k"], p["lvl_n"])
     return a, (levels_eq(events, c1, b, d, p["lvl_n"]) if p["tp_eq"] else np.array([]))
 
 
-def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
-    """1件の事象の執行。t・O・H・L_・C：向きをそろえた下位足。e：tb（ブレイク足の始まり）・L（水準）・A・Lb（ブレイク足の安値）。
-    lv：levels_1h の配列。d：+1 買い・−1 売り。返り値 dict（skip が空なら取引）。"""
+def simulate(t: np.ndarray, O: np.ndarray, H: np.ndarray, L_: np.ndarray, C: np.ndarray, bar_min: float,
+             e: dict[str, Any], lv: np.ndarray | tuple[np.ndarray, np.ndarray], spread: float, d: int,
+             p: dict[str, Any] = P_EXEC) -> dict[str, Any] | None:
+    """Execute one event on direction-aligned lower-timeframe bars t, O, H, L_, C.
+
+    e: tb (break bar start), L (level), A (1h ATR), Lb (break bar low), gap. lv: levels_1h array
+    or the tp_levels pair. d: +1 long, -1 short. Returns a dict (a trade when skip == ""; see
+    the module docstring for the labels), or None if there are not enough bars.
+    """
     nb = lambda m: max(1, math.ceil(m / bar_min))           # noqa: E731
     t0 = e["tb"] + p.get("htf_sec", 3600)
     if p["skip_gap"] and e.get("gap"):
         return dict(skip="窓")
     if p["ny_block"] and p["ny_block"][0] <= ny_hour(t0) < p["ny_block"][1]:
         return dict(skip="時間帯")
-    adj = spread if d == 1 else 0.0                          # 買いは ask で入る
-    ex = 0.0 if d == 1 else -spread                          # 売りは ask で決済を判定（反転した座標では −spread）
+    adj = spread if d == 1 else 0.0                          # longs enter at the ask
+    ex = 0.0 if d == 1 else -spread                          # shorts exit at the ask (-spread in mirrored prices)
     i0 = int(np.searchsorted(t, e["tb"]))
     j0 = int(np.searchsorted(t, t0))
     jw = int(np.searchsorted(t, t0 + p["window_min"] * 60))
@@ -293,19 +346,19 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
     buf = p["buf"] * spread
     rmin = max(p["rmin_c"] * spread, p["rmin_a"] * A)
     seen = False
-    if p.get("struct") == "eq17":                            # 1分足の v1.7 の EQ 検出の準備（範囲：確定の n+k+20 本前から待つ時間の終わりまで）
+    if p.get("struct") == "eq17":                            # prepare 1-minute v1.7 EQ detection (from n+k+20 bars before the close to the end of the wait)
         from .eqlevel import P_EQ, _pivots, break_at
         q_eq = dict(P_EQ, **(p.get("eq17") or {}))
         s0, s1 = max(0, j0 - q_eq["n"] - q_eq["k"] - 20), min(jw, iend - 1)
         Hs, Bs, Cs, Os = H[s0:s1], Bt[s0:s1], C[s0:s1], O[s0:s1]
         sp = [(x, _pivots(x, q_eq["k"])) for x in {"wick": [Hs], "body": [Bs], "both": [Hs, Bs]}[q_eq["line"]]]
-    if p.get("struct") == "r6m":                             # 1分足の R6 の検出：確定の r6m_warm 本前から、待つ時間の終わりまで1本ずつ進める
+    if p.get("struct") == "r6m":                             # 1-minute R6 detection, stepped bar by bar from r6m_warm bars before the close to the end of the wait
         from .eqrebound import P_REB6, _atr, _run
         q_r6 = dict(P_REB6, **(p.get("r6m") or {}))
         s0, s1 = max(0, j0 - p["r6m_warm"]), min(jw, iend - 1)
         A1 = _atr(H[s0:s1], L_[s0:s1], C[s0:s1])
         brk = {b_ + s0: (top, f1 + s0) for b_, top, f1, _f2, _bot in _run(t[s0:s1], O[s0:s1], H[s0:s1], L_[s0:s1], C[s0:s1], A1, q_r6)}
-    rt = -1                                                  # 確定のあとで、1h の水準の帯に戻った最後の足（再テスト）
+    rt = -1                                                  # last bar after the close that came back to the 1h level band (retest)
     for j in range(j0, min(jw, iend - 1)):
         if L_[j] < e["Lb"]:
             return dict(skip="否定")
@@ -313,11 +366,11 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
             rt = j - 1
         if p.get("struct") == "r6m":
             a = atr_ltf(H, L_, C, j)
-            e1 = brk.get(j)
-            eq = None if e1 is None else (e1[0], e1[1], e1[1])  # 線、1つ目のスイング（SL の谷を探す範囲の始まり）
-            tol = max(spread, 0.15 * a)                         # TP の下限（いま抜けた帯）に使う幅。eq17 と同じ 0.15a
+            r6 = brk.get(j)
+            eq = None if r6 is None else (r6[0], r6[1], r6[1])  # line, first swing (start of the window for the stop trough)
+            tol = max(spread, 0.15 * a)                         # band width for the target floor (the band just broken); 0.15a as in eq17
         elif p.get("struct") == "eq17":
-            a = atr_ltf(H, L_, C, j)                          # 1分足の ATR（j の1本前まで。eqlevel の atr[b−1] と同じ）
+            a = atr_ltf(H, L_, C, j)                          # 1-minute ATR up to j-1 (same as eqlevel's atr[b-1])
             e1 = break_at(Hs, Bs, Cs, Os, sp, a, j - s0, q_eq)
             eq = None if e1 is None else (e1["L"], e1["first"] + s0, e1["first"] + s0)
             tol = max(spread, q_eq["tol"] * a)
@@ -346,9 +399,10 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
         floor = max(entry + p.get("tp_near_a", 0.0) * A, lvl + tol if p.get("tp_near_struct") else -np.inf)
         piv, eql = piv[piv > floor], eql[eql > entry]
 
-        def target(R):
-            """TP と種類。直近の 1h の水準の手前。水準がない・遠すぎる（RR が rr_far 超）ときは 既定の倍率。
-            EQ 水準は、RR が下限以上になるものだけを数える（入値のすぐ先の線は飛ばす）。"""
+        def target(R: float) -> tuple[float, str, float]:
+            """Target price, its label and RR to the nearest level. Just before the nearest 1h level;
+            the default multiple if there is none or it is too far (RR > rr_far). EQ levels count only
+            if they give at least the minimum RR (a line right beyond the entry is skipped)."""
             ok = eql[(eql - buf - entry) / R >= p["rr_min"]]
             up = np.sort(np.concatenate([piv, ok]))
             if len(up) == 0:
@@ -366,9 +420,9 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
         if p.get("struct", "v17") in ("v2", "v21", "eq17", "r6m"):
             if p["v2_burst"] is not None and H[j] - L_[j] > p["v2_burst"] * a:
                 return dict(skip="急変", wait=wait)
-            m = p["v2_sl_piv"]                                # きっかけの直前の、いちばん新しい谷（左右 m 本）
-            org = None
-            if p.get("v2_sl_from", "pivot") == "range":       # 1分足の線の最初の反応から、きっかけの足までの最安値（線からいちばん離れた点。2026-11-25 本人の案）
+            m = p["v2_sl_piv"]                                # most recent trough (m bars each side) before the trigger
+            org: float | None = None
+            if p.get("v2_sl_from", "pivot") == "range":       # lowest low from the 1-minute line's first reaction to the trigger (farthest point from the line; trader's idea 2026-11-25)
                 org = L_[b1:j + 1].min()
             for q in range(j - m, b1, -1):
                 if org is not None:
@@ -380,15 +434,15 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
                 org = L_[b1:j + 1].min()
             s_org = org - buf - p["v2_sl_buf"] * a
         elif p["sl_origin"] == "leg":
-            p0 = leg_origin(L_, b1, j, k, lo)                  # 構造の前の谷。その足を含める
+            p0 = leg_origin(L_, b1, j, k, lo)                  # trough before the structure, inclusive
             s_org = L_[p0:j + 1].min() - buf
         else:
-            p0 = (b1 if p["sl_origin"] == "first" else b2) + 1   # タッチの足の次から（タッチの足そのものは、上げてきた足のことがある）
-            s_org = L_[p0:j + 1].min() - buf                   # 起点：直近の押し安値の外
+            p0 = (b1 if p["sl_origin"] == "first" else b2) + 1   # from the bar after the touch (the touch bar itself may be the rally bar)
+            s_org = L_[p0:j + 1].min() - buf                   # origin: beyond the latest pullback low
         pk = i0 + int(np.argmax(H[i0:j0]))
-        s_lvl = min(Lv, L_[pk:j + 1].min()) - buf              # 水準の外：1h の水準（と、ブレイク足の高値以降の安値）の外
+        s_lvl = min(Lv, L_[pk:j + 1].min()) - buf              # beyond the level: beyond the 1h level (and lows since the break bar's high)
         smin = max(p["sl_min_abs"], rmin) if p.get("sl_min_abs") else None
-        if smin is not None:                                   # 最低幅：構造の SL が狭ければ、入値から最低幅まで広げる
+        if smin is not None:                                   # minimum distance: widen a narrow structural stop to the minimum from entry
             sl, sl_type = (s_org, "起点") if entry - s_org >= smin else (entry - smin, "最低幅")
         elif entry - s_org >= rmin:
             sl, sl_type = s_org, "起点"
@@ -405,7 +459,9 @@ def simulate(t, O, H, L_, C, bar_min, e, lv, spread, d, p=P_EXEC):
                     r_atr=R / A, spread_r=spread / R, eq=lvl, rr_near=rr_near)
         if rr < p["rr_min"]:
             return dict(skip="RR不足", **base)
-        cur, res, out, mfe = sl, "期限", None, 0.0
+        cur, res, mfe = sl, "期限", 0.0
+        out: float | None = None
+        q = j
         for q in range(j + 1, iend):
             lo_, hi_ = L_[q] + ex, H[q] + ex
             if lo_ <= cur:

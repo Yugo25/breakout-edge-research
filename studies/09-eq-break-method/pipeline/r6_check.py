@@ -1,6 +1,6 @@
 """eqrebound（R6 v1.1 の 1h 検出を Pine から写したもの）の照合。
 2026-11-18 の元の Python が OANDA:EURUSD 1h（2026-07-09〜11-06）で出した確定ブレイクの一覧
-（プロジェクトの記録 claude/eurusd-rebound-v6-frozen-2026-11-18.md §5、43件）と、いまの eqrebound の出力を比べる。
+（未公開の作業記録「eurusd-rebound-v6-frozen」§5 の43件。この一覧はスクリプトの中に写してある）と、いまの eqrebound の出力を比べる。
 データ：data/ohlcv-oanda-2026-11/EURUSD_1h.json.gz（2026-07-01〜11-06）。時刻はブレイク足の始まり（NY）。
 使い方: python3 studies/09-eq-break-method/pipeline/r6_check.py
 """

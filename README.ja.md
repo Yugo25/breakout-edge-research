@@ -1,5 +1,7 @@
 # 自分のトレード手法は本当に勝てるのか：裁量のブレイクアウト手法を事前登録で検証する
 
+[![tests](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml/badge.svg)](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml)
+
 [English README](README.md) · [結果の詳しい概要](docs/overview/full-results.ja.md) · [RP-001 論文](studies/01-rp001-aoi-breakbar-sem/paper/paper.md)
 
 私はプロップファームの口座で、裁量の手法を使ってトレードしている。**注文がたまった価格帯（Equal High/Low）を、1時間足の実体が抜けて確定したら入る**手法だ。勝てている感覚はあった。このリポジトリは、その感覚を検証できる規則に直し、再現研究と同じ守りを置いて、手法が間違っていることを本気で示そうとした記録である。
@@ -36,7 +38,8 @@
 ## 再現
 
 ```bash
-pip install -r requirements.txt
+pip install -e ".[dev]"            # または pip install -r requirements.txt
+mypy                              # 共有ライブラリの型の検査
 python3 -m pytest -m "not slow"   # 価格データなしで動く（データが要る検査は skip）
 bash data/fetch_data.sh           # 価格データの取得と変換（再配布できないため同梱しない。data/README.md）
 python3 -m pytest                 # 回帰テストを含む全体（約4分）

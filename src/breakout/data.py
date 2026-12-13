@@ -1,36 +1,52 @@
-"""価格データの読み込みと ATR。
+"""Price data loading and ATR.
 
-データは列形式の JSON（`bars.t` が UNIX秒、`bars.o/h/l/c/v`）。提供元と取得方法は data/README.md。
+Price files are column-oriented JSON: `bars.t` holds UNIX seconds and `bars.o/h/l/c/v`
+the prices and volume. Where each file comes from and how to download it is in
+data/README.md (the files themselves are not redistributed).
 """
+from __future__ import annotations
+
 import json
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+# One bar: dict(t=UNIX seconds, o, h, l, c, v).
+Bar = dict[str, Any]
 
 ROOT = Path(__file__).resolve().parents[2]
 XAUUSD_DUKASCOPY = ROOT / "data/ohlcv-1h-dukascopy/XAUUSD.json"
-# 銘柄ごとの提供元（data/ohlcv-<足>-<提供元>/）。書いていない銘柄は Dukascopy。1つの銘柄の中では提供元を混ぜない。
-DATA_SRC = {"SPXUSD": "histdata"}   # S&P 500：Dukascopy から取れなかったため HistData（2026-11-25、data/README.md）
+# Data provider per symbol (data/ohlcv-<timeframe>-<provider>/). Unlisted symbols use Dukascopy.
+# A symbol never mixes providers.
+DATA_SRC = {"SPXUSD": "histdata"}   # S&P 500: Dukascopy downloads were refused, so HistData (2026-11-25)
 
 
-def data_src(sym):
+def data_src(sym: str) -> str:
+    """Provider directory suffix for a symbol."""
     return DATA_SRC.get(sym, "dukascopy")
 
 
-def h1_path(sym):
-    """銘柄の 1h 足のファイル。"""
+def h1_path(sym: str) -> Path:
+    """Path of a symbol's 1-hour bar file."""
     return ROOT / f"data/ohlcv-1h-{data_src(sym)}/{sym}.json"
 
 
-def load_bars(path=XAUUSD_DUKASCOPY):
-    """足の一覧。各要素は dict(t, o, h, l, c, v)。"""
+def load_bars(path: str | Path = XAUUSD_DUKASCOPY) -> list[Bar]:
+    """Load bars as a list of dict(t, o, h, l, c, v)."""
     b = json.loads(Path(path).read_text())["bars"]
     return [dict(t=b["t"][i], o=b["o"][i], h=b["h"][i], l=b["l"][i], c=b["c"][i], v=b["v"][i])
             for i in range(len(b["t"]))]
 
 
-def atr_series(bars, n=14):
-    """ATR(n)（真の値幅の単純平均）。足 i の値は、足 i までのデータだけで決まる。最初の n 本は None。"""
-    out = [None] * len(bars)
-    trs = []
+def atr_series(bars: Sequence[Bar], n: int = 14) -> list[float | None]:
+    """ATR(n) as a simple mean of true ranges.
+
+    The value at bar i uses only data up to bar i (no look-ahead). The first n bars are None.
+    """
+    out: list[float | None] = [None] * len(bars)
+    trs: list[float] = []
     for i in range(1, len(bars)):
         p, b = bars[i - 1], bars[i]
         trs.append(max(b["h"] - b["l"], abs(b["h"] - p["c"]), abs(b["l"] - p["c"])))
@@ -39,15 +55,18 @@ def atr_series(bars, n=14):
     return out
 
 
-def load_ltf_columns(sym, tf="1m"):
-    """下位足（data/ohlcv-<tf>-<提供元>/。提供元は data_src）を、時刻順の配列 dict(t, o, h, l, c) で返す。
-    `<銘柄>.json.gz`（2025年以降）と、取得の時期で分けた `<銘柄>_<期間>.json.gz`（2015〜2024 など）をつなげる。
-    同じ時刻の足が重なれば、新しく取得したファイル（`<銘柄>.json.gz`）を残す。"""
+def load_ltf_columns(sym: str, tf: str = "1m") -> dict[str, np.ndarray]:
+    """Load lower-timeframe bars (data/ohlcv-<tf>-<provider>/) as time-sorted arrays t, o, h, l, c.
+
+    Joins `<symbol>.json.gz` (2025 onward) with the files split by download period,
+    `<symbol>_<period>.json.gz` (e.g. 2015-2024). Where two files hold a bar with the
+    same timestamp, the newer download (`<symbol>.json.gz`) wins.
+    """
     import gzip
-    import numpy as np
+
     d = ROOT / f"data/ohlcv-{tf}-{data_src(sym)}"
     parts = sorted(d.glob(f"{sym}_*.json.gz")) + [d / f"{sym}.json.gz"]
-    cols = {k: [] for k in "tohlc"}
+    cols: dict[str, list[np.ndarray]] = {k: [] for k in "tohlc"}
     for p in parts:
         if not p.exists():
             continue
@@ -59,18 +78,24 @@ def load_ltf_columns(sym, tf="1m"):
     idx = np.argsort(t, kind="stable")
     keep = np.ones(len(t), bool)
     ts = t[idx]
-    keep[:-1] = ts[1:] != ts[:-1]                      # 重なった時刻は、後に読んだ（新しい）ほうを残す
+    keep[:-1] = ts[1:] != ts[:-1]                      # duplicate timestamps: keep the later-read (newer) file
     idx = idx[keep]
     return {k: v[idx] for k, v in out.items()}
 
 
-def resample_htf(bars, hours=4):
-    """1h 足を、NY 17:00 から数えた hours 時間ごとの足にまとめる（TradingView の OANDA の 4h 足と同じ区切り。夏時間は NY の時計に従う）。
-    足の時刻は、その区切りの最初の 1h 足の時刻。始値＝最初、高値・安値＝最大・最小、終値＝最後、出来高＝合計。2026-11-25（4h＋5分足の試行）。"""
+def resample_htf(bars: Sequence[Bar], hours: int = 4) -> list[Bar]:
+    """Aggregate 1-hour bars into `hours`-hour bars counted from 17:00 New York time.
+
+    This matches TradingView's OANDA 4h bars (daylight saving follows the New York clock).
+    A bar's time is that of its first 1-hour bar; open = first, high/low = max/min,
+    close = last, volume = sum. Added 2026-11-25 for the 4h + 5m trial.
+    """
     import datetime as _dt
     from zoneinfo import ZoneInfo
+
     ny = ZoneInfo("America/New_York")
-    out, key0 = [], None
+    out: list[Bar] = []
+    key0: tuple[Any, int] | None = None
     for b in bars:
         loc = _dt.datetime.fromtimestamp(b["t"], ny).replace(tzinfo=None) - _dt.timedelta(hours=17)
         key = (loc.date(), loc.hour // hours)

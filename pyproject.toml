@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "breakout"
+version = "0.1.0"
+description = "Shared library for testing a 1-hour breakout trading method: level and break detection, 1-minute execution simulator, outcome labelling, time-split guard"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Yugo" }]
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.1",
+  "scipy>=1.11",
+  "statsmodels>=0.14",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+sem = ["semopy>=2.3"]   # RP-005 stage 2 (CFA); RP-001 stage 2 uses R 4.3 + lavaan 0.6-17
+dev = ["pytest>=8.0", "mypy>=1.10", "pandas-stubs", "scipy-stubs"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "slow: regression tests over the full price history (need the downloaded data)",
+]
+
+[tool.mypy]
+files = ["src/breakout"]
+python_version = "3.11"
+ignore_missing_imports = true
+check_untyped_defs = true

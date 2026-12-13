@@ -1,0 +1,14 @@
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+statsmodels>=0.14
+matplotlib>=3.8
+
+[dev]
+pytest>=8.0
+mypy>=1.10
+pandas-stubs
+scipy-stubs
+
+[sem]
+semopy>=2.3

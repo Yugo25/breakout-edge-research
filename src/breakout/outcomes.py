@@ -1,40 +1,57 @@
-"""1件の事象（またはランダムな足）について、売買の成果を計算する。
+"""Trade outcomes for one event (or one random baseline bar).
 
-仕様は docs/algorithms/outcome-rules.md。データは bid なので、買いは ask（bid + スプレッド）で入り、
-bid で決済する。売りは bid で入り、ask（bid + スプレッド）で決済する。
-売りの場合は、決済に使う ask の足（bid + スプレッド）を上下反転し、買いと同じ式で計算する。
+Specification: docs/algorithms/outcome-rules.md. The price data are bid prices, so a
+long enters at the ask (bid + spread) and exits at the bid; a short enters at the bid
+and exits at the ask (bid + spread). Shorts are computed by flipping the ask bars
+upside down and reusing the long-side formulas.
 """
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+Bar = dict[str, Any]
 
 
-def flip(x):
-    """上下を反転した足（売りを買いと同じ式で計算するため）。"""
+def flip(x: Bar) -> Bar:
+    """Bar mirrored around zero, so that a short can be computed with the long formulas."""
     return dict(t=x["t"], o=-x["o"], h=-x["l"], l=-x["h"], c=-x["c"])
 
 
-def _entry_sl_future(bars, b, d, A, spread, sl_extra_atr, horizon):
-    """エントリー・SL・その後の足（買いの向きにそろえた価格）。§1 の規則。"""
+def _ask(x: Bar, spread: float) -> Bar:
+    """Ask bar built from a bid bar."""
+    return dict(t=x["t"], o=x["o"] + spread, h=x["h"] + spread, l=x["l"] + spread, c=x["c"] + spread)
+
+
+def _entry_sl_future(bars: Sequence[Bar], b: int, d: int, A: float, spread: float,
+                     sl_extra_atr: float, horizon: int) -> tuple[float, float, list[Bar]]:
+    """Entry, stop and the following bars, all expressed in long-side prices (rules §1)."""
     end = min(len(bars), b + 1 + horizon)
     if d == 1:
-        # 買い：ask で入り、bid で決済。足は bid のまま。
+        # Long: enter at the ask, exit at the bid. Bars stay as bid.
         bb = bars[b]
-        fut = bars[b + 1:end]
+        fut = list(bars[b + 1:end])
         entry = bb["c"] + spread
         sl = bb["l"] - (spread + sl_extra_atr * A)
     else:
-        # 売り：bid で入り、ask で決済。ask の足（bid + spread）を反転して、買いと同じ式にする。
-        ask = lambda x: dict(t=x["t"], o=x["o"] + spread, h=x["h"] + spread, l=x["l"] + spread, c=x["c"] + spread)
-        bb = flip(bars[b])                       # SL の基準はブレイク足（bid）の高値
-        fut = [flip(ask(x)) for x in bars[b + 1:end]]
-        entry = bb["c"]                          # 反転した bid の終値 = 売りのエントリー
-        sl = bb["l"] - (spread + sl_extra_atr * A)   # 反転した「高値 + スプレッド + 0.05ATR」
+        # Short: enter at the bid, exit at the ask. Flip the ask bars to reuse the long formulas.
+        bb = flip(bars[b])                       # the stop is referenced to the break bar's (bid) high
+        fut = [flip(_ask(x, spread)) for x in bars[b + 1:end]]
+        entry = bb["c"]                          # flipped bid close = short entry
+        sl = bb["l"] - (spread + sl_extra_atr * A)   # flipped "high + spread + 0.05 ATR"
     return entry, sl, fut
 
 
-def hit_kr(bars, b, d, A, spread, mult, sl_extra_atr=0.05, horizon=24):
-    """SL（§1）より先に +mult×R に届くか（§2.1）。trade_for の hit1R を任意の倍数・観測本数にしたもの。
+def hit_kr(bars: Sequence[Bar], b: int, d: int, A: float, spread: float, mult: float,
+           sl_extra_atr: float = 0.05, horizon: int = 24) -> dict[str, Any] | None:
+    """Does price reach +mult x R before the stop (§1)? (§2.1)
 
-    返り値: dict(hit, net, risk_atr, resolved)。hit：届いたら1（同じ足で SL にも触れたら0）。
-    net：TP を mult×R に固定した損益（R単位、期限切れは最後の足の終値で決済）。resolved：TP か SL のどちらかに触れたら1。
+    Generalises trade_for's hit1R to any multiple and horizon.
+
+    Returns dict(hit, net, risk_atr, resolved), or None if the risk is not positive:
+      hit      : 1 if the target is reached (0 if the same bar also touches the stop)
+      net      : P&L in R with the target fixed at mult x R; unresolved trades exit at the last close
+      resolved : 1 if either the target or the stop was touched
     """
     entry, sl, fut = _entry_sl_future(bars, b, d, A, spread, sl_extra_atr, horizon)
     R = entry - sl
@@ -49,25 +66,26 @@ def hit_kr(bars, b, d, A, spread, mult, sl_extra_atr=0.05, horizon=24):
     return dict(hit=0, net=(fut[-1]["c"] - entry) / R, risk_atr=R / A, resolved=0)
 
 
-def trade_for(bars, b, d, A, spread, sl_extra_atr=0.05, horizon=20):
-    """事象（ブレイク足 b、向き d = 1 買い / -1 売り）の成果。
+def trade_for(bars: Sequence[Bar], b: int, d: int, A: float, spread: float,
+              sl_extra_atr: float = 0.05, horizon: int = 20) -> dict[str, Any] | None:
+    """Outcome of an event: break bar `b`, direction d (1 = long, -1 = short).
 
-    返り値: dict
-      hit1R, hit2R : SLより先に +1R / +2R に届いたか（同じ足で両方なら負け、期限切れは0）
-      net_tp1, net_tp2 : TP を 1R / 2R に固定したときの損益（R単位。期限切れは最後の足の終値で決済）
-      reach_r   : SL に触れるまで（最大 horizon 本）の順方向の最高到達点（R単位）
-      adverse_r : +1R 到達・SL・horizon 本経過のうち最初の時点までの最大逆行（R単位、SL で 1 に頭打ち）
-      bars_to_1r: +1R に届くまでの本数（届かなければ None）
-      risk_atr  : R ÷ ATR
+    Returns a dict, or None if the risk is not positive:
+      hit1R, hit2R     : +1R / +2R reached before the stop (a bar touching both counts as a loss; expiry = 0)
+      net_tp1, net_tp2 : P&L in R with the target fixed at 1R / 2R (expiry exits at the last close)
+      reach_r          : best favourable excursion in R until the stop (at most `horizon` bars)
+      adverse_r        : worst adverse excursion in R until +1R, the stop or expiry, whichever is first (capped at 1)
+      bars_to_1r       : bars until +1R is reached (None if never)
+      risk_atr         : R / ATR
     """
     entry, sl, fut = _entry_sl_future(bars, b, d, A, spread, sl_extra_atr, horizon)
     R = entry - sl
-    out = dict(risk_atr=R / A, hit1R=0, hit2R=0, net_tp1=None, net_tp2=None,
-               reach_r=0.0, adverse_r=0.0, bars_to_1r=None)
+    out: dict[str, Any] = dict(risk_atr=R / A, hit1R=0, hit2R=0, net_tp1=None, net_tp2=None,
+                               reach_r=0.0, adverse_r=0.0, bars_to_1r=None)
     if R <= 0 or not fut:
         return None
 
-    def run(mult):
+    def run(mult: int) -> tuple[int, float]:
         tp = entry + mult * R
         for x in fut:
             if x["l"] <= sl:
@@ -79,7 +97,7 @@ def trade_for(bars, b, d, A, spread, sl_extra_atr=0.05, horizon=20):
     out["hit1R"], out["net_tp1"] = run(1)
     out["hit2R"], out["net_tp2"] = run(2)
 
-    # 到達幅：SL に触れるまでの最高値（同じ足で SL に触れた場合、その足の高値は数えない）
+    # Reach: highest high before the stop (the high of the bar that hits the stop is not counted)
     best = entry
     for x in fut:
         if x["l"] <= sl:
@@ -87,7 +105,7 @@ def trade_for(bars, b, d, A, spread, sl_extra_atr=0.05, horizon=20):
         best = max(best, x["h"])
     out["reach_r"] = max(0.0, (best - entry) / R)
 
-    # 逆行幅率：+1R・SL・期限のうち最初の時点までの最大逆行
+    # Adverse excursion until the first of +1R, stop or expiry
     worst = entry
     for k, x in enumerate(fut, 1):
         if x["l"] <= sl:
@@ -101,35 +119,39 @@ def trade_for(bars, b, d, A, spread, sl_extra_atr=0.05, horizon=20):
     return out
 
 
-def extension_for(bars, b, d, A, A_f, spread, sl_extra_atr=0.05, horizon=24, fixed_denial=None):
-    """伸び（研究計画 v0.7、docs/algorithms/outcome-rules.md §3）。
+def extension_for(bars: Sequence[Bar], b: int, d: int, A: float, A_f: float, spread: float,
+                  sl_extra_atr: float = 0.05, horizon: int = 24,
+                  fixed_denial: float | None = None) -> dict[str, Any] | None:
+    """Extension after the break (research plan v0.7, docs/algorithms/outcome-rules.md §3).
 
-    A は判定時点の ATR(14)（否定の線の余裕に使う）、A_f は物差しの ATR(形成時間)。
-    fixed_denial=None ならブレイク足否定（§1 の SL）。数値 k を渡すと、否定の線をエントリー − k×A_f に固定する。
+    A is ATR(14) at the decision time (used for the stop buffer); A_f is the yardstick
+    ATR over the level's formation time. With fixed_denial=None the break is denied when
+    the break bar is negated (the §1 stop); with a number k the denial line is fixed at
+    entry - k x A_f.
 
-    返り値: dict
-      ext      : 否定の前の足までの最高到達点 − エントリー（A_f 単位、負なら0）。否定した足の高値は数えない
-      ext_hit1, ext_hit2 : 否定より先に +1×A_f・+2×A_f に届いたか（同じ足で否定と両方なら0）
-      denied   : horizon 本以内に否定されたか
-      dist     : 否定までの距離（A_f 単位）
+    Returns a dict, or None if the setup is degenerate:
+      ext                : highest point before denial minus entry, in A_f (0 if negative);
+                           the high of the denying bar is not counted
+      ext_hit1, ext_hit2 : +1 / +2 A_f reached before denial (0 if the same bar also denies)
+      denied             : denied within `horizon` bars
+      dist               : distance from entry to the denial line, in A_f
     """
     end = min(len(bars), b + 1 + horizon)
     if d == 1:
         bb = bars[b]
-        fut = bars[b + 1:end]
+        fut = list(bars[b + 1:end])
         entry = bb["c"] + spread
         line = bb["l"] - (spread + sl_extra_atr * A)
     else:
-        ask = lambda x: dict(t=x["t"], o=x["o"] + spread, h=x["h"] + spread, l=x["l"] + spread, c=x["c"] + spread)
         bb = flip(bars[b])
-        fut = [flip(ask(x)) for x in bars[b + 1:end]]
+        fut = [flip(_ask(x, spread)) for x in bars[b + 1:end]]
         entry = bb["c"]
         line = bb["l"] - (spread + sl_extra_atr * A)
     if fixed_denial is not None:
         line = entry - fixed_denial * A_f
     if A_f <= 0 or entry - line <= 0 or not fut:
         return None
-    out = dict(ext=0.0, ext_hit1=0, ext_hit2=0, denied=0, dist=(entry - line) / A_f)
+    out: dict[str, Any] = dict(ext=0.0, ext_hit1=0, ext_hit2=0, denied=0, dist=(entry - line) / A_f)
     best = entry
     for x in fut:
         if x["l"] <= line:

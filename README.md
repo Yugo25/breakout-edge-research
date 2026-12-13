@@ -1,5 +1,7 @@
 # Does my trading strategy actually work? A pre-registered test of a discretionary breakout method
 
+[![tests](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml/badge.svg)](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml)
+
 [日本語版 README](README.ja.md) · [Detailed results](docs/overview/full-results.md) · [RP-001 paper (Japanese)](studies/01-rp001-aoi-breakbar-sem/paper/paper.md)
 
 I trade a discretionary method on funded prop-firm accounts: **enter after a 1-hour candle closes through a price level where orders have built up** (an "equal high/low"). It felt like it worked. This repository is the record of turning that feeling into testable rules and trying hard to prove it wrong, using the same safeguards as a replication study.
@@ -7,6 +9,14 @@ I trade a discretionary method on funded prop-firm accounts: **enter after a 1-h
 **Result: after costs, no mechanically defined version of the method has an edge.** The one bias that looked convincing in exploration disappeared in a pre-registered test on data held back for that purpose, and the strongest remaining signal is smaller than the bid-ask spread.
 
 ![Headline results](docs/figures/headline.png)
+
+## Start here
+
+If you have five minutes, read these three things:
+
+1. [Study 13 (RP-010)](studies/13-rp010-1h-break-bias/): the pre-registered confirmation test. The plan and the sealed-data protocol were committed before the result, and you can check the order in the history.
+2. [`src/breakout/splits.py`](src/breakout/splits.py) and [`src/breakout/outcomes.py`](src/breakout/outcomes.py): how the data are kept apart and how a trade is scored, bid/ask spread included. Both are short, typed and commented in English.
+3. [`tests/`](tests/): unit tests plus regression fingerprints that pin frozen algorithm versions; CI runs them on every push.
 
 ## At a glance
 
@@ -46,7 +56,7 @@ A small bias concentrates in the first ~15 minutes after the break and is larges
 |---|---|
 | [`src/breakout/`](src/breakout/) | Shared library: level and break detection, 1-minute execution simulator, outcome labelling, features, time-split guard |
 | [`studies/`](studies/) | 20 self-contained studies, each with plan, pipeline (`run_all.sh`), results and dated reports ([index](studies/README.md)) |
-| [`tests/`](tests/) | pytest suite, including regression fingerprints that pin frozen algorithm versions |
+| [`tests/`](tests/) | pytest suite, including regression fingerprints that pin frozen algorithm versions; CI runs the fast tests and `mypy` on every push |
 | [`tools/tradingview/`](tools/tradingview/), [`tools/mt5/`](tools/mt5/) | Pine Script indicators and a MetaTrader 5 expert advisor, checked against the Python implementation |
 | [`tools/expert-review/`](tools/expert-review/) | Blind rating pages used to validate the detectors against my judgment |
 | [`docs/algorithms/`](docs/algorithms/) | Specifications detailed enough to re-implement each algorithm without reading the code |
@@ -56,7 +66,8 @@ Stack: Python (pandas, NumPy, SciPy, statsmodels, semopy), R (lavaan), Pine Scri
 ## Reproduce
 
 ```bash
-pip install -r requirements.txt
+pip install -e ".[dev]"            # or: pip install -r requirements.txt
+mypy                              # type-check the shared library
 python3 -m pytest -m "not slow"   # runs without price data; tests that need it are skipped
 bash data/fetch_data.sh           # download and convert the price data (not redistributed; see data/README.md)
 python3 -m pytest                 # full suite, including regression fingerprints (~4 min)
@@ -73,7 +84,7 @@ The research has moved from proving a mechanical edge to supporting discretionar
 
 ## Notes
 
-- Documentation other than this README is mostly in Japanese; study READMEs open with the question and the conclusion.
+- The library in `src/breakout/` is documented in English. The other documentation is mostly in Japanese. Studies 01, 04, 13 and 18 open with an English summary; the other study READMEs open with the question and the conclusion in Japanese.
 - Price data is not included (provider terms); [`data/SHA256SUMS`](data/SHA256SUMS) lists the exact files used.
 - This is research, not investment advice.
 - License: code under MIT, text and figures under CC BY 4.0 (see [LICENSE](LICENSE)).

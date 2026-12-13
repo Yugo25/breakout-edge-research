@@ -1,31 +1,40 @@
-"""条件をそろえたランダムな足（比較の基準）。仕様は docs/algorithms/validation-methods.md §3。
+"""Matched random bars, the comparison baseline (docs/algorithms/validation-methods.md §3).
 
-各事象について、同じ区分の足のうち
-  - 同じ年・同じ時刻（UTC の時）・同じ向き
-  - リスク幅（R ÷ ATR）が事象の ±RISK_TOL 以内
-の足をランダムに K 本選び、その足をブレイク足とみなして、同じ売買ルールで成果を計算する。
+For each event, K bars are drawn at random from the same period among bars that have
+  - the same year, the same UTC hour and the same direction, and
+  - a risk size (R / ATR) within +/- RISK_TOL of the event's.
+Each drawn bar is treated as if it were the break bar, and its outcome is computed
+with the same trading rules as the event.
 """
+from __future__ import annotations
+
 import datetime as dt
 import random
 from collections import defaultdict
+from collections.abc import Sequence
+from typing import Any
 
 from .outcomes import trade_for
 from .splits import split_of
+
+Bar = dict[str, Any]
+PoolKey = tuple[int, int, int]          # (year, UTC hour, direction)
 
 K = 5
 RISK_TOL = 0.20
 
 
-def risk_atr(x, d, A, spread, sl_extra_atr):
-    """足 x をブレイク足とみなしたときのリスク幅（R ÷ ATR）。outcomes.trade_for と同じ定義。"""
+def risk_atr(x: Bar, d: int, A: float, spread: float, sl_extra_atr: float) -> float:
+    """Risk size (R / ATR) if bar x were the break bar; same definition as outcomes.trade_for."""
     if d == 1:
         return ((x["c"] + spread) - (x["l"] - spread - sl_extra_atr * A)) / A
     return ((x["h"] + spread + sl_extra_atr * A) - x["c"]) / A
 
 
-def build_pool(bars, atr, split, horizon, spread, sl_extra_atr):
-    """(年, UTCの時, 向き) → [(足, リスク幅)]。区分 split に入る足だけ。"""
-    pool = defaultdict(list)
+def build_pool(bars: Sequence[Bar], atr: Sequence[float | None], split: str, horizon: int,
+               spread: float, sl_extra_atr: float) -> dict[PoolKey, list[tuple[int, float]]]:
+    """(year, UTC hour, direction) -> [(bar index, risk size)], for bars in period `split` only."""
+    pool: dict[PoolKey, list[tuple[int, float]]] = defaultdict(list)
     for i in range(15, len(bars) - horizon):
         A = atr[i - 1]
         if not A or split_of(bars, i, horizon) != split:
@@ -36,13 +45,17 @@ def build_pool(bars, atr, split, horizon, spread, sl_extra_atr):
     return pool
 
 
-def matched_random(bars, atr, events, pool, spread, sl_extra_atr, horizon, seed, k=K, tol=RISK_TOL):
-    """各事象に対応するランダムな足の成果の一覧と、候補が k 本に満たなかった事象の数。
+def matched_random(bars: Sequence[Bar], atr: Sequence[float | None], events: Sequence[dict[str, Any]],
+                   pool: dict[PoolKey, list[tuple[int, float]]], spread: float, sl_extra_atr: float,
+                   horizon: int, seed: int, k: int = K,
+                   tol: float = RISK_TOL) -> tuple[list[dict[str, Any]], int]:
+    """Outcomes of the matched random bars for every event, and the number of events with fewer than k candidates.
 
-    events の各要素は dict(b, dir, risk_atr) を含むこと。
+    Each event must contain b, dir ("long" / "short") and risk_atr.
     """
     rnd = random.Random(seed)
-    rows, short = [], 0
+    rows: list[dict[str, Any]] = []
+    short = 0
     for e in events:
         b, d = int(e["b"]), (1 if e["dir"] == "long" else -1)
         t = dt.datetime.fromtimestamp(bars[b]["t"], dt.timezone.utc)
@@ -51,6 +64,9 @@ def matched_random(bars, atr, events, pool, spread, sl_extra_atr, horizon, seed,
         if len(cand) < k:
             short += 1
         for i in rnd.sample(cand, min(k, len(cand))):
-            o = trade_for(bars, i, d, atr[i - 1], spread, sl_extra_atr, horizon)
+            A = atr[i - 1]
+            assert A is not None                 # pool only holds bars with a defined ATR
+            o = trade_for(bars, i, d, A, spread, sl_extra_atr, horizon)
+            assert o is not None                 # risk is positive by construction (spread and buffer > 0)
             rows.append(dict(event_b=b, rand_b=i, **o))
     return rows, short
