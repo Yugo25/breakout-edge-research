@@ -4,7 +4,7 @@
 **Do Price Traces of Areas of Interest and Breakout Candles Predict Post-Breakout Moves? A Pre-specified Evaluation on Hourly XAUUSD Data**
 
 Yugo ・ 研究計画 RP-001 ・ 2026年11月6日
-リポジトリ：[Yugo25/1h-break-strategy](https://github.com/Yugo25/1h-break-strategy)
+リポジトリ：[Yugo25/breakout-edge-research](https://github.com/Yugo25/breakout-edge-research)（公開版。作業用の非公開リポジトリ 1h-break-strategy から、価格データと実トレード記録を除いて履歴ごと移した。PDF のリンクは作業用リポジトリのまま）
 
 ---
 

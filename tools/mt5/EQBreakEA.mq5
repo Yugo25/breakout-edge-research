@@ -16,7 +16,7 @@
 //| どのチャートの時間足に載せても動く（判定は H1 と M1 のデータ）。 |
 //| 研究の数値は Python の実装で作る。この EA は実行用。              |
 //+------------------------------------------------------------------+
-#property copyright "Yugo25/1h-break-strategy"
+#property copyright "Yugo25/breakout-edge-research"
 #property version   "1.70"
 #property description "1h EQ Break v1.7：1h の Equal Highs/Lows の確定ブレイク → 1分足の Equal Highs/Lows の実体抜けで入る"
 
