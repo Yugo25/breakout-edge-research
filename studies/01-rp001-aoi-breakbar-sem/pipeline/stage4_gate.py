@@ -4,7 +4,7 @@
 出力:   studies/01-rp001-aoi-breakbar-sem/results/stage4_gate.out  … 4a（指標ごとのオッズ比・5分位）と 4b（交差検証・関門の判定）
         studies/01-rp001-aoi-breakbar-sem/results/stage4_gate.csv  … 試行の記録に使う数値
 
-方法は studies/01-rp001-aoi-breakbar-sem/protocol.md「段階4」に従う（結果を見る前にコミット b1622b4 で決めた）。
+方法は studies/01-rp001-aoi-breakbar-sem/protocol.md「段階4」に従う（結果を見る前にコミット 21d8d3e で決めた）。
 statsmodels が必要（requirements.txt）。
 内部確認用（2025年以降の探索期間）の成果は、ここでは使わない。
 """

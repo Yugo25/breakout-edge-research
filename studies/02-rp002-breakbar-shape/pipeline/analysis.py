@@ -5,7 +5,7 @@
         studies/02-rp002-breakbar-shape/results/shape.json  … ページの図に使う数値
         studies/02-rp002-breakbar-shape/results/trials.csv  … 試行の記録
 
-方法は studies/02-rp002-breakbar-shape/plan.md に従う（結果を見る前にコミット 53f8dfe で決めた）。
+方法は studies/02-rp002-breakbar-shape/plan.md に従う（結果を見る前にコミット c34d84b で決めた）。
 """
 import json
 

@@ -26,7 +26,7 @@
 
 | 場所 | 中身 |
 |---|---|
-| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`c1d3759`） |
+| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`7f7ab7b`） |
 | [`reports/2026-12-09-rp015-close-entry-trades.md`](reports/2026-12-09-rp015-close-entry-trades.md) | レポート |
 | `pipeline/run.py` | 取引の結果（E1〜E3、スプレッド込み・払う前。`work/rp015/`） |
 | `pipeline/analyze.py` | 平均 R と区間 |

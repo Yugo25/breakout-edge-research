@@ -3,7 +3,7 @@
 使い方: python3 studies/01-rp001-aoi-breakbar-sem/pipeline/stage4_ext.py   （先に build_ext_table.py を実行）
 出力:   studies/01-rp001-aoi-breakbar-sem/results/stage4_ext.out、studies/01-rp001-aoi-breakbar-sem/results/stage4_ext.csv
 
-方法は studies/01-rp001-aoi-breakbar-sem/protocol.md「段階4（v0.7）」に従う（結果を見る前にコミット 4ba42cb で決めた）。
+方法は studies/01-rp001-aoi-breakbar-sem/protocol.md「段階4（v0.7）」に従う（結果を見る前にコミット 572b709 で決めた）。
 内部確認用（2025年以降の探索期間）の成果は使わない。
 """
 import numpy as np

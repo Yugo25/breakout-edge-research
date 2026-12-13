@@ -1,5 +1,5 @@
 """RP-015：R6 の確定ブレイクで、確定直後に入る取引（E1〜E3）の結果を、スプレッド込みと払う前で出す（探索期間のみ）。
-計画：studies/18-rp015-close-entry-trades/plan.md（結果を見る前にコミット、c1d3759）。
+計画：studies/18-rp015-close-entry-trades/plan.md（結果を見る前にコミット、7f7ab7b）。
 
 入力：work/rp014/features.csv.gz（事象・強い足・rel）。出力：work/rp015/trades.csv.gz
 データは bid。買いは ask（bid＋s）で入り bid で出る。売りは bid で入り ask（bid＋s）で出る。

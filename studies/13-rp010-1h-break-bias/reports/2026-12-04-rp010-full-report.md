@@ -8,7 +8,7 @@
 | 日付 | 2026-12-04 |
 | データ | XAUUSD・EURUSD（Dukascopy 1h、bid）、S&P 500（HistData 1分足から組み立てた 1h） |
 | 期間 | 探索期間：2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15。確認期間：2023〜2024年（XAUUSD は 2023-04 から） |
-| 記録 | 計画 `3b686ed` → 探索の結果 `7e6c184` → 確認の事前登録 `bd74198` → 確認の結果 `609269c`（どれも結果を見る前に、次の段の計画をコミットした） |
+| 記録 | 計画 `809e7e4` → 探索の結果 `077065a` → 確認の事前登録 `47c8d58` → 確認の結果 `181582f`（どれも結果を見る前に、次の段の計画をコミットした） |
 
 ## 要旨
 
@@ -220,10 +220,10 @@ R6 の確定ブレイクは、探索期間 3,348件・確認期間 616件、計 
 
 | 場所 | 中身 |
 |---|---|
-| [`plan.md`](../plan.md) | 探索の計画（`3b686ed`） |
-| [`protocol.md`](../protocol.md) | 確認期間の事前登録（`bd74198`） |
+| [`plan.md`](../plan.md) | 探索の計画（`809e7e4`） |
+| [`protocol.md`](../protocol.md) | 確認期間の事前登録（`47c8d58`） |
 | [`results/summary.md`](../results/summary.md)・[`robust.md`](../results/robust.md) | 探索期間の主の比較・副の見方・頑健性 |
-| [`results/confirm.md`](../results/confirm.md) | 確認期間の検定（`609269c`） |
+| [`results/confirm.md`](../results/confirm.md) | 確認期間の検定（`181582f`） |
 | [`results/detail.md`](../results/detail.md)・`fig_*.png` | 詳しい分析（検出の一覧・年・閾値・平均の動き・層） |
 | [`results/events.csv`](../results/events.csv) | R6 の確定ブレイク 3,964件の特徴と成果 |
 | [`reports/2026-12-04-rp010-1h-break-bias.md`](2026-12-04-rp010-1h-break-bias.md) | 探索期間だけの段階のレポート（確認の前に書いたもの。経緯として残す） |

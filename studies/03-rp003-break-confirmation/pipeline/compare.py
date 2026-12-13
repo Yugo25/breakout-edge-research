@@ -2,7 +2,7 @@
 
 使い方: python3 studies/03-rp003-break-confirmation/pipeline/compare.py   （先に build_table.py を実行）
 出力:   studies/03-rp003-break-confirmation/results/compare.out、studies/03-rp003-break-confirmation/results/compare.json、studies/03-rp003-break-confirmation/results/trials.csv、work/rp003/mapping.csv
-方法：studies/03-rp003-break-confirmation/plan.md §5（結果を見る前にコミット 134024c で決めた）。
+方法：studies/03-rp003-break-confirmation/plan.md §5（結果を見る前にコミット 9106eed で決めた）。
 """
 import json
 

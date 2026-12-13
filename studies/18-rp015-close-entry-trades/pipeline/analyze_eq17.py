@@ -1,5 +1,5 @@
 """RP-015 追記 v0.2：群 G（強い足・rel ≤0.304）に、研究 09 の1分足の執行（eq17・r6m）を当てた取引の成績。
-計画：studies/18-rp015-close-entry-trades/plan.md の追記 v0.2（成果を計算する前にコミット、66827c9）。
+計画：studies/18-rp015-close-entry-trades/plan.md の追記 v0.2（成果を計算する前にコミット、b2da970）。
 入力：work/rp009/events_<sym>_T.csv.gz（RP-009 の run.py --only-t）、work/rp014/features.csv.gz。
 出力：studies/18-rp015-close-entry-trades/results/summary_eq17.md（trials.csv に追記）
 """
@@ -32,7 +32,7 @@ def main():
     trials = []
     G = D[(D.strong == 1) & (D.rel <= A.REL_MAX)]
     L = ["# RP-015 追記 v0.2：群 G に1分足の執行（eq17・r6m）を当てた取引（探索期間）", "",
-         f"作成：{dt.date.today().isoformat()}。計画：`studies/18-rp015-close-entry-trades/plan.md` 追記 v0.2（成果を計算する前にコミット、`66827c9`）。",
+         f"作成：{dt.date.today().isoformat()}。計画：`studies/18-rp015-close-entry-trades/plan.md` 追記 v0.2（成果を計算する前にコミット、`b2da970`）。",
          "執行は研究 09・RP-009 と同じ（確定から30分以内に同じ向きの1分足の EQ のブレイクで入る、RR ≥1.1、TP 上限 3R、次の 1h の山）。スプレッドも同じ。",
          f"RP-009 の T の取引の数（eq17）：{int(((D.exec == 'eq17') & (D.skip.isna())).sum()):,}（RP-009 の報告 1,233 と一致するか確かめる）。", ""]
     main_r = None

@@ -54,7 +54,7 @@ def main():
     C2 = N[N.prev_up == 1]
     trials = []
     L = ["# RP-011 の結果：R6 の 1h の確定ブレイクのあと1〜2時間、1分足の規模の偏り（探索期間）", "",
-         f"作成：{dt.date.today().isoformat()}。計画：`studies/14-rp011-short-horizon-bias/plan.md`（結果を見る前にコミット、`f293c05`）。",
+         f"作成：{dt.date.today().isoformat()}。計画：`studies/14-rp011-short-horizon-bias/plan.md`（結果を見る前にコミット、`6ff8bb1`）。",
          "期間：探索期間（2015〜2022、2025-01〜2026-04-27、2026-09-01〜11-15）。銘柄：XAUUSD・EURUSD（Dukascopy）、SPXUSD（HistData）。スプレッドは含めない。",
          "Z_k_h_o：確定から o 分後の1分足の始値を起点に、h 分以内に +kA と −kA（A＝1h の ATR）のどちらが先か。偏りがなければ 50%。",
          "区間：銘柄×週のブロック・ブートストラップ（2,000回）。C2 は実体の層で T にそろえる（RP-010 と同じ境目）。", "",

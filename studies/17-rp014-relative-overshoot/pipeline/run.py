@@ -1,5 +1,5 @@
 """RP-014：RP-013 の量に、EQ の規模 D・形成の長さ T_f・実体÷値幅・rel＝u_H÷D・強い足の印を足す（探索期間のみ）。
-計画：studies/17-rp014-relative-overshoot/plan.md（結果を見る前にコミット、b126562）。
+計画：studies/17-rp014-relative-overshoot/plan.md（結果を見る前にコミット、b9f074e）。
 入力：work/rp013/features.csv.gz（RP-013 の run.py）。出力：work/rp014/features.csv.gz
 """
 import gzip

@@ -1,5 +1,5 @@
 """RP-009：1h の EQ（R6）の確定ブレイクの直後（T）と、ブレイクのない 1h 足の確定（C）とで、同じ1分足の執行を当てて比べる。
-計画：studies/12-rp009-htf-break-bias/plan.md（結果を見る前にコミット、91f00d6）。
+計画：studies/12-rp009-htf-break-bias/plan.md（結果を見る前にコミット、90e93bf）。
 
 T：eqrebound.detect の確定ブレイク（研究 09 の exec-r6-eq17・exec-r6-r6m・spx-r6-* と同じ事象と設定）。
 C：探索期間のすべての 1h 足 × 買い・売り。その足・その向きで R6 の確定ブレイクが起きたものを除く。

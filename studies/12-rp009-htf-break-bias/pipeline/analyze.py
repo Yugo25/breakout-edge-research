@@ -78,7 +78,7 @@ def main():
     starts_T = d[(d.cond == "T") & (d.exec == "eq17")]
     cuts = np.percentile(starts_T["x_body"], [20, 40, 60, 80])
     L = ["# RP-009 の結果：1h の EQ ブレイクの直後（T）と、ブレイクのない 1h 足の確定（C）で、同じ1分足の執行を比べる", "",
-         f"作成：{dt.date.today().isoformat()}。計画：`studies/12-rp009-htf-break-bias/plan.md`（結果を見る前にコミット、`91f00d6`）。",
+         f"作成：{dt.date.today().isoformat()}。計画：`studies/12-rp009-htf-break-bias/plan.md`（結果を見る前にコミット、`90e93bf`）。",
          "期間：探索期間（2015〜2022年、2025-01〜2026-04-27、2026-09-01〜11-15）のうち1分足のある範囲。銘柄：XAUUSD・EURUSD（Dukascopy）、SPXUSD（HistData）。"
          "スプレッド：" + "、".join(f"{k} {v:g}" for k, v in SPREADS.items()) + "。",
          "区間：銘柄×日のブロック・ブートストラップ（2,000回、シード 20261204）。判定は 97.5% 区間（執行2つのボンフェローニ）。", "",

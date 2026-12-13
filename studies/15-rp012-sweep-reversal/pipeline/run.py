@@ -1,5 +1,5 @@
 """RP-012：EQ の刈り取りの確定から、逆向きに動きやすいか（探索期間のみ）。
-計画：studies/15-rp012-sweep-reversal/plan.md（結果を見る前にコミット、52c84ee）。
+計画：studies/15-rp012-sweep-reversal/plan.md（結果を見る前にコミット、97c48b2）。
 
 事象（pipeline/events.py）：
   S   ：R6 の EQ の線を越え（足 p）、p〜p+3 に終値が線の内側に戻った足 q。向き＝越えと逆。

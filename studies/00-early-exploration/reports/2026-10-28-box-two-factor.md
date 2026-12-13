@@ -1,6 +1,6 @@
 # 箱の2要素モデル（反応回数・形成時間）の検定：探索期間
 
-> 2026-10-28 実施。定義と仮説は、結果を見る前に `studies/00-early-exploration/design/box-model.md` としてコミットした（コミット `27d31c5`）。
+> 2026-10-28 実施。定義と仮説は、結果を見る前に `studies/00-early-exploration/design/box-model.md` としてコミットした（コミット `ba28c79`）。
 > 再現：`python3 studies/00-early-exploration/stats/build_box_events.py --baseline` → `python3 studies/00-early-exploration/stats/check_box_lookahead.py` → `Rscript studies/00-early-exploration/stats/box_analysis.R` → `python3 studies/00-early-exploration/stats/box_baseline_matched.py`（出力は `studies/00-early-exploration/stats/box_analysis.out`）
 
 ## 0. 結論

@@ -17,7 +17,7 @@
 
 | 場所 | 中身 |
 |---|---|
-| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`30b142b`） |
+| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`c2f2275`） |
 | [`reports/2026-12-09-rp013-remaining-fuel.md`](reports/2026-12-09-rp013-remaining-fuel.md) | レポート |
 | `pipeline/run.py` | 各ブレイクの越えの量・帯・次の山・m_b・否定（`work/rp013/features.csv.gz`） |
 | `pipeline/analyze.py` | 主の比較・3分位・ほかの量・組み合わせ・銘柄など |

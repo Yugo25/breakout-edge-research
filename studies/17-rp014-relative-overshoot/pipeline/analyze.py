@@ -67,7 +67,7 @@ def main():
     s_lo, s_mid, s_hi = (S[S.tr == k] for k in range(3))
 
     L = ["# RP-014 の結果：強いブレイク足のうち、EQ の規模に比べて浅く越えたものは伸びやすいか（探索期間）", "",
-         f"作成：{dt.date.today().isoformat()}。計画：`studies/17-rp014-relative-overshoot/plan.md`（結果を見る前にコミット、`b126562`）。",
+         f"作成：{dt.date.today().isoformat()}。計画：`studies/17-rp014-relative-overshoot/plan.md`（結果を見る前にコミット、`b9f074e`）。",
          "期間：探索期間（2015〜2022、2025-01〜2026-04-27、2026-09-01〜11-15）。銘柄：XAUUSD・EURUSD（Dukascopy）、SPXUSD（HistData）。スプレッドは含めない。",
          "Z：確定直後の1分足の始値から120分以内に、抜けた向きに +0.7A と −0.7A のどちらが先か（RP-011 と同じ）。偏りがなければ 50%。",
          "rel＝u_H÷D（高値が線を越えた幅 ÷ 2つの反応の間の押しの深さ）。強い足＝実体 ≥0.9354A かつ 実体÷値幅 ≥0.5。", "",

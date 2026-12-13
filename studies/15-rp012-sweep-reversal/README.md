@@ -18,7 +18,7 @@
 
 | 場所 | 中身 |
 |---|---|
-| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`52c84ee`） |
+| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`97c48b2`） |
 | [`reports/2026-12-06-rp012-sweep-reversal.md`](reports/2026-12-06-rp012-sweep-reversal.md) | レポート |
 | `pipeline/events.py` | 越え・刈り・定着の事象（成果は使わない） |
 | `pipeline/run.py` | 刈り・定着・対照の Z の格子・Y1・平均の動き（`work/rp012/`） |

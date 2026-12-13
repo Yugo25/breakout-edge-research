@@ -1,6 +1,6 @@
 # RP-012：EQ の外の損切りを刈ったあと、価格は逆に動きやすいか（2026-12-06、探索期間）
 
-計画：[`plan.md`](../plan.md)（結果を見る前にコミット、`52c84ee`）。数字の全表：[`results/summary.md`](../results/summary.md)。事後の確認：[`results/posthoc_wick.md`](../results/posthoc_wick.md)。
+計画：[`plan.md`](../plan.md)（結果を見る前にコミット、`97c48b2`）。数字の全表：[`results/summary.md`](../results/summary.md)。事後の確認：[`results/posthoc_wick.md`](../results/posthoc_wick.md)。
 
 ## 1. 問い
 

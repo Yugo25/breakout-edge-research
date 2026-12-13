@@ -18,7 +18,7 @@
 
 | 場所 | 中身 |
 |---|---|
-| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`b126562`） |
+| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`b9f074e`） |
 | [`reports/2026-12-09-rp014-relative-overshoot.md`](reports/2026-12-09-rp014-relative-overshoot.md) | レポート |
 | `pipeline/run.py` | RP-013 の量に D・形成の長さ・実体÷値幅・rel・強い足の印を足す（`work/rp014/`） |
 | `pipeline/analyze.py` | 主の比較・3分位・副の比較 |

@@ -1,5 +1,5 @@
 """RP-015 追記 v0.3：群 G（強い足・rel ≤0.304）に、手法 v1.7 の1分足のきっかけ（v17）と v2.1（v21）を当てた取引の成績。
-計画：studies/18-rp015-close-entry-trades/plan.md の追記 v0.3（成果を計算する前にコミット、211575f）。
+計画：studies/18-rp015-close-entry-trades/plan.md の追記 v0.3（成果を計算する前にコミット、78fe69c）。
 入力：work/rp015/exec_<sym>_T.csv.gz（run_exec_v17.py）、work/rp014/features.csv.gz。
 出力：studies/18-rp015-close-entry-trades/results/summary_v17.md（trials.csv に追記）
 """
@@ -32,7 +32,7 @@ def main():
     trials = []
     G = D[(D.strong == 1) & (D.rel <= A.REL_MAX)]
     L = ["# RP-015 追記 v0.3：群 G に手法 v1.7 の1分足のきっかけ（v17）・v2.1（v21）を当てた取引（探索期間）", "",
-         f"作成：{dt.date.today().isoformat()}。計画：`studies/18-rp015-close-entry-trades/plan.md` 追記 v0.3（成果を計算する前にコミット、`211575f`）。",
+         f"作成：{dt.date.today().isoformat()}。計画：`studies/18-rp015-close-entry-trades/plan.md` 追記 v0.3（成果を計算する前にコミット、`78fe69c`）。",
          "きっかけ v17＝規則書 第1.3〜1.7版 §5（確定の90分前からの1分足の Equal High を、確定から30分以内に終値で抜けた足）。v21＝exec v2.1。ほかの設定（RR ≥1.1、TP 上限 3R、次の 1h の山、建値 0.8R、スプレッド）は v0.2 の eq17 と同じ。",
          f"R6 すべての取引の数：v17 {int(((D.exec == 'v17') & (D.skip.isna())).sum()):,}、v21 {int(((D.exec == 'v21') & (D.skip.isna())).sum()):,}。", ""]
     main_r = None

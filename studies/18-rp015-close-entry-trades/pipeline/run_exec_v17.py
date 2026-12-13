@@ -1,5 +1,5 @@
 """RP-015 追記 v0.3：R6 の確定ブレイク（T）に、手法 v1.7 の1分足のきっかけ（struct="v17"）と v2.1（struct="v21"）を当てる。
-計画：studies/18-rp015-close-entry-trades/plan.md の追記 v0.3（成果を計算する前にコミット、211575f）。
+計画：studies/18-rp015-close-entry-trades/plan.md の追記 v0.3（成果を計算する前にコミット、78fe69c）。
 RP-009 の run.py（--only-t）と同じ事象・同じ切り出し・同じ設定で、struct だけを替える（RR ≥1.1、TP 上限 3R、tp_mode="next"）。
 使い方: python3 studies/18-rp015-close-entry-trades/pipeline/run_exec_v17.py --sym XAUUSD
 出力: work/rp015/exec_<sym>_T.csv.gz（1行＝1つのブレイク × 1つの執行）

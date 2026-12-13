@@ -18,7 +18,7 @@
 
 | 場所 | 中身 |
 |---|---|
-| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`f293c05`） |
+| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`6ff8bb1`） |
 | [`reports/2026-12-05-rp011-short-horizon-bias.md`](reports/2026-12-05-rp011-short-horizon-bias.md) | レポート |
 | `pipeline/run.py` | 足×向きごとに、1分足で ±kA のどちらが先か（格子）と、平均の動きを出す（`work/rp011/`） |
 | `pipeline/analyze.py` | 主の比較・格子・平均の動き・銘柄ごと・図 |

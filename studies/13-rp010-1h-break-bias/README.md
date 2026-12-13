@@ -21,8 +21,8 @@
 | 場所 | 中身 |
 |---|---|
 | [`reports/2026-12-04-rp010-full-report.md`](reports/2026-12-04-rp010-full-report.md) | **総合レポート**（方法・検出結果・探索・確認・詳しい分析・考察） |
-| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`3b686ed`） |
-| [`protocol.md`](protocol.md) | 確認期間の事前登録（`bd74198`） |
+| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`809e7e4`） |
+| [`protocol.md`](protocol.md) | 確認期間の事前登録（`47c8d58`） |
 | [`reports/2026-12-04-rp010-1h-break-bias.md`](reports/2026-12-04-rp010-1h-break-bias.md) | 探索期間だけの段階のレポート（経緯） |
 | `pipeline/run.py` | すべての 1h 足×向きに、ブレイクの印と Y1・Y2・R24 を出す（`--split confirm` で確認期間） |
 | `pipeline/analyze.py`・`robust.py` | 探索期間の比較・頑健性 |

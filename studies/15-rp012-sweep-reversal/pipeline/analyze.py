@@ -41,7 +41,7 @@ def main():
     S, Cs, C0, ACC = (d[d.set == k] for k in ("S", "Cs", "C0", "ACC"))
     trials = []
     L = ["# RP-012 の結果：EQ の刈り取りの確定から、逆向きに動きやすいか（探索期間）", "",
-         f"作成：{TODAY}。計画：`studies/15-rp012-sweep-reversal/plan.md`（結果を見る前にコミット、`52c84ee`）。",
+         f"作成：{TODAY}。計画：`studies/15-rp012-sweep-reversal/plan.md`（結果を見る前にコミット、`97c48b2`）。",
          "期間：探索期間（2015〜2022、2025-01〜2026-04-27、2026-09-01〜11-15）。銘柄：XAUUSD・EURUSD（Dukascopy）、SPXUSD（HistData）。スプレッドは Z に含めない。",
          "Z_k_h_o：事象の足 q の確定から o 分後の1分足の始値を起点に、h 分以内に、事象の向きに +kA と逆に −kA（A＝1h の ATR）のどちらが先か。偏りがなければ 50%。",
          "S＝EQ の刈り（越えて、3本以内に内側で閉じた。向きは越えと逆）、Cs＝ふつうの20本の高値・安値の刈り、C0＝すべての足×両方の向き、ACC＝EQ の定着（4本とも外。越えた向き）。",

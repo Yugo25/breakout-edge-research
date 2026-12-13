@@ -16,7 +16,7 @@
 
 | 場所 | 中身 |
 |---|---|
-| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`6a3c0fa`） |
+| [`plan.md`](plan.md) | 研究計画（結果を見る前にコミット、`abdf734`） |
 | [`reports/2026-12-09-rp016-reaction-band.md`](reports/2026-12-09-rp016-reaction-band.md) | レポート |
 | `pipeline/run.py` | RP-014 の量に、反応の足の数・出来高・ヒゲの最上端・その越えを足す（`work/rp016/`） |
 | `pipeline/analyze.py` | 主の比較・3分位・副の比較 |

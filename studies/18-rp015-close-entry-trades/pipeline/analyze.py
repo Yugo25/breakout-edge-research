@@ -50,7 +50,7 @@ def main():
     main_r = stat(G, "e1_net", "主 G E1 スプレッド込み")
     j = "**基準を満たす**（下限 > 0）" if main_r["ci"][0] > 0 else "基準を満たさない（下限 ≤ 0）"
     L = ["# RP-015 の結果：強い足・浅い越えで、確定直後に入る取引（探索期間）", "",
-         f"作成：{dt.date.today().isoformat()}。計画：`studies/18-rp015-close-entry-trades/plan.md`（結果を見る前にコミット、`c1d3759`）。",
+         f"作成：{dt.date.today().isoformat()}。計画：`studies/18-rp015-close-entry-trades/plan.md`（結果を見る前にコミット、`7f7ab7b`）。",
          "期間：探索期間。銘柄：XAUUSD・EURUSD（Dukascopy bid）、SPXUSD（HistData）。スプレッド：XAUUSD 0.35、EURUSD 0.00008、S&P 0.5。",
          "入る：確定直後の最初の1分足の始値（買いは ask）。E1＝SL・TP ±0.7A、120分。E2＝SL ブレイク足の反対側 −0.05A（最小 0.2A）、TP 1.5倍、120分。E3＝E1 を60分。",
          "区間：銘柄×週のブロック・ブートストラップ 95%（2,000回）。", "",
