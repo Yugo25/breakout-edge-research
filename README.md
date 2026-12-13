@@ -34,7 +34,7 @@ A small bias concentrates in the first ~15 minutes after the break and is larges
 
 ## How the research was kept honest
 
-- **Pre-registration.** Each study's plan, hypotheses and pass/fail criteria are committed before results exist; commit hashes are cited in the reports ([research process](docs/research-process.md)).
+- **Pre-registration.** Each study's plan, hypotheses and pass/fail criteria are committed before results exist, and the reports cite those commits. The full history (Oct–Dec 2026) is kept, with price data and personal trade records removed from every commit, so the order of plan and result can be checked with `git log` ([research process](docs/research-process.md)).
 - **Sealed data.** Confirmation years (2023–24), hold-out months and new symbols are opened only once, after pre-registration. Every event is tagged with its period, events whose outcome window crosses a boundary are dropped, and each pipeline computes outcomes only for the periods it is allowed to open ([`src/breakout/splits.py`](src/breakout/splits.py)).
 - **Every attempt counted.** All 1,051 configurations, good or bad, are in the studies' `trials.csv`, so a reader can judge how many shots were taken.
 - **Baselines and costs.** Every result is compared with non-break bars or strength-matched random bars, with spreads charged on entry and exit.
