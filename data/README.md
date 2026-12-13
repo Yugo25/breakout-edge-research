@@ -1,5 +1,9 @@
 # データ
 
+> **Price data is not included in this repository.** The providers' terms (Dukascopy, HistData.com, TradingView) do not allow redistribution. Run `bash data/fetch_data.sh` to download and convert the Dukascopy files, follow the printed steps for HistData, and check the result with `(cd data && sha256sum -c SHA256SUMS)`. Without the data, `python3 -m pytest` still runs: tests that need price files are skipped. The trader's personal trade records (`trades-*.csv`) are also kept private; the trade-journal study (05) publishes only its aggregated report.
+>
+> **価格データはこのリポジトリに含めていない**（提供元の規約で再配布できない）。`bash data/fetch_data.sh` で取得・変換し、`SHA256SUMS` で研究に使ったファイルと同じか確かめる。本人の実トレード記録（`trades-*.csv`）も非公開。
+
 価格データは1h足（`ohlcv-oanda-2026-11/` と `ohlcv-5m-dukascopy/` は5分足も）・UTC。各JSONは列形式（`bars.t` がUNIX秒、`bars.o/h/l/c/v` が四本値と出来高）。
 
 | フォルダ | 提供元 | 価格 | 銘柄・期間 | 用途 |

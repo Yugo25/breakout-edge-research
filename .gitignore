@@ -7,3 +7,7 @@ work/
 __pycache__/
 .pytest_cache/
 studies/01-rp001-aoi-breakbar-sem/paper/.paper_print.html
+
+# price data and personal trade records are not redistributed (see data/README.md)
+data/ohlcv-*/
+data/trades-*.csv

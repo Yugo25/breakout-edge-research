@@ -5,7 +5,7 @@
 - 状態：**第1.1版（記録の前に固定する候補）**。点数の重みと閾値は仮。前向きの記録（§8）で確かめる。第1版からの変更は記録の項目と議論の手順へのつなぎだけで、判断の基準（関門・採点）は変えていない。
 - 議論の手順：本人がブレイクを見て送ったとき、Claude（相棒）がどう測り、どう議論し、何を記録するかは [議論の手順](discussion-protocol.md)。測定は [`tools/partner/measure.py`](../../tools/partner/measure.py)（この手順書の数値・関門・採点を、研究と同じ定義で出す）。
 - もとにした研究：RP-007〜016、規則書 v1.3〜1.7（[`eq-break-method-v1.md`](../algorithms/eq-break-method-v1.md)）、R6 の検出（[`eq-rebound.md`](../algorithms/eq-rebound.md)）、リアルとバックテストの比較（2026-11-26）。
-- 同じ内容の Claude の文書：[1h EQ ブレイク手法：裁量トレードの手順書]((private page))
+- 同じ内容の Claude の文書：1h EQ ブレイク手法：裁量トレードの手順書（非公開の作業ページ）
 
 ## 1. 位置づけ
 
