@@ -1,0 +1,13 @@
+@page { size: Letter; margin: 2cm 2.1cm; }
+body { font-family: "DejaVu Serif", Georgia, serif; font-size: 11pt; line-height: 1.45; color: #1a1a1a; max-width: none; }
+h1 { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 18pt; line-height: 1.25; margin: 0 0 6pt; }
+h2 { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 13pt; margin: 16pt 0 6pt; page-break-after: avoid; }
+p, li { margin: 0 0 6pt; }
+ul, ol { margin: 0 0 8pt; padding-left: 20pt; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9.5pt; page-break-inside: avoid; }
+th, td { border-bottom: 1px solid #ccc; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+th { border-bottom: 1.5px solid #555; font-family: "DejaVu Sans", Arial, sans-serif; }
+img { width: 100%; margin: 6pt 0 2pt; page-break-inside: avoid; }
+em { color: #333; }
+a { color: #1a4f8b; text-decoration: none; }
+math[display="block"] { margin: 8pt 0; font-size: 12pt; }

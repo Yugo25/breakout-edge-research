@@ -8,6 +8,7 @@
 |---|---|
 | `README.md`・`README.ja.md` | 全体の概要（英語・日本語）。主な発見と現行の候補を最新に保つ |
 | `docs/method/` | 手法として使う形の文書：裁量の手順書（`discretionary-manual.md`）と理論モデル（`theory-model.md`）。研究の結論が変わったら、採点の根拠と記号（A・A*・B・T・R・×）を合わせて直す |
+| `docs/report/` | 英語の技術レポート（`technical-report.md` と PDF）。原本は claude.ai の Doc「Testing my own trading edge」。直したら Markdown に書き出してここを置き換え、`build_pdf.sh` で PDF を作り直す。結論や数字が変わったら README と合わせて直す |
 | `docs/overview/` | 成果のまとめ（`summary.md`）と、時点ごとのまとめ |
 | `docs/algorithms/` | アルゴリズムと検証方法の仕様書。コードを読まなくても作り直せる粒度で書く。`README.md` に状態（現行・固定・履歴）を書く |
 | `docs/research-process.md` | 研究の単位・期間の分割・事前登録の決まり |

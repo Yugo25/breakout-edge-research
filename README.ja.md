@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml/badge.svg)](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml)
 
-[English README](README.md) · [結果の詳しい概要](docs/overview/full-results.ja.md) · [RP-001 論文](studies/01-rp001-aoi-breakbar-sem/paper/paper.md)
+[English README](README.md) · [技術レポート（英語、PDF 8ページ）](docs/report/technical-report.pdf) · [結果の詳しい概要](docs/overview/full-results.ja.md) · [RP-001 論文](studies/01-rp001-aoi-breakbar-sem/paper/paper.md)
 
 私はプロップファームの口座で、裁量の手法を使ってトレードしている。**注文がたまった価格帯（Equal High/Low）を、1時間足の実体が抜けて確定したら入る**手法だ。勝てている感覚はあった。このリポジトリは、その感覚を検証できる規則に直し、再現研究と同じ守りを置いて、手法が間違っていることを本気で示そうとした記録である。
 

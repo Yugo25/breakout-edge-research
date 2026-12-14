@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml/badge.svg)](https://github.com/Yugo25/breakout-edge-research/actions/workflows/tests.yml)
 
-[日本語版 README](README.ja.md) · [Detailed results](docs/overview/full-results.md) · [RP-001 paper (Japanese)](studies/01-rp001-aoi-breakbar-sem/paper/paper.md)
+**[Technical report (PDF, 8 pages)](docs/report/technical-report.pdf)** · [Markdown version](docs/report/technical-report.md) · [日本語版 README](README.ja.md) · [Detailed results](docs/overview/full-results.md) · [RP-001 paper (Japanese)](studies/01-rp001-aoi-breakbar-sem/paper/paper.md)
 
 I trade a discretionary method on funded prop-firm accounts: **enter after a 1-hour candle closes through a price level where orders have built up** (an "equal high/low"). It felt like it worked. This repository is the record of turning that feeling into testable rules and trying hard to prove it wrong, using the same safeguards as a replication study.
 
@@ -12,7 +12,7 @@ I trade a discretionary method on funded prop-firm accounts: **enter after a 1-h
 
 ## Start here
 
-If you have five minutes, read these three things:
+For the full argument in one place, read the [technical report](docs/report/technical-report.pdf). If you have five minutes, read these three things:
 
 1. [Study 13 (RP-010)](studies/13-rp010-1h-break-bias/): the pre-registered confirmation test. The plan and the sealed-data protocol were committed before the result, and you can check the order in the history.
 2. [`src/breakout/splits.py`](src/breakout/splits.py) and [`src/breakout/outcomes.py`](src/breakout/outcomes.py): how the data are kept apart and how a trade is scored, bid/ask spread included. Both are short, typed and commented in English.
